@@ -186,3 +186,21 @@ test('importing needs an account and a web address', async () => {
   assert.equal((await api('POST', '/import', { url: 'javascript:alert(1)' }, JULES)).body.code, 'import.badUrl');
   assert.equal((await api('POST', '/nothing', {}, JULES)).status, 404);
 });
+
+test('an imported recipe remembers its origin: importing it again finds it instead of doubling it', async () => {
+  const body = { title: 'Pouding chômeur', ingredients: ['1 tasse de sirop'], origin: 'recipekeeper:aaaa-1111' };
+  const first = await ok('POST', '/recipes', body, JULES);
+  assert.ok(!first.existing);
+  const again = await ok('POST', '/recipes', { ...body, title: 'Autre titre' }, JULES);
+  assert.deepEqual(again, { id: first.id, existing: true });
+  assert.equal((await ok('GET', `/recipes/${first.id}`, null, JULES)).title, 'Pouding chômeur', 'left as it was');
+  // Another account importing the same export gets its own copy; an origin that does not look like one is ignored.
+  const other = await ok('POST', '/recipes', body, FANNY);
+  assert.notEqual(other.id, first.id);
+  const odd = await ok('POST', '/recipes', { ...body, origin: 'not an origin' }, JULES);
+  assert.ok(!odd.existing);
+  assert.notEqual(odd.id, first.id);
+  // A variant of an imported recipe is not an import: copying it twice makes two copies.
+  const v1 = await ok('POST', `/recipes/${first.id}/copy`, null, JULES), v2 = await ok('POST', `/recipes/${first.id}/copy`, null, JULES);
+  assert.notEqual(v1.id, v2.id);
+});

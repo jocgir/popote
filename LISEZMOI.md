@@ -10,6 +10,7 @@ Un carnet de recettes pour les familles, sans publicité, en douze langues. Son 
 - **Portions ajustables** : la quantité au début de chaque ligne d'ingrédient suit (`2 ½ tasses`, `1,5 kg`, `2-3 gousses`), dans le style de la ligne.
 - **Mode cuisine** : gros caractères, écran qui reste allumé, ingrédients et étapes cochés au fur et à mesure.
 - **Import depuis un site web** : collez l'adresse d'une page de recette ; Popote lit la recette que le site publie pour les moteurs de recherche (schema.org `Recipe`), remplit le formulaire, et vous relisez avant d'enregistrer. La photo suit.
+- **Import depuis Recipe Keeper** : dans Recipe Keeper, exportez vos recettes (un `.zip`), puis choisissez-le dans Popote (« Importer de Recipe Keeper », dans Mon carnet). Le zip est lu dans le navigateur ; vous choisissez avec qui les recettes sont partagées, puis elles sont créées une à une, avec leurs étiquettes, temps, rendements, notes, sources et leur photo principale. Importer plus tard un export plus récent n'ajoute que les nouvelles recettes.
 - **Une photo** par recette, réduite dans le navigateur avant l'envoi.
 - Recherche, étiquettes, impression, partage du lien d'une recette publique.
 
@@ -30,13 +31,14 @@ Popote n'a pas de comptes à lui. Il utilise le compte Potluck du navigateur (so
 | Fichier | Rôle |
 |---|---|
 | `public/index.html`, `public/style.css` | La page (le cadre seulement ; les vues sont dessinées par `app.js`) et ses styles |
-| `src/ui/*.ts` | Le code de l'interface (TypeScript), un module par vue : les listes (`home`, avec `cards`), une recette (`recipe`, avec le mode cuisine), l'éditeur (`edit`, avec l'import et la photo) ; et les outils (`session`, `api`, `dom`, `lang`, `layout`, `nav`). `main.ts` lit l'adresse (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`) et affiche la bonne vue. `npm run build:ui` les assemble avec esbuild dans `public/app.js` (avec le français dedans) et un morceau par autre langue dans `public/chunks/`, chargé seulement quand la page montre cette langue ; tous sont générés et ne sont pas dans git |
+| `src/ui/*.ts` | Le code de l'interface (TypeScript), un module par vue : les listes (`home`, avec `cards`), une recette (`recipe`, avec le mode cuisine), l'éditeur (`edit`, avec l'import et la photo), l'import d'un export Recipe Keeper (`keeper`, avec `unzip`, qui lit le zip avec le `DecompressionStream` du navigateur) ; et les outils (`session`, `api`, `dom`, `lang`, `layout`, `nav`, `photo`). `main.ts` lit l'adresse (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`, `#import`) et affiche la bonne vue. `npm run build:ui` les assemble avec esbuild dans `public/app.js` (avec le français dedans) et un morceau par autre langue dans `public/chunks/`, chargé seulement quand la page montre cette langue ; tous sont générés et ne sont pas dans git |
 | `functions/api/[[path]].ts` | Le routeur de l'API (Cloudflare Pages Functions) |
-| `server/*.ts` | Le code de l'API : session de Potluck, groupes et langue du compte (`account`), les recettes et qui peut les lire (`recipes`), les photos (`photos`), l'import (`importer`, qui va chercher la page, et `extract`, qui la lit sans réseau). Les types des tables sont dans `server/types.ts` |
+| `server/*.ts` | Le code de l'API : session de Potluck, groupes et langue du compte (`account`), les recettes et qui peut les lire (`recipes`), les photos (`photos`), l'import (`importer`, qui va chercher la page, et `extract`, qui la lit sans réseau), un export Recipe Keeper (`recipekeeper`, sans accès aux fichiers ni au réseau : la page et le script d'import s'en servent tous deux). Les types des tables sont dans `server/types.ts` |
 | `shared/*.ts` | Partagé par le serveur et la page : les types de l'API (`api.ts`, pour que tsc vérifie que les deux s'accordent), ce qu'une recette peut contenir et comment se lisent ses lignes (`recipe.ts`), et l'ajustement des quantités (`quantity.ts`) |
 | `descaps-common` (dépendance) | Le moteur de langues de toutes les applications de descaps.ca (choix de la langue, messages ICU, dates et nombres par `Intl`), la langue du compte, et le schéma de la base de Potluck (`node_modules/descaps-common/schema.sql`, utilisé par les tests et pour créer une base locale). C'est le paquet npm du dépôt [descaps-common](https://github.com/jocgir/descaps-common), fixé à une étiquette de version dans `package.json` |
 | `locales/server/<langue>.json`, `locales/ui/<langue>.json` | Les catalogues, un fichier JSON par langue, clés plates à points, en ICU MessageFormat. `server/` contient les erreurs de l'API (`server/i18n.ts` donne `t()`), `ui/` les textes de la page (`src/ui/lang.ts` donne `tx()` et `h()`). Le français est la source : ses clés donnent les types des clés, et il comble tout manque. L'API répond aux erreurs par `{ error, code }` : `error` dans la langue de la personne, `code` la clé stable |
 | `migrations/*.sql` | Les tables de la base D1, une migration par changement, dans l'ordre, suivies dans la table `popote_migrations` |
+| `scripts/import-recipekeeper.mjs` | Importe un export Recipe Keeper dans le carnet d'un compte, en ligne de commande, en local ou en ligne (plus bas) |
 | `scripts/dev-account.mjs` | Crée un compte et une famille fictifs dans les bases locales, pour essayer Popote sans Potluck |
 | `wrangler.example.toml` | Modèle de la configuration Cloudflare. Votre `wrangler.toml` (avec les identifiants de vos bases) n'est pas dans git |
 
@@ -70,10 +72,24 @@ npm run typecheck
 - `test/quantity.test.ts` vérifie l'ajustement : nombres entiers, décimales avec point ou virgule, fractions, intervalles, lignes sans quantité.
 - `test/extract.test.ts` vérifie l'import : recettes dans un `@graph`, sections d'étapes, durées, images, pages brisées.
 - `test/i18n.test.ts` vérifie les langues : `checkCatalogs` (descaps-common) ne trouve rien de manquant, de trop ou d'invalide, chaque message se formate dans chaque langue, et l'application s'appelle Popote en français et Pie ailleurs.
+- `test/recipekeeper.test.ts` et `test/unzip.test.ts` vérifient l'import d'un export Recipe Keeper : ses recettes (sections, étapes numérotées, sources, étiquettes fusionnées, photos) et la lecture d'un zip.
 - `test/api.test.mjs` démarre l'application sur des bases locales jetables (les migrations de Popote et le vrai schéma de Potluck) et s'en sert comme un navigateur : qui voit une recette privée, familiale ou publique, le partage avec ses seuls groupes, les variantes, les photos, la suppression, la langue du compte.
 - `npm run typecheck` vérifie l'API (`tsconfig.json`), les tests (`test/tsconfig.json`) et l'interface (`src/ui/tsconfig.json`).
 
 Les tests roulent aussi sur GitHub pour chaque PR.
+
+## Importer un export Recipe Keeper
+
+Dans l'application : « Importer de Recipe Keeper », dans Mon carnet (`#import`). Ou en ligne de commande, pour un compte trouvé par son courriel dans la base de Potluck :
+
+```bash
+node scripts/import-recipekeeper.mjs RecipeKeeper.zip --email vous@exemple.com --share groups --dry-run
+node scripts/import-recipekeeper.mjs RecipeKeeper.zip --email vous@exemple.com --share groups --remote
+```
+
+`--share` vaut `private` (par défaut), `groups` (tous les groupes du compte) ou `public` ; `--remote` écrit en ligne, sinon en local ; `--dry-run` n'écrit rien et garde le SQL dans `export/` (ignoré par git). Une photo trop lourde pour une seule instruction D1 est réduite avec `sips` (macOS).
+
+Chaque recette importée garde son origine (`recipes.origin`, `recipekeeper:<son identifiant Recipe Keeper>`, `migrations/0002_origin.sql`). Un nouvel import retrouve les recettes déjà là : le bouton de l'application les laisse telles quelles et n'ajoute que les nouvelles ; le script les met à jour, sans changer avec qui chacune est partagée. Les plats et catégories deviennent des étiquettes, les quasi-doublons fusionnés (`TAG_MERGES` dans `server/recipekeeper.ts` : Dessert → desserts, Petit-déjeuner → déjeuners…). Les cotes de Recipe Keeper et les photos supplémentaires ne sont pas gardées (Popote garde une photo par recette). Ne mettez jamais un vrai export dans le dépôt.
 
 ## L'installer sur votre propre compte Cloudflare (gratuit)
 

@@ -126,5 +126,22 @@
   "edit.publicHint": "링크가 있는 사람은 누구나 볼 수 있고, 둘러보기에도 나와요.",
   "edit.privateHint": "아무것도 선택하지 않으면 레시피는 비공개로, 나만 볼 수 있어요.",
   "edit.save": "저장",
-  "edit.cancel": "취소"
+  "edit.cancel": "취소",
+  "keeper.link": "Recipe Keeper에서 가져오기",
+  "keeper.title": "Recipe Keeper에서 가져오기",
+  "keeper.hint": "Recipe Keeper에서 레시피를 내보내면(설정 → 내보내기) .zip 파일이 생깁니다. 여기에서 선택하세요. 파일은 기기에서 읽히며, 확인하기 전에는 아무것도 전송되지 않습니다.",
+  "keeper.choose": ".zip 파일 선택",
+  "keeper.reading": "파일 읽는 중…",
+  "keeper.notZip": "이 파일은 Recipe Keeper 내보내기 파일이 아닙니다(recipes.html이 들어 있는 .zip이어야 합니다).",
+  "keeper.empty": "이 내보내기에 레시피가 없습니다.",
+  "keeper.found": "{n, plural, other {레시피 #개}}, 사진 있는 레시피 {photos, number}개",
+  "keeper.list": "제목 보기",
+  "keeper.again": "이미 Recipe Keeper에서 가져온 레시피는 인식되어 그대로 남습니다. 더 최근 내보내기를 가져와도 중복되지 않습니다.",
+  "keeper.start": "{n, plural, other {레시피 #개 가져오기}}",
+  "keeper.progress": "가져오는 중… {done, number} / {n, number}",
+  "keeper.keepOpen": "끝날 때까지 이 페이지를 열어 두세요.",
+  "keeper.done": "{added, plural, =0 {새 레시피가 없습니다} other {레시피 #개를 가져왔습니다}}{skipped, plural, =0 {} other {(#개는 이미 레시피 북에 있음)}}.",
+  "keeper.failed": "가져오지 못함: {titles}",
+  "keeper.photosFailed": "보내지 못한 사진: {titles}",
+  "keeper.toBook": "내 레시피 북 보기"
 }

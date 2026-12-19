@@ -130,14 +130,20 @@ async function roomFor(env: Env, me: Account): Promise<void> {
 /** POST /api/recipes: a new recipe in my book. With photoUrl (an import), its photo is fetched from the web. */
 export async function createRecipe(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
+  // An import: a recipe already brought in from the same place stays as it is (importing again adds only the new ones).
+  const origin = typeof b.origin === 'string' && /^[a-z]+:[\w.-]{1,100}$/.test(b.origin) ? b.origin : null;
+  if (origin) {
+    const known = await env.DB.prepare('SELECT id FROM recipes WHERE owner=? AND origin=?').bind(me.id, origin).first<{ id: string }>();
+    if (known) return json({ id: known.id, existing: true } satisfies Created);
+  }
   await roomFor(env, me);
   const f = fields(b), groups = await chosenGroups(env, me, b.groups);
   const id = rid(), t = now();
   const author = clip(b.author, LIMITS.author) || await displayName(env, me);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, created, updated)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, me.id, author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook,
-      f.ingredients, f.steps, f.notes, f.source, f.source_url, f.tags, f.public, t, t),
+    env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, origin, created, updated)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, me.id, author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook,
+      f.ingredients, f.steps, f.notes, f.source, f.source_url, f.tags, f.public, origin, t, t),
     ...groupStmts(env, id, groups)
   ]);
   const out: Created = { id };

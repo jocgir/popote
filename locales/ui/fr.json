@@ -126,5 +126,22 @@
   "edit.publicHint": "Toute personne qui a le lien peut la lire, et elle paraît dans Explorer.",
   "edit.privateHint": "Rien de coché : la recette reste privée, vous seul la voyez.",
   "edit.save": "Enregistrer",
-  "edit.cancel": "Annuler"
+  "edit.cancel": "Annuler",
+  "keeper.link": "Importer de Recipe Keeper",
+  "keeper.title": "Importer de Recipe Keeper",
+  "keeper.hint": "Dans Recipe Keeper, exportez vos recettes (Paramètres, puis Exporter) : vous obtenez un fichier .zip. Choisissez-le ici. Il est lu sur votre appareil, et rien n'est envoyé avant que vous confirmiez.",
+  "keeper.choose": "Choisir le fichier .zip",
+  "keeper.reading": "Lecture du fichier…",
+  "keeper.notZip": "Ce fichier n'est pas un export de Recipe Keeper (un .zip qui contient recipes.html).",
+  "keeper.empty": "Aucune recette dans cet export.",
+  "keeper.found": "{n, plural, one {# recette} other {# recettes}}, dont {photos, number} avec photo",
+  "keeper.list": "Voir les titres",
+  "keeper.again": "Les recettes déjà importées depuis Recipe Keeper sont reconnues et laissées telles quelles : vous pouvez importer un nouvel export sans créer de doublons.",
+  "keeper.start": "{n, plural, one {Importer la recette} other {Importer les # recettes}}",
+  "keeper.progress": "Importation… {done, number} / {n, number}",
+  "keeper.keepOpen": "Gardez cette page ouverte jusqu'à la fin.",
+  "keeper.done": "{added, plural, =0 {Aucune nouvelle recette} one {# recette importée} other {# recettes importées}}{skipped, plural, =0 {} other {, # déjà dans votre carnet}}.",
+  "keeper.failed": "Pas importées : {titles}",
+  "keeper.photosFailed": "Photos non envoyées : {titles}",
+  "keeper.toBook": "Voir mon carnet"
 }

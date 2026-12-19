@@ -1,6 +1,6 @@
 // Entry point: reads the address's hash and draws the matching view.
 //   (empty) my book · #family the recipes my groups share · #explore[&q=…] public recipes
-//   #r=… a recipe · #new a new recipe · #edit=… changing one of mine
+//   #r=… a recipe · #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
 import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
 import { isLang } from 'descaps-common/i18n';
@@ -10,6 +10,7 @@ import { known } from './session.ts';
 import { viewList } from './home.ts';
 import { viewRecipe } from './recipe.ts';
 import { viewEdit } from './edit.ts';
+import { viewImport } from './keeper.ts';
 
 function route(): void {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -18,6 +19,7 @@ function route(): void {
   if (r) { viewRecipe(r); return; }
   if (edit) { viewEdit(edit); return; }
   if (h.has('new')) { viewEdit(null); return; }
+  if (h.has('import')) { viewImport(); return; }
   if (h.has('family')) { viewList('family'); return; }
   if (h.has('explore')) { viewList('explore', h.get('q') || ''); return; }
   viewList('mine');

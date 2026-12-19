@@ -29,6 +29,8 @@ export interface RecipeRow {
   tags: string;
   public: number;
   parent: string | null;
+  /** Where an imported recipe comes from (« recipekeeper:<id> »), or null. */
+  origin: string | null;
   photo: number;
   created: string;
   updated: string;
