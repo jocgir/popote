@@ -126,5 +126,22 @@
   "edit.publicHint": "जिसके पास भी लिंक है वह इसे पढ़ सकता है, और यह «खोजें» में दिखती है।",
   "edit.privateHint": "कुछ भी नहीं चुना: रेसिपी निजी रहती है, सिर्फ़ आप देख सकते हैं।",
   "edit.save": "सेव करें",
-  "edit.cancel": "रद्द करें"
+  "edit.cancel": "रद्द करें",
+  "keeper.link": "Recipe Keeper से इम्पोर्ट करें",
+  "keeper.title": "Recipe Keeper से इम्पोर्ट करें",
+  "keeper.hint": "Recipe Keeper में अपनी रेसिपी एक्सपोर्ट करें (सेटिंग्स, फिर एक्सपोर्ट): आपको एक .zip फ़ाइल मिलेगी। उसे यहाँ चुनें। वह आपके डिवाइस पर पढ़ी जाती है, और आपकी पुष्टि से पहले कुछ नहीं भेजा जाता।",
+  "keeper.choose": ".zip फ़ाइल चुनें",
+  "keeper.reading": "फ़ाइल पढ़ी जा रही है…",
+  "keeper.notZip": "यह फ़ाइल Recipe Keeper का एक्सपोर्ट नहीं है (recipes.html वाली .zip चाहिए)।",
+  "keeper.empty": "इस एक्सपोर्ट में कोई रेसिपी नहीं है।",
+  "keeper.found": "{n, plural, one {# रेसिपी} other {# रेसिपी}}, जिनमें {photos, number} फ़ोटो के साथ",
+  "keeper.list": "शीर्षक देखें",
+  "keeper.again": "Recipe Keeper से पहले इम्पोर्ट की गई रेसिपी पहचान ली जाती हैं और जैसी हैं वैसी रहती हैं: आप नया एक्सपोर्ट बिना दोहराव के इम्पोर्ट कर सकते हैं।",
+  "keeper.start": "{n, plural, one {रेसिपी इम्पोर्ट करें} other {# रेसिपी इम्पोर्ट करें}}",
+  "keeper.progress": "इम्पोर्ट हो रहा है… {done, number} / {n, number}",
+  "keeper.keepOpen": "पूरा होने तक यह पेज खुला रखें।",
+  "keeper.done": "{added, plural, =0 {कोई नई रेसिपी नहीं} one {# रेसिपी इम्पोर्ट हुई} other {# रेसिपी इम्पोर्ट हुईं}}{skipped, plural, =0 {} other {, # पहले से आपकी किताब में}}।",
+  "keeper.failed": "इम्पोर्ट नहीं हुईं: {titles}",
+  "keeper.photosFailed": "फ़ोटो नहीं भेजी गईं: {titles}",
+  "keeper.toBook": "मेरी किताब देखें"
 }

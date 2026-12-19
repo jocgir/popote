@@ -2,26 +2,13 @@
 // it is sent), its fields, and whom it is shared with: some of one's groups, everyone (public), or nobody.
 import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
+import { shrink } from './photo.ts';
 import { $, $$, app, esc, toast, val } from './dom.ts';
 import { api, upload } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, tx } from './lang.ts';
-
-/** A photo made lighter: at most 1600 px on its longest side, JPEG, under the server's limit. */
-async function shrink(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  for (const q of [0.85, 0.7, 0.55]) {
-    const b = await new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', q));
-    if (b && b.size <= LIMITS.photoBytes) return b;
-  }
-  throw new Error(tx('edit.photoTooBig'));
-}
 
 const field = (id: string, label: string, input: string, hint = ''): string =>
   `<label class="f" for="${id}">${label}</label>${input}${hint ? `<p class="hint">${hint}</p>` : ''}`;

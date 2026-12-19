@@ -126,5 +126,22 @@
   "edit.publicHint": "Anyone with the link can read it, and it shows in Explore.",
   "edit.privateHint": "Nothing ticked: the recipe stays private, only you can see it.",
   "edit.save": "Save",
-  "edit.cancel": "Cancel"
+  "edit.cancel": "Cancel",
+  "keeper.link": "Import from Recipe Keeper",
+  "keeper.title": "Import from Recipe Keeper",
+  "keeper.hint": "In Recipe Keeper, export your recipes (Settings, then Export): you get a .zip file. Choose it here. It is read on your device, and nothing is sent until you confirm.",
+  "keeper.choose": "Choose the .zip file",
+  "keeper.reading": "Reading the file…",
+  "keeper.notZip": "This file is not a Recipe Keeper export (a .zip containing recipes.html).",
+  "keeper.empty": "No recipes in this export.",
+  "keeper.found": "{n, plural, one {# recipe} other {# recipes}}, {photos, number} with a photo",
+  "keeper.list": "See the titles",
+  "keeper.again": "Recipes already imported from Recipe Keeper are recognized and left as they are: you can import a newer export without making duplicates.",
+  "keeper.start": "{n, plural, one {Import the recipe} other {Import the # recipes}}",
+  "keeper.progress": "Importing… {done, number} / {n, number}",
+  "keeper.keepOpen": "Keep this page open until it is done.",
+  "keeper.done": "{added, plural, =0 {No new recipes} one {# recipe imported} other {# recipes imported}}{skipped, plural, =0 {} other {, # already in your book}}.",
+  "keeper.failed": "Not imported: {titles}",
+  "keeper.photosFailed": "Photos not sent: {titles}",
+  "keeper.toBook": "See my book"
 }

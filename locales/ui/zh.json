@@ -126,5 +126,22 @@
   "edit.publicHint": "任何拿到链接的人都能查看，也会出现在「发现」中。",
   "edit.privateHint": "什么都不勾选：食谱保持私密，只有你能看到。",
   "edit.save": "保存",
-  "edit.cancel": "取消"
+  "edit.cancel": "取消",
+  "keeper.link": "从 Recipe Keeper 导入",
+  "keeper.title": "从 Recipe Keeper 导入",
+  "keeper.hint": "在 Recipe Keeper 中导出你的食谱（设置，然后导出），会得到一个 .zip 文件。在这里选择它。文件在你的设备上读取，你确认之前不会发送任何内容。",
+  "keeper.choose": "选择 .zip 文件",
+  "keeper.reading": "正在读取文件…",
+  "keeper.notZip": "这个文件不是 Recipe Keeper 的导出文件（应为包含 recipes.html 的 .zip）。",
+  "keeper.empty": "这个导出文件里没有食谱。",
+  "keeper.found": "{n, plural, other {# 个食谱}}，其中 {photos, number} 个有照片",
+  "keeper.list": "查看标题",
+  "keeper.again": "已经从 Recipe Keeper 导入的食谱会被识别并保持不变：你可以导入更新的导出文件，而不会产生重复。",
+  "keeper.start": "{n, plural, other {导入 # 个食谱}}",
+  "keeper.progress": "正在导入… {done, number} / {n, number}",
+  "keeper.keepOpen": "请保持此页面打开，直到完成。",
+  "keeper.done": "{added, plural, =0 {没有新食谱} other {已导入 # 个食谱}}{skipped, plural, =0 {} other {，# 个已在你的食谱本中}}。",
+  "keeper.failed": "未导入：{titles}",
+  "keeper.photosFailed": "照片未发送：{titles}",
+  "keeper.toBook": "查看我的食谱本"
 }

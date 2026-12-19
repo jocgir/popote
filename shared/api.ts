@@ -81,6 +81,8 @@ export interface RecipeInput {
   groups?: string[];
   /** A photo to fetch from the web (from an import), when there is none yet. */
   photoUrl?: string | null;
+  /** Where an imported recipe comes from (« recipekeeper:<id> »): set on creation only, never shown. */
+  origin?: string | null;
 }
 
 /** GET /api/recipes: the logged-in account's book, and what its groups share. */
@@ -92,4 +94,10 @@ export interface ExploreView { recipes: RecipeCard[] }
 export interface ImportedRecipe extends RecipeInput { photoUrl: string | null; sourceUrl: string }
 
 /** POST /api/recipes, POST /api/recipes/:id/copy */
-export interface Created { id: string; photo?: boolean }
+export interface Created {
+  id: string;
+  /** The photo from photoUrl was fetched. */
+  photo?: boolean;
+  /** A recipe with this origin was already in the book: nothing was created, id is that recipe. */
+  existing?: boolean;
+}

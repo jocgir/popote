@@ -126,5 +126,22 @@
   "edit.publicHint": "リンクを知っている人なら誰でも見られ、「みつける」にも表示されます。",
   "edit.privateHint": "何もチェックしないと、レシピは非公開のまま、あなただけが見られます。",
   "edit.save": "保存",
-  "edit.cancel": "キャンセル"
+  "edit.cancel": "キャンセル",
+  "keeper.link": "Recipe Keeper から取り込む",
+  "keeper.title": "Recipe Keeper から取り込む",
+  "keeper.hint": "Recipe Keeper でレシピをエクスポートすると（設定 → エクスポート）、.zip ファイルができます。ここで選んでください。ファイルはお使いの端末で読み込まれ、確認するまで何も送信されません。",
+  "keeper.choose": ".zip ファイルを選ぶ",
+  "keeper.reading": "ファイルを読み込み中…",
+  "keeper.notZip": "このファイルは Recipe Keeper のエクスポートではありません（recipes.html を含む .zip が必要です）。",
+  "keeper.empty": "このエクスポートにはレシピがありません。",
+  "keeper.found": "{n, plural, other {# 件のレシピ}}（写真付き {photos, number} 件）",
+  "keeper.list": "タイトルを見る",
+  "keeper.again": "Recipe Keeper から取り込み済みのレシピは認識され、そのまま残ります。新しいエクスポートを取り込んでも重複しません。",
+  "keeper.start": "{n, plural, other {# 件のレシピを取り込む}}",
+  "keeper.progress": "取り込み中… {done, number} / {n, number}",
+  "keeper.keepOpen": "終わるまでこのページを開いたままにしてください。",
+  "keeper.done": "{added, plural, =0 {新しいレシピはありません} other {# 件のレシピを取り込みました}}{skipped, plural, =0 {} other {（# 件はすでにレシピ帳にあります）}}。",
+  "keeper.failed": "取り込めなかったレシピ：{titles}",
+  "keeper.photosFailed": "送信できなかった写真：{titles}",
+  "keeper.toBook": "レシピ帳を見る"
 }

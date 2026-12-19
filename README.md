@@ -10,6 +10,7 @@ A recipe book for families, with no ads, in twelve languages. Its name follows t
 - **Adjustable servings**: the quantity at the start of each ingredient line follows (`2 ½ tasses`, `1,5 kg`, `2-3 cloves`), in the line's own style.
 - **Cooking mode**: big text, the screen kept on, ingredients and steps ticked off as you go.
 - **Import from a website**: paste a recipe page's address; Popote reads the recipe the site publishes for search engines (schema.org `Recipe`), fills in the form, and you read it over before saving. The photo comes too.
+- **Import from Recipe Keeper**: in Recipe Keeper, export your recipes (a `.zip`), then choose it in Popote (« Import from Recipe Keeper », in My book). The zip is read in the browser; you choose whom the recipes are shared with, then they are created one by one, with their tags, times, yields, notes, sources and main photo. Importing a newer export later adds only the new recipes.
 - **A photo** per recipe, shrunk in the browser before it is sent.
 - Search, tags, printing, sharing a public recipe's link.
 
@@ -30,13 +31,14 @@ Popote has no accounts of its own. It uses the Potluck account of the browser (i
 | File | Role |
 |---|---|
 | `public/index.html`, `public/style.css` | The page (the frame only; the views are drawn by `app.js`) and its styles |
-| `src/ui/*.ts` | The UI code (TypeScript), one module per view: the lists (`home`, with `cards`), a recipe (`recipe`, with cooking mode), the editor (`edit`, with import and photo); and the tools (`session`, `api`, `dom`, `lang`, `layout`, `nav`). `main.ts` reads the address (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`) and shows the matching view. `npm run build:ui` bundles them with esbuild into `public/app.js` (with French inside) and one chunk per other language in `public/chunks/`, loaded only when the page shows that language; both are generated and not in git |
+| `src/ui/*.ts` | The UI code (TypeScript), one module per view: the lists (`home`, with `cards`), a recipe (`recipe`, with cooking mode), the editor (`edit`, with import and photo), importing a Recipe Keeper export (`keeper`, with `unzip`, which reads the zip with the browser's `DecompressionStream`); and the tools (`session`, `api`, `dom`, `lang`, `layout`, `nav`, `photo`). `main.ts` reads the address (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`, `#import`) and shows the matching view. `npm run build:ui` bundles them with esbuild into `public/app.js` (with French inside) and one chunk per other language in `public/chunks/`, loaded only when the page shows that language; both are generated and not in git |
 | `functions/api/[[path]].ts` | The API router (Cloudflare Pages Functions) |
-| `server/*.ts` | The API code: Potluck's session, groups and the account's language (`account`), the recipes and who may read them (`recipes`), photos (`photos`), importing (`importer`, which fetches the page, and `extract`, which reads it with no network). Table types are in `server/types.ts` |
+| `server/*.ts` | The API code: Potluck's session, groups and the account's language (`account`), the recipes and who may read them (`recipes`), photos (`photos`), importing (`importer`, which fetches the page, and `extract`, which reads it with no network), a Recipe Keeper export (`recipekeeper`, with no file or network access: the page and the import script both use it). Table types are in `server/types.ts` |
 | `shared/*.ts` | Shared by the server and the page: the API's types (`api.ts`, so tsc checks both agree), what a recipe may hold and how its lines read (`recipe.ts`), and scaling quantities (`quantity.ts`) |
 | `descaps-common` (dependency) | The i18n runtime of every app of descaps.ca (language choice, ICU messages, dates and numbers through `Intl`), the account's language, and Potluck's database schema (`node_modules/descaps-common/schema.sql`, used by the tests and to create a local database). It is the npm package of the [descaps-common](https://github.com/jocgir/descaps-common) repository, pinned to a version tag in `package.json` |
 | `locales/server/<lang>.json`, `locales/ui/<lang>.json` | The catalogs, one JSON file per language, flat dotted keys, in ICU MessageFormat. `server/` holds the API errors (`server/i18n.ts` gives `t()`), `ui/` the page's texts (`src/ui/lang.ts` gives `tx()` and `h()`). French is the source: its keys are the key types, and it fills any gap. The API answers errors as `{ error, code }`: `error` in the person's language, `code` the stable key |
 | `migrations/*.sql` | The D1 database tables, one migration per change, in order, tracked in the `popote_migrations` table |
+| `scripts/import-recipekeeper.mjs` | Imports a Recipe Keeper export into one account's book from the command line, locally or online (below) |
 | `scripts/dev-account.mjs` | Makes a made-up account and family in the local databases, to try Popote without Potluck |
 | `wrangler.example.toml` | Template of the Cloudflare configuration. Your `wrangler.toml` (with your database ids) is not in git |
 
@@ -70,10 +72,24 @@ npm run typecheck
 - `test/quantity.test.ts` checks scaling: whole numbers, decimals with a point or a comma, fractions, ranges, lines without a quantity.
 - `test/extract.test.ts` checks importing: recipes in `@graph`, sections of steps, durations, images, broken pages.
 - `test/i18n.test.ts` checks the languages: `checkCatalogs` (descaps-common) finds nothing missing, extra or invalid, every message formats in every language, and the app is named Popote in French and Pie elsewhere.
+- `test/recipekeeper.test.ts` and `test/unzip.test.ts` check importing a Recipe Keeper export: its recipes (sections, numbered steps, sources, merged tags, photos) and reading a zip.
 - `test/api.test.mjs` starts the app on throwaway local databases (Popote's migrations and Potluck's real schema) and uses it the way a browser does: who sees a private, family or public recipe, sharing only with one's groups, variants, photos, deleting, the account's language.
 - `npm run typecheck` checks the API (`tsconfig.json`), the tests (`test/tsconfig.json`) and the UI (`src/ui/tsconfig.json`).
 
 The tests also run on GitHub for every PR.
+
+## Importing a Recipe Keeper export
+
+In the app: « Import from Recipe Keeper », in My book (`#import`). Or from the command line, for one account found by its email in Potluck's database:
+
+```bash
+node scripts/import-recipekeeper.mjs RecipeKeeper.zip --email you@example.com --share groups --dry-run
+node scripts/import-recipekeeper.mjs RecipeKeeper.zip --email you@example.com --share groups --remote
+```
+
+`--share` is `private` (the default), `groups` (every group of the account) or `public`; `--remote` writes online, else locally; `--dry-run` writes nothing and keeps the SQL in `export/` (git-ignored). A photo too big for one D1 statement is shrunk with macOS's `sips`.
+
+Each imported recipe keeps its origin (`recipes.origin`, `recipekeeper:<its Recipe Keeper id>`, `migrations/0002_origin.sql`). Importing again finds the recipes already there: the app's button leaves them as they are and adds only the new ones; the script updates them, keeping how each one is shared. The courses and categories become tags, near-duplicates merged (`TAG_MERGES` in `server/recipekeeper.ts`: Dessert → desserts, Petit-déjeuner → déjeuners…). Recipe Keeper's ratings and extra photos are not kept (Popote keeps one photo per recipe). Never put a real export in the repository.
 
 ## Run it on your own Cloudflare account (free)
 

@@ -9,9 +9,9 @@
 // --dry-run read and check everything, write the SQL file and say what would be imported, change nothing
 //
 // The recipes keep their tags (courses and categories, near-duplicates merged: server/recipekeeper.ts), times,
-// yields, notes, sources and their main photo (Popote keeps one per recipe). A recipe's id comes from its Recipe
-// Keeper id and the account, so running the import again updates the recipes instead of doubling them (an update
-// keeps how each one is shared). Real recipes and photos never go in git: keep the zip out of the repository.
+// yields, notes, sources and their main photo (Popote keeps one per recipe). Each recipe remembers its origin
+// (recipekeeper:<its Recipe Keeper id>), so running the import again, here or with the app's « Import from Recipe
+// Keeper » button, updates the recipes instead of doubling them (an update keeps how each one is shared). Real recipes and photos never go in git: keep the zip out of the repository.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
@@ -76,18 +76,21 @@ try {
   const now = new Date().toISOString();
   const lines = [], report = { photos: 0, noPhoto: [] };
   for (const r of recipes) {
-    const rid = id(r), p = photo(r);
+    const p = photo(r), origin = 'recipekeeper:' + r.keeperId;
     const cols = { author, title: r.title, summary: null, servings: r.servings ?? null, yield: r.yield, prep: r.prep, cook: r.cook,
       ingredients: JSON.stringify(r.ingredients), steps: JSON.stringify(r.steps), notes: r.notes, source: r.source, source_url: r.sourceUrl,
       tags: JSON.stringify(r.tags) };
     const v = k => typeof cols[k] === 'number' ? String(cols[k]) : q(cols[k]);
     const keys = Object.keys(cols);
-    // New: inserted, shared as asked. Already imported: its content is updated; its sharing and photo version stay.
-    lines.push(`INSERT INTO recipes (id, owner, ${keys.join(', ')}, public, photo, created, updated) VALUES (${q(rid)}, ${q(account.id)}, ${keys.map(v).join(', ')}, ${o.share === 'public' ? 1 : 0}, ${p ? 1 : 0}, ${q(now)}, ${q(now)})
-      ON CONFLICT(id) DO UPDATE SET ${keys.map(k => `${k}=excluded.${k}`).join(', ')}, photo=CASE WHEN excluded.photo=1 THEN recipes.photo+1 ELSE recipes.photo END, updated=excluded.updated;`);
-    // Shared with the groups only when new (its created is this run's): a recipe already imported keeps its sharing.
-    if (o.share === 'groups') for (const g of groups) lines.push(`INSERT OR IGNORE INTO recipe_groups (recipe_id, group_id) SELECT ${q(rid)}, ${q(g)} WHERE (SELECT created FROM recipes WHERE id=${q(rid)})=${q(now)};`);
-    if (p) { lines.push(`INSERT INTO photos (recipe_id, type, data) VALUES (${q(rid)}, ${q(p.type)}, X'${p.bytes.toString('hex')}') ON CONFLICT(recipe_id) DO UPDATE SET type=excluded.type, data=excluded.data;`); report.photos++; }
+    // The recipe is found by its owner and origin, whichever way it was imported (this script or the app's button).
+    const mine = `owner=${q(account.id)} AND origin=${q(origin)}`;
+    // Already imported: its content is updated; its sharing stays. New: inserted, shared as asked.
+    lines.push(`UPDATE recipes SET ${keys.map(k => `${k}=${v(k)}`).join(', ')}, photo=photo+${p ? 1 : 0}, updated=${q(now)} WHERE ${mine};`);
+    lines.push(`INSERT INTO recipes (id, owner, ${keys.join(', ')}, public, photo, origin, created, updated) SELECT ${q(id(r))}, ${q(account.id)}, ${keys.map(v).join(', ')}, ${o.share === 'public' ? 1 : 0}, ${p ? 1 : 0}, ${q(origin)}, ${q(now)}, ${q(now)}
+      WHERE NOT EXISTS (SELECT 1 FROM recipes WHERE ${mine});`);
+    // Shared with the groups only when new (its created is this run's).
+    if (o.share === 'groups') for (const g of groups) lines.push(`INSERT OR IGNORE INTO recipe_groups (recipe_id, group_id) SELECT id, ${q(g)} FROM recipes WHERE ${mine} AND created=${q(now)};`);
+    if (p) { lines.push(`INSERT INTO photos (recipe_id, type, data) SELECT id, ${q(p.type)}, X'${p.bytes.toString('hex')}' FROM recipes WHERE ${mine} ON CONFLICT(recipe_id) DO UPDATE SET type=excluded.type, data=excluded.data;`); report.photos++; }
     else if (r.photos.length) report.noPhoto.push(r.title);
   }
   const out = join(dir, 'import.sql');

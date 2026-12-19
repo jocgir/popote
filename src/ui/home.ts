@@ -33,7 +33,7 @@ export async function viewList(tab: 'mine' | 'family' | 'explore', q = ''): Prom
   if (!s.email && tab !== 'explore') { document.title = tx('layout.appName'); await welcome(s); return; }
   document.title = `${tx(`nav.${tab}`)} · ${tx('layout.appName')}`;
   const head: Record<typeof tab, string> = {
-    mine: `<h1>${h('book.title')}</h1><p class="hint">${h('book.hint')}</p>`,
+    mine: `<h1>${h('book.title')}</h1><p class="hint">${h('book.hint')} <a href="#import">${h('keeper.link')}</a></p>`,
     family: `<h1>${h('family.title')}</h1><p class="hint">${h('family.hint', { groups: s.groups.map(g => g.name).join(', ') })}</p>`,
     explore: `<h1>${h('explore.title')}</h1><p class="hint">${h('explore.hint')}</p>`
   };
