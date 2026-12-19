@@ -1,0 +1,20 @@
+{
+  "request.tooBig": "The request is too large.",
+  "request.badJson": "The request cannot be read (invalid JSON).",
+  "request.badLang": "This language is not offered.",
+  "request.notFound": "This address does not exist.",
+  "request.serverError": "Something went wrong. Try again in a moment.",
+  "account.loginRequired": "Log in to continue.",
+  "recipe.notFound": "This recipe does not exist, or it is not shared with you.",
+  "recipe.titleRequired": "Give the recipe a title.",
+  "recipe.ownerOnly": "Only the person who wrote this recipe can change it. Make your own version to adapt it.",
+  "recipe.badGroup": "You can only share a recipe with your own groups.",
+  "recipe.tooMany": "Your book is full ({max, number} recipes).",
+  "photo.empty": "The photo is empty.",
+  "photo.tooBig": "The photo is too large.",
+  "photo.badType": "This file is not a photo (JPEG, PNG, WebP or GIF).",
+  "photo.none": "This recipe has no photo.",
+  "import.badUrl": "This web address is not valid.",
+  "import.unreachable": "The page could not be read{status, select, 0 {} other { (error {status})}}.",
+  "import.noRecipe": "No recipe was found on this page. You can copy it by hand."
+}

@@ -1,0 +1,20 @@
+// Calls to the API. The Potluck session cookie (for the whole domain) says who is logged in; the server answers in
+// the language of the `lang` cookie, which the browser sends. Response types are in shared/api.ts.
+import type { ErrorResponse, Ok } from '../../shared/api.ts';
+import { tx } from './lang.ts';
+
+/** An API error: its message (in the page's language) and its stable code. */
+export class ApiError extends Error {
+  code: string; status: number;
+  constructor(message: string, code: string, status: number) { super(message); this.code = code; this.status = status; }
+}
+async function send<T>(method: string, path: string, body?: BodyInit, type?: string): Promise<T> {
+  const r = await fetch('/api' + path, { method, headers: type ? { 'content-type': type } : {}, body, credentials: 'same-origin' });
+  let d: unknown = {}; try { d = await r.json(); } catch {}
+  if (!r.ok) throw new ApiError((d as ErrorResponse).error || tx('common.serverDown'), (d as ErrorResponse).code || '', r.status);
+  return d as T;
+}
+export const api = <T = Ok>(method: string, path: string, body?: unknown): Promise<T> =>
+  send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : 'application/json');
+/** Sends a file's bytes as the body (a photo). */
+export const upload = (path: string, blob: Blob): Promise<Ok> => send<Ok>('PUT', path, blob, blob.type || 'application/octet-stream');

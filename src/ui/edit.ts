@@ -1,0 +1,139 @@
+// Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photo (shrunk here before
+// it is sent), its fields, and whom it is shared with: some of one's groups, everyone (public), or nobody.
+import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView } from '../../shared/api.ts';
+import { LIMITS } from '../../shared/recipe.ts';
+import { $, $$, app, esc, toast, val } from './dom.ts';
+import { api, upload } from './api.ts';
+import { top, footer, fatal } from './layout.ts';
+import { getSession, navLinks, loginUrl } from './session.ts';
+import { go } from './nav.ts';
+import { h, tx } from './lang.ts';
+
+/** A photo made lighter: at most 1600 px on its longest side, JPEG, under the server's limit. */
+async function shrink(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  for (const q of [0.85, 0.7, 0.55]) {
+    const b = await new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', q));
+    if (b && b.size <= LIMITS.photoBytes) return b;
+  }
+  throw new Error(tx('edit.photoTooBig'));
+}
+
+const field = (id: string, label: string, input: string, hint = ''): string =>
+  `<label class="f" for="${id}">${label}</label>${input}${hint ? `<p class="hint">${hint}</p>` : ''}`;
+const text = (id: string, value: string | number | null | undefined, max: number, extra = ''): string =>
+  `<input type="text" id="${id}" maxlength="${max}" value="${esc(value ?? '')}" ${extra}>`;
+
+export async function viewEdit(id: string | null): Promise<void> {
+  const s = await getSession();
+  if (s === 'away') return;
+  if (s === 'down' || !s.email) {
+    const session = s === 'down' ? null : s;
+    app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('edit.loginFirst')}</h2>
+      ${session?.enabled && session.login ? `<a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a>` : ''}</div></main>${footer()}`;
+    return;
+  }
+  let r: Partial<Recipe> = { groups: [], public: false, author: s.name || '' };
+  if (id) {
+    try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+    if (!r.mine) { fatal(tx('edit.notYours'), navLinks(s)); return; }
+  }
+  document.title = `${tx(id ? 'edit.titleEdit' : 'edit.titleNew')} · ${tx('layout.appName')}`;
+  draw(s, id, r);
+}
+
+function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
+  let photo: Blob | null = null, photoUrl: string | null = null, removePhoto = false;
+  const groups = s.groups.map(g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" ${r.groups?.includes(g.id) ? 'checked' : ''}>
+    <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`).join('');
+  app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow"><h1>${h(id ? 'edit.titleEdit' : 'edit.titleNew')}</h1>
+    ${id ? '' : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
+      <form class="copy mt" id="impForm"><input type="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" required>
+      <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p></div>`}
+    <form class="card mt" id="form" novalidate>
+      ${field('title', h('edit.title'), text('title', r.title, LIMITS.title, 'required autocomplete="off"'))}
+      ${field('summary', h('edit.summary'), `<textarea id="summary" maxlength="${LIMITS.summary}" rows="2">${esc(r.summary ?? '')}</textarea>`)}
+      <label class="f">${h('edit.photo')}</label>
+      <div class="phedit"><div class="ph" id="phPrev">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : ''}</div>
+        <div><label class="btn ghost sm" for="phFile">${h('edit.photoChoose')}</label><input type="file" id="phFile" accept="image/*" hidden>
+        <button type="button" class="btn ghost sm" id="phDel" ${r.photo ? '' : 'hidden'}>${h('edit.photoRemove')}</button></div></div>
+      <div class="cols">
+        <div>${field('servings', h('edit.servings'), `<input type="text" inputmode="decimal" id="servings" value="${esc(r.servings ?? '')}">`, h('edit.servingsHint'))}</div>
+        <div>${field('yield', h('edit.yield'), text('yield', r.yield, LIMITS.yield), h('edit.yieldHint'))}</div>
+        <div>${field('prep', h('edit.prep'), `<input type="text" inputmode="numeric" id="prep" value="${esc(r.prep ?? '')}">`)}</div>
+        <div>${field('cook', h('edit.cook'), `<input type="text" inputmode="numeric" id="cook" value="${esc(r.cook ?? '')}">`)}</div>
+      </div>
+      ${field('ingredients', h('edit.ingredients'), `<textarea id="ingredients" rows="10">${esc((r.ingredients || []).join('\n'))}</textarea>`, h('edit.ingredientsHint'))}
+      ${field('steps', h('edit.steps'), `<textarea id="steps" rows="12">${esc((r.steps || []).join('\n'))}</textarea>`, h('edit.stepsHint'))}
+      ${field('notes', h('edit.notes'), `<textarea id="notes" maxlength="${LIMITS.notes}" rows="4">${esc(r.notes ?? '')}</textarea>`, h('edit.notesHint'))}
+      ${field('tags', h('edit.tags'), text('tags', (r.tags || []).join(', '), 400), h('edit.tagsHint'))}
+      <div class="cols">
+        <div>${field('source', h('edit.source'), text('source', r.source, LIMITS.source), h('edit.sourceHint'))}</div>
+        <div>${field('sourceUrl', h('edit.sourceUrl'), `<input type="url" id="sourceUrl" maxlength="${LIMITS.url}" value="${esc(r.sourceUrl ?? '')}" placeholder="https://…">`)}</div>
+      </div>
+      ${field('author', h('edit.author'), text('author', r.author, LIMITS.author), h('edit.authorHint'))}
+      <fieldset class="share"><legend>${h('edit.share')}</legend>
+        ${groups || `<p class="hint">${h('edit.noGroups')}</p>`}
+        <label class="chk"><input type="checkbox" id="public" ${r.public ? 'checked' : ''}><span>${h('edit.public')}<small>${h('edit.publicHint')}</small></span></label>
+        <p class="hint">${h('edit.privateHint')}</p>
+      </fieldset>
+      <p class="err" id="err" role="alert"></p>
+      <div class="row mt"><button class="btn big" id="save">${h('edit.save')}</button><a class="btn ghost" href="${id ? '#r=' + encodeURIComponent(id) : '#'}">${h('edit.cancel')}</a></div>
+    </form></main>${footer()}`;
+
+  const preview = (src: string | null): void => { $('#phPrev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : ''; $('#phDel').hidden = !src; };
+  $<HTMLInputElement>('#phFile').onchange = async e => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    try { photo = await shrink(f); photoUrl = null; removePhoto = false; preview(URL.createObjectURL(photo)); }
+    catch (x) { toast((x as Error).message || tx('edit.photoUnreadable')); }
+  };
+  $('#phDel').onclick = () => { photo = null; photoUrl = null; removePhoto = true; preview(null); };
+
+  // Importing: the form is filled with what the page holds, to review before saving.
+  const impForm = $<HTMLFormElement>('#impForm');
+  if (impForm) impForm.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $<HTMLButtonElement>('#impBtn'); btn.disabled = true; btn.textContent = tx('edit.importing'); $('#impErr').textContent = '';
+    try {
+      const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') });
+      const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join(k === 'tags' ? ', ' : '\n') : String(v); };
+      for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'ingredients', 'steps', 'tags', 'source', 'sourceUrl'] as const) set(k, d[k]);
+      if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
+      toast(tx('edit.imported'));
+      $('#title').focus();
+    } catch (x) { $('#impErr').textContent = (x as Error).message; }
+    btn.disabled = false; btn.textContent = tx('edit.importButton');
+  };
+
+  $<HTMLFormElement>('#form').onsubmit = async e => {
+    e.preventDefault();
+    if (!val('#title').trim()) { $('#err').textContent = tx('edit.titleRequired'); $('#title').focus(); return; }
+    const body: RecipeInput = {
+      title: val('#title'), summary: val('#summary'), author: val('#author'), servings: val('#servings'), yield: val('#yield'),
+      prep: val('#prep'), cook: val('#cook'), ingredients: val('#ingredients'), steps: val('#steps'), notes: val('#notes'),
+      tags: val('#tags'), source: val('#source'), sourceUrl: val('#sourceUrl'),
+      public: $<HTMLInputElement>('#public').checked,
+      groups: $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => c.dataset.group as string),
+      ...(photoUrl ? { photoUrl } : {})
+    };
+    const save = $<HTMLButtonElement>('#save'); save.disabled = true; $('#err').textContent = '';
+    try {
+      let rid = id;
+      if (rid) await api('PUT', '/recipes/' + encodeURIComponent(rid), body);
+      else {
+        const c = await api<Created>('POST', '/recipes', body);
+        rid = c.id;
+        if (photoUrl && !c.photo) toast(tx('edit.photoNotFetched'), 4000);
+      }
+      const path = `/recipes/${encodeURIComponent(rid)}/photo`;
+      if (photo) await upload(path, photo).catch(x => toast((x as Error).message, 4000));
+      else if (removePhoto && id) await api('DELETE', path);
+      go('r=' + encodeURIComponent(rid));
+    } catch (x) { $('#err').textContent = (x as Error).message; save.disabled = false; }
+  };
+}

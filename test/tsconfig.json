@@ -1,0 +1,6 @@
+{
+  // Type-checks the tests and the shared code with Node's types (the root config uses Workers types).
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": ["node"] },
+  "include": ["*.ts", "../shared/**/*"]
+}

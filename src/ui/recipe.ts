@@ -1,0 +1,144 @@
+// A recipe (#r=…): its photo, ingredients scaled to the servings chosen, steps, notes and source; where it is shared;
+// the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
+// steps ticked off as they are done.
+import type { Created, Recipe } from '../../shared/api.ts';
+import { isHeading, headingText } from '../../shared/recipe.ts';
+import { scaleLine } from '../../shared/quantity.ts';
+import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
+import { api, ApiError } from './api.ts';
+import { top, footer, fatal } from './layout.ts';
+import { getSession, navLinks, loginUrl } from './session.ts';
+import { badge } from './cards.ts';
+import { go } from './nav.ts';
+import { h, tx } from './lang.ts';
+
+/** The ingredients, as a checklist; headings as such. */
+const ingredients = (lines: string[], factor: number): string => {
+  let n = 0;
+  return lines.map(l => isHeading(l) ? `<li class="hd">${esc(headingText(l))}</li>`
+    : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(scaleLine(l, factor))}</span></label></li>`).join('');
+};
+/** The steps, numbered; a heading starts a new section and its own numbering. */
+const steps = (lines: string[]): string => {
+  let html = '', open = false, n = 0;
+  for (const l of lines) {
+    if (isHeading(l)) { if (open) html += '</ol>'; html += `<h3 class="sec">${esc(headingText(l))}</h3>`; open = false; continue; }
+    if (!open) { html += '<ol class="steps">'; open = true; }
+    html += `<li data-step="${n++}" tabindex="0">${esc(l)}</li>`;
+  }
+  return html + (open ? '</ol>' : '');
+};
+/** Text with web addresses made links, and line breaks kept. */
+const rich = (s: string): string => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, '<br>');
+
+let wake: WakeLockSentinel | null = null;
+async function cookMode(on: boolean): Promise<void> {
+  document.body.classList.toggle('cook', on);
+  $('#cook')?.setAttribute('aria-pressed', String(on));
+  if (on) {
+    try { wake = await navigator.wakeLock?.request('screen') || null; } catch { wake = null; }
+    toast(tx(wake ? 'recipe.cookOnAwake' : 'recipe.cookOn'));
+  } else { await wake?.release().catch(() => {}); wake = null; }
+}
+// Leaving the recipe leaves cooking mode; coming back to the tab asks for the screen again.
+addEventListener('hashchange', () => { if (document.body.classList.contains('cook')) cookMode(false); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) cookMode(true); });
+
+export async function viewRecipe(id: string): Promise<void> {
+  const s = await getSession();
+  if (s === 'away') return;
+  const session = s === 'down' ? null : s;
+  let r: Recipe;
+  try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)); }
+  catch (e) {
+    // Not shared with this browser: logging in may be all it takes.
+    if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
+      app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('recipe.loginToSee')}</h2>
+        <p class="hint">${h('recipe.loginToSeeHint')}</p><a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a></div></main>${footer()}`;
+      return;
+    }
+    fatal((e as Error).message, navLinks(session)); return;
+  }
+  document.title = `${r.title} · ${tx('layout.appName')}`;
+  let servings = r.servings;
+  const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
+  const times = [r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '', r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
+    r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : ''].join('');
+  const by = [h('recipe.by', { author: r.author }), r.parent ? h('recipe.adaptedFrom', { title: r.parent.title, author: r.parent.author }).replace(/<b>(.*?)<\/b>/, `<a href="#r=${encodeURIComponent(r.parent.id)}">$1</a>`) : ''].filter(Boolean).join(' · ');
+  const actions = [
+    `<button class="btn" id="cook" aria-pressed="false">${h('recipe.cookMode')}</button>`,
+    r.mine ? `<a class="btn ghost" href="#edit=${encodeURIComponent(r.id)}">${h('recipe.edit')}</a>` : '',
+    session?.email ? `<button class="btn ghost" id="copy">${h(r.mine ? 'recipe.duplicate' : 'recipe.myVersion')}</button>` : '',
+    r.public ? `<button class="btn ghost" id="share">${h('recipe.share')}</button>` : '',
+    `<button class="btn ghost" id="print">${h('recipe.print')}</button>`
+  ].join('');
+  const sharedWith = r.mine ? (r.public ? h('recipe.whoPublic') : r.groupNames.length ? h('recipe.whoGroups', { groups: r.groupNames.join(', ') }) : h('recipe.whoPrivate'))
+    : r.groupNames.length ? h('recipe.whoGroups', { groups: r.groupNames.join(', ') }) : '';
+
+  app.innerHTML = top(navLinks(session)) + `<main class="wrap recipe">
+    <div class="rhead${r.photo ? '' : ' nophoto'}">
+      ${r.photo ? `<img class="hero-ph" src="${esc(r.photo)}" alt="">` : ''}
+      <div><div class="bd">${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>
+      <h1>${esc(r.title)}</h1>
+      ${r.summary ? `<p class="lead">${esc(r.summary)}</p>` : ''}
+      <p class="by">${by}</p>
+      ${times ? `<p class="times">${times}</p>` : ''}
+      <div class="row acts">${actions}</div></div>
+    </div>
+    <button class="btn exit" id="exit">${h('recipe.cookExit')}</button>
+    <div class="rbody">
+      <section class="card ing"><div class="row between"><h2>${h('recipe.ingredients')}</h2>
+        ${r.servings ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
+          <span><b id="srv">${esc(servingsText(r.servings))}</b> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></span>
+          <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>` : r.yield ? `<span class="hint">${esc(r.yield)}</span>` : ''}</div>
+        <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')}</p>
+        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
+      <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
+    </div>
+    ${r.notes ? `<section class="card mt"><h2>${h('recipe.notes')}</h2><p>${rich(r.notes)}</p></section>` : ''}
+    <section class="card mt meta">
+      ${r.source || r.sourceUrl ? `<p>${h('recipe.source')} ${r.sourceUrl ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(r.source || new URL(r.sourceUrl).hostname)}</a>` : esc(r.source)}</p>` : ''}
+      ${sharedWith ? `<p>${sharedWith}</p>` : ''}
+      ${r.variants.length ? `<p>${h('recipe.variants')}</p><ul class="vars">${r.variants.map(v => `<li><a href="#r=${encodeURIComponent(v.id)}">${esc(v.title)}</a> · ${esc(v.author)}</li>`).join('')}</ul>` : ''}
+      ${r.mine ? `<details class="danger mt"><summary>${h('recipe.delete')}</summary><p class="hint">${h('recipe.deleteHint')}</p><button class="btn danger" id="del">${h('recipe.deleteConfirm')}</button></details>` : ''}
+    </section></main>${footer()}`;
+
+  // Servings: the ingredients follow, ticks kept.
+  const redrawIngredients = (): void => {
+    const list = $('#ings'); if (!list) return;
+    const ticked = new Set($$<HTMLInputElement>('[data-ing]', list).filter(c => c.checked).map(c => c.dataset.ing));
+    list.innerHTML = ingredients(r.ingredients, factor());
+    for (const c of $$<HTMLInputElement>('[data-ing]', list)) c.checked = ticked.has(c.dataset.ing);
+    $('#srv').textContent = servingsText(servings || 0);
+    $('#srvUnit').textContent = tx('recipe.servingsUnit', { n: servings || 0 });
+    $('#scaled').hidden = factor() === 1;
+  };
+  for (const b of $$<HTMLButtonElement>('[data-srv]')) b.onclick = () => {
+    if (!servings || !r.servings) return;
+    const step = servings < 2 || (servings <= 2 && b.dataset.srv === '-1') ? 0.5 : 1;
+    servings = Math.max(0.5, Math.min(1000, servings + Number(b.dataset.srv) * step));
+    redrawIngredients();
+  };
+  // A step is ticked off by a click (or Enter / Space), to keep one's place.
+  const tick = (li: HTMLElement): void => { li.classList.toggle('done'); };
+  for (const li of $$<HTMLElement>('[data-step]')) {
+    li.onclick = e => { if (!(e.target as Element).closest('a')) tick(li); };
+    li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tick(li); } };
+  }
+  $('#cook').onclick = () => cookMode(!document.body.classList.contains('cook'));
+  $('#exit').onclick = () => cookMode(false);
+  $('#print').onclick = () => print();
+  const shareBtn = $('#share'); if (shareBtn) shareBtn.onclick = () => share(base() + '#r=' + encodeURIComponent(r.id), r.title);
+  const copyBtn = $<HTMLButtonElement>('#copy');
+  if (copyBtn) copyBtn.onclick = async () => {
+    copyBtn.disabled = true;
+    try { const c = await api<Created>('POST', `/recipes/${encodeURIComponent(r.id)}/copy`); toast(tx('recipe.copied')); go('edit=' + encodeURIComponent(c.id)); }
+    catch (e) { toast((e as Error).message); copyBtn.disabled = false; }
+  };
+  const del = $<HTMLButtonElement>('#del');
+  if (del) del.onclick = async () => {
+    del.disabled = true;
+    try { await api('DELETE', '/recipes/' + encodeURIComponent(r.id)); toast(tx('recipe.deleted')); go(''); }
+    catch (e) { toast((e as Error).message); del.disabled = false; }
+  };
+}

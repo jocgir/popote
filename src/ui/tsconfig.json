@@ -1,0 +1,6 @@
+{
+  // Type-checks the UI (browser code) with DOM types. The root config covers the API with Workers types.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": [] },
+  "include": ["**/*.ts", "../../shared/**/*"]
+}

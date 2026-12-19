@@ -1,0 +1,109 @@
+// Imports a Recipe Keeper export (the zip of recipes.html and images/) into one account's book.
+//
+// Usage:
+//   node scripts/import-recipekeeper.mjs <export.zip> --email you@example.com [--remote] [--share private|groups|public] [--dry-run]
+//
+// --email   the Potluck account the recipes go to (found by its email in Potluck's database, binding PL)
+// --remote  write to the online databases; without it, the local ones (npm run dev)
+// --share   private (the default), groups (every group of the account), or public
+// --dry-run read and check everything, write the SQL file and say what would be imported, change nothing
+//
+// The recipes keep their tags (courses and categories, near-duplicates merged: server/recipekeeper.ts), times,
+// yields, notes, sources and their main photo (Popote keeps one per recipe). A recipe's id comes from its Recipe
+// Keeper id and the account, so running the import again updates the recipes instead of doubling them (an update
+// keeps how each one is shared). Real recipes and photos never go in git: keep the zip out of the repository.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { keeperRecipes } from '../server/recipekeeper.ts';
+import { imageType } from '../server/photos.ts';
+
+const { values: o, positionals } = parseArgs({ allowPositionals: true, options: {
+  email: { type: 'string' }, remote: { type: 'boolean', default: false }, share: { type: 'string', default: 'private' }, 'dry-run': { type: 'boolean', default: false }
+} });
+const zip = positionals[0];
+if (!zip || !o.email || !['private', 'groups', 'public'].includes(o.share)) {
+  console.error('Usage: node scripts/import-recipekeeper.mjs <export.zip> --email you@example.com [--remote] [--share private|groups|public] [--dry-run]');
+  process.exit(1);
+}
+const where = o.remote ? '--remote' : '--local';
+/** D1 refuses a statement over 100 KB: a photo (in hex, twice its size) must stay under this, else it is shrunk. */
+const MAX_PHOTO = 45_000;
+const q = s => s == null ? 'NULL' : `'${String(s).replace(/'/g, "''")}'`;
+const d1 = (db, sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', db, where, '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }))[0].results;
+
+// The account and its groups, in Potluck's database.
+const email = o.email.trim().toLowerCase();
+const account = d1('PL', `SELECT id FROM accounts WHERE lower(email)=${q(email)}`)[0];
+if (!account) { console.error(`No Potluck account with the email ${email} (${o.remote ? 'online' : 'local'} database).`); process.exit(1); }
+const members = d1('PL', `SELECT group_id, name FROM members WHERE active=1 AND (account_id=${q(account.id)} OR email=${q(email)})`);
+const groups = [...new Set(members.map(m => m.group_id))];
+const names = new Map(); for (const m of members) names.set(m.name, (names.get(m.name) || 0) + 1);
+const author = [...names].sort((a, b) => b[1] - a[1])[0]?.[0] || email.split('@')[0];
+if (o.share === 'groups' && !groups.length) { console.error('This account is a member of no group: use --share private or public.'); process.exit(1); }
+
+// The export.
+const dir = mkdtempSync(join(tmpdir(), 'popote-rk-'));
+try {
+  execFileSync('unzip', ['-q', '-o', resolve(zip), '-d', dir]);
+  const html = join(dir, 'recipes.html');
+  if (!existsSync(html)) throw new Error('No recipes.html in this zip: is it a Recipe Keeper export?');
+  const recipes = keeperRecipes(readFileSync(html, 'utf8'));
+  const id = r => createHash('sha256').update(account.id + '|' + r.keeperId).digest('base64url').slice(0, 16);
+
+  /** The main photo's bytes, shrunk (macOS sips) when too big for one statement; null when there is none or it cannot be. */
+  const photo = r => {
+    for (const p of r.photos) {
+      let file = join(dir, p);
+      if (!existsSync(file)) continue;
+      if (statSync(file).size > MAX_PHOTO) {
+        const small = join(dir, 'small-' + p.replace(/\W/g, '_') + '.jpg');
+        for (const size of [1000, 800, 640, 500]) {
+          try { execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', 'low', '-Z', String(size), file, '--out', small], { stdio: 'ignore' }); } catch { break; }
+          if (statSync(small).size <= MAX_PHOTO) { file = small; break; }
+        }
+        if (statSync(file).size > MAX_PHOTO) return null;
+      }
+      const bytes = readFileSync(file), type = imageType(bytes);
+      if (type) return { bytes, type };
+    }
+    return null;
+  };
+
+  const now = new Date().toISOString();
+  const lines = [], report = { photos: 0, noPhoto: [] };
+  for (const r of recipes) {
+    const rid = id(r), p = photo(r);
+    const cols = { author, title: r.title, summary: null, servings: r.servings ?? null, yield: r.yield, prep: r.prep, cook: r.cook,
+      ingredients: JSON.stringify(r.ingredients), steps: JSON.stringify(r.steps), notes: r.notes, source: r.source, source_url: r.sourceUrl,
+      tags: JSON.stringify(r.tags) };
+    const v = k => typeof cols[k] === 'number' ? String(cols[k]) : q(cols[k]);
+    const keys = Object.keys(cols);
+    // New: inserted, shared as asked. Already imported: its content is updated; its sharing and photo version stay.
+    lines.push(`INSERT INTO recipes (id, owner, ${keys.join(', ')}, public, photo, created, updated) VALUES (${q(rid)}, ${q(account.id)}, ${keys.map(v).join(', ')}, ${o.share === 'public' ? 1 : 0}, ${p ? 1 : 0}, ${q(now)}, ${q(now)})
+      ON CONFLICT(id) DO UPDATE SET ${keys.map(k => `${k}=excluded.${k}`).join(', ')}, photo=CASE WHEN excluded.photo=1 THEN recipes.photo+1 ELSE recipes.photo END, updated=excluded.updated;`);
+    // Shared with the groups only when new (its created is this run's): a recipe already imported keeps its sharing.
+    if (o.share === 'groups') for (const g of groups) lines.push(`INSERT OR IGNORE INTO recipe_groups (recipe_id, group_id) SELECT ${q(rid)}, ${q(g)} WHERE (SELECT created FROM recipes WHERE id=${q(rid)})=${q(now)};`);
+    if (p) { lines.push(`INSERT INTO photos (recipe_id, type, data) VALUES (${q(rid)}, ${q(p.type)}, X'${p.bytes.toString('hex')}') ON CONFLICT(recipe_id) DO UPDATE SET type=excluded.type, data=excluded.data;`); report.photos++; }
+    else if (r.photos.length) report.noPhoto.push(r.title);
+  }
+  const out = join(dir, 'import.sql');
+  writeFileSync(out, lines.join('\n') + '\n');
+
+  console.log(`${recipes.length} recipes for ${email} (signed « ${author} »), ${report.photos} with a photo, shared: ${o.share}${o.share === 'groups' ? ` (${groups.length} group(s))` : ''}.`);
+  if (report.noPhoto.length) console.log(`Photo too big or unreadable, imported without: ${report.noPhoto.join(', ')}`);
+  const tags = {}; for (const r of recipes) for (const t of r.tags) tags[t] = (tags[t] || 0) + 1;
+  console.log('Tags:', Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} (${n})`).join(', '));
+  if (o['dry-run']) {
+    const keep = join(process.cwd(), 'export', 'recipekeeper-import.sql');
+    execFileSync('mkdir', ['-p', join(process.cwd(), 'export')]);
+    writeFileSync(keep, lines.join('\n') + '\n');
+    console.log(`Dry run: nothing written to the database. The SQL is in ${keep} (export/ is git-ignored).`);
+  } else {
+    execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', where, '--file', out], { stdio: ['ignore', 'inherit', 'inherit'] });
+    console.log(`Imported into the ${o.remote ? 'online' : 'local'} database.`);
+  }
+} finally { rmSync(dir, { recursive: true, force: true }); }

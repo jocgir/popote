@@ -1,0 +1,40 @@
+// Entry point: reads the address's hash and draws the matching view.
+//   (empty) my book · #family the recipes my groups share · #explore[&q=…] public recipes
+//   #r=… a recipe · #new a new recipe · #edit=… changing one of mine
+import { app } from './dom.ts';
+import { setRouter, redraw } from './nav.ts';
+import { isLang } from 'descaps-common/i18n';
+import { lang, setLang, useLang, tx } from './lang.ts';
+import { api } from './api.ts';
+import { known } from './session.ts';
+import { viewList } from './home.ts';
+import { viewRecipe } from './recipe.ts';
+import { viewEdit } from './edit.ts';
+
+function route(): void {
+  const h = new URLSearchParams(location.hash.slice(1));
+  scrollTo(0, 0);
+  const r = h.get('r'), edit = h.get('edit');
+  if (r) { viewRecipe(r); return; }
+  if (edit) { viewEdit(edit); return; }
+  if (h.has('new')) { viewEdit(null); return; }
+  if (h.has('family')) { viewList('family'); return; }
+  if (h.has('explore')) { viewList('explore', h.get('q') || ''); return; }
+  viewList('mine');
+}
+setRouter(route);
+addEventListener('hashchange', route);
+const describe = (): void => { document.querySelector('meta[name="description"]')?.setAttribute('content', tx('layout.description')); };
+// The language menu of the top bar: the page is drawn again in the chosen language (the API answers in it too).
+// Logged in, the choice is kept on the account too, so it follows the person to their other devices and apps.
+app.addEventListener('change', async e => {
+  const menu = (e.target as Element).closest<HTMLSelectElement>('select[data-lang]');
+  if (!menu || !isLang(menu.value)) return;
+  await setLang(menu.value);
+  if (known()?.email) api('PUT', '/lang', { lang: menu.value }).catch(() => {});
+  describe();
+  redraw();
+});
+await useLang(lang());
+describe();
+route();

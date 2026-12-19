@@ -1,0 +1,28 @@
+{
+  "name": "popote",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute PL --local --file node_modules/descaps-common/schema.sql",
+    "db:remote": "wrangler d1 migrations apply DB --remote",
+    "dev": "npm run build:ui && wrangler pages dev public --port 8790",
+    "dev:account": "node scripts/dev-account.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.ts test/*.test.mjs",
+    "typecheck": "tsc -p . && tsc -p test && tsc -p src/ui",
+    "build": "node scripts/build.mjs",
+    "build:ui": "node scripts/build-ui.mjs",
+    "deploy": "npm run build && wrangler pages deploy dist --branch main --commit-dirty=true"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@formatjs/icu-messageformat-parser": "^3.5.23",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "descaps-common": "github:jocgir/descaps-common#v1.2.0"
+  }
+}

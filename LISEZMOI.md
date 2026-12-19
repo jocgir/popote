@@ -1,0 +1,89 @@
+# Popote / Pie : le carnet de recettes de la famille
+
+*[English version: README.md](README.md)*
+
+Un carnet de recettes pour les familles, sans publicité, en douze langues. Son nom suit la langue : **Popote** en français, **Pie** dans toutes les autres langues. Les deux adresses (`popote.descaps.ca`, `pie.descaps.ca`) servent la même application.
+
+- **Chaque recette est à vous**, dans votre carnet, et vous décidez qui la voit : personne d'autre (privée), les membres d'un ou de plusieurs de vos groupes (votre famille, lue dans Potluck), ou tout le monde (publique : toute personne qui a son lien, et elle paraît dans Explorer).
+- **Famille** : les recettes que les membres de vos groupes partagent avec vous, dans une seule liste.
+- **Faire ma version** : une copie privée d'une recette que vous pouvez voir, pour l'adapter ; elle garde un lien vers l'originale, et l'originale montre les variantes que ses lecteurs peuvent voir.
+- **Portions ajustables** : la quantité au début de chaque ligne d'ingrédient suit (`2 ½ tasses`, `1,5 kg`, `2-3 gousses`), dans le style de la ligne.
+- **Mode cuisine** : gros caractères, écran qui reste allumé, ingrédients et étapes cochés au fur et à mesure.
+- **Import depuis un site web** : collez l'adresse d'une page de recette ; Popote lit la recette que le site publie pour les moteurs de recherche (schema.org `Recipe`), remplit le formulaire, et vous relisez avant d'enregistrer. La photo suit.
+- **Une photo** par recette, réduite dans le navigateur avant l'envoi.
+- Recherche, étiquettes, impression, partage du lien d'une recette publique.
+
+La langue vient du témoin `lang` (partagé par toutes les applications de descaps.ca), puis du choix fait sur le compte, puis des langues du navigateur, sinon l'anglais ; le menu en haut la change.
+
+Popote est un logiciel libre (licence [AGPL-3.0](LICENSE)) : vous pouvez l'installer chez vous ou proposer des améliorations. Si vous mettez en ligne une version modifiée, la licence vous demande d'en publier le code.
+
+## Comptes et familles : ceux de Potluck
+
+Popote n'a pas de comptes à lui. Il utilise le compte Potluck du navigateur (son témoin de session, posé pour tout le domaine) et les groupes de Potluck comme familles avec qui partager, par [descaps-common](https://github.com/jocgir/descaps-common), comme [Pigeon](https://github.com/jocgir/pigeon). Un groupe se crée et se gère dans Potluck ou dans Pigeon ; ses membres actifs lisent ce qui est partagé avec lui. Une personne qui quitte un groupe (membre inactif) ne voit plus ses recettes.
+
+- `wrangler.toml` relie la base de Potluck (`PL`) : Popote y lit les sessions, comptes, membres et groupes, et n'y écrit que la langue choisie sur le compte.
+- `POTLUCK_URL` dit où se connecter ; Potluck doit définir `COOKIE_DOMAIN` pour que son témoin atteigne Popote, et les deux doivent être sur ce domaine. Potluck accepte de revenir à toute adresse de son domaine : rien à changer de son côté.
+- Sur une autre adresse (`*.pages.dev`), la page va à `POPOTE_URL`, où la connexion fonctionne.
+
+## Structure
+
+| Fichier | Rôle |
+|---|---|
+| `public/index.html`, `public/style.css` | La page (le cadre seulement ; les vues sont dessinées par `app.js`) et ses styles |
+| `src/ui/*.ts` | Le code de l'interface (TypeScript), un module par vue : les listes (`home`, avec `cards`), une recette (`recipe`, avec le mode cuisine), l'éditeur (`edit`, avec l'import et la photo) ; et les outils (`session`, `api`, `dom`, `lang`, `layout`, `nav`). `main.ts` lit l'adresse (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`) et affiche la bonne vue. `npm run build:ui` les assemble avec esbuild dans `public/app.js` (avec le français dedans) et un morceau par autre langue dans `public/chunks/`, chargé seulement quand la page montre cette langue ; tous sont générés et ne sont pas dans git |
+| `functions/api/[[path]].ts` | Le routeur de l'API (Cloudflare Pages Functions) |
+| `server/*.ts` | Le code de l'API : session de Potluck, groupes et langue du compte (`account`), les recettes et qui peut les lire (`recipes`), les photos (`photos`), l'import (`importer`, qui va chercher la page, et `extract`, qui la lit sans réseau). Les types des tables sont dans `server/types.ts` |
+| `shared/*.ts` | Partagé par le serveur et la page : les types de l'API (`api.ts`, pour que tsc vérifie que les deux s'accordent), ce qu'une recette peut contenir et comment se lisent ses lignes (`recipe.ts`), et l'ajustement des quantités (`quantity.ts`) |
+| `descaps-common` (dépendance) | Le moteur de langues de toutes les applications de descaps.ca (choix de la langue, messages ICU, dates et nombres par `Intl`), la langue du compte, et le schéma de la base de Potluck (`node_modules/descaps-common/schema.sql`, utilisé par les tests et pour créer une base locale). C'est le paquet npm du dépôt [descaps-common](https://github.com/jocgir/descaps-common), fixé à une étiquette de version dans `package.json` |
+| `locales/server/<langue>.json`, `locales/ui/<langue>.json` | Les catalogues, un fichier JSON par langue, clés plates à points, en ICU MessageFormat. `server/` contient les erreurs de l'API (`server/i18n.ts` donne `t()`), `ui/` les textes de la page (`src/ui/lang.ts` donne `tx()` et `h()`). Le français est la source : ses clés donnent les types des clés, et il comble tout manque. L'API répond aux erreurs par `{ error, code }` : `error` dans la langue de la personne, `code` la clé stable |
+| `migrations/*.sql` | Les tables de la base D1, une migration par changement, dans l'ordre, suivies dans la table `popote_migrations` |
+| `scripts/dev-account.mjs` | Crée un compte et une famille fictifs dans les bases locales, pour essayer Popote sans Potluck |
+| `wrangler.example.toml` | Modèle de la configuration Cloudflare. Votre `wrangler.toml` (avec les identifiants de vos bases) n'est pas dans git |
+
+### Comment une recette est gardée
+
+Les ingrédients et les étapes d'une recette sont des listes de lignes. Une ligne qui finit par `:` est un titre de section (`Glaçage :`) : une recette en plusieurs parties n'a besoin de rien d'autre, et les sections d'une recette importée (`HowToSection`) deviennent de telles lignes. Seule la quantité au début d'une ligne d'ingrédient est ajustée ; une ligne sans quantité (`Sel et poivre`) reste telle quelle.
+
+Une recette que la personne ne peut pas voir répond 404, comme si elle n'existait pas ; seule la personne qui l'a écrite la modifie ou la supprime (403 pour les autres qui peuvent la lire). Supprimer une recette garde les versions que d'autres en ont faites, sans leur lien. Une photo est servie à une adresse qui change avec elle, donc les navigateurs la gardent ; la photo d'une recette privée ou familiale n'est servie qu'à ses lecteurs.
+
+## Essayer en local
+
+Aucun compte Cloudflare n'est nécessaire.
+
+```bash
+npm install
+cp wrangler.example.toml wrangler.toml
+npm run db:local
+npm run dev:account
+npm run dev
+```
+
+Ouvrez ensuite http://localhost:8790. `npm run dev:account` crée un compte local (avec un groupe, « Famille Test ») et indique le témoin à poser dans la console du navigateur pour l'utiliser. `npm run dev` assemble l'interface une fois au démarrage ; pour la réassembler à chaque changement dans `src/ui/`, lancez aussi `npm run build:ui -- --watch` dans un autre terminal.
+
+## Tests
+
+```bash
+npm test
+npm run typecheck
+```
+
+- `test/quantity.test.ts` vérifie l'ajustement : nombres entiers, décimales avec point ou virgule, fractions, intervalles, lignes sans quantité.
+- `test/extract.test.ts` vérifie l'import : recettes dans un `@graph`, sections d'étapes, durées, images, pages brisées.
+- `test/i18n.test.ts` vérifie les langues : `checkCatalogs` (descaps-common) ne trouve rien de manquant, de trop ou d'invalide, chaque message se formate dans chaque langue, et l'application s'appelle Popote en français et Pie ailleurs.
+- `test/api.test.mjs` démarre l'application sur des bases locales jetables (les migrations de Popote et le vrai schéma de Potluck) et s'en sert comme un navigateur : qui voit une recette privée, familiale ou publique, le partage avec ses seuls groupes, les variantes, les photos, la suppression, la langue du compte.
+- `npm run typecheck` vérifie l'API (`tsconfig.json`), les tests (`test/tsconfig.json`) et l'interface (`src/ui/tsconfig.json`).
+
+Les tests roulent aussi sur GitHub pour chaque PR.
+
+## L'installer sur votre propre compte Cloudflare (gratuit)
+
+1. Connectez-vous : `npx wrangler login`.
+2. `cp wrangler.example.toml wrangler.toml`, et mettez l'identifiant de la base de Potluck dans le bloc `PL`.
+3. `npx wrangler d1 create popote`, puis copiez le `database_id` affiché dans le bloc `DB`.
+4. `npm run db:remote` crée les tables (seulement les migrations pas encore faites).
+5. `npm run deploy` assemble l'interface, construit `dist/` (où `index.html` charge `app.js` et `style.css` avec une empreinte du contenu) et met le tout en ligne.
+6. Domaines personnalisés : dans le tableau de bord, **Workers & Pages → popote → Custom domains**, ajoutez chaque nom (`popote.descaps.ca`, `pie.descaps.ca`). Mettez dans `POPOTE_URL` celui vers lequel envoyer les gens depuis `pages.dev`.
+
+## Contribuer
+
+Faites une copie (fork), une branche, puis ouvrez une PR. Avant de l'envoyer, `npm test` et `npm run typecheck` doivent passer. N'ajoutez jamais de vraies données (noms, recettes d'une famille, courriels) au dépôt, même pas dans les tests : `test/` n'utilise que des données inventées. Un nouveau texte reçoit une clé dans chaque catalogue de son côté (`locales/server/` ou `locales/ui/`), le français d'abord ; `npm test` dit ce qui manque.

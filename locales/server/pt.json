@@ -1,0 +1,20 @@
+{
+  "request.tooBig": "A requisição é grande demais.",
+  "request.badJson": "A requisição não pôde ser lida (JSON inválido).",
+  "request.badLang": "Este idioma não está disponível.",
+  "request.notFound": "Este endereço não existe.",
+  "request.serverError": "Ocorreu um erro. Tente de novo daqui a pouco.",
+  "account.loginRequired": "Entre para continuar.",
+  "recipe.notFound": "Esta receita não existe ou não foi compartilhada com você.",
+  "recipe.titleRequired": "Dê um título à receita.",
+  "recipe.ownerOnly": "Só quem escreveu esta receita pode editá-la. Faça a sua versão para adaptá-la.",
+  "recipe.badGroup": "Você só pode compartilhar uma receita com os seus próprios grupos.",
+  "recipe.tooMany": "Seu caderno está cheio ({max, number} receitas).",
+  "photo.empty": "A foto está vazia.",
+  "photo.tooBig": "A foto é pesada demais.",
+  "photo.badType": "Este arquivo não é uma foto (JPEG, PNG, WebP ou GIF).",
+  "photo.none": "Esta receita não tem foto.",
+  "import.badUrl": "Este endereço web não é válido.",
+  "import.unreachable": "Não foi possível ler a página{status, select, 0 {} other { (erro {status})}}.",
+  "import.noRecipe": "Nenhuma receita foi encontrada nesta página. Você pode copiá-la à mão."
+}

@@ -1,0 +1,25 @@
+name = "popote"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "popote"
+database_id = "replace-with-your-database-id"  # npx wrangler d1 create popote
+# Popote's tables change through the files in migrations/; their tracking table has its own name,
+# so the database can be shared with another app.
+migrations_dir = "migrations"
+migrations_table = "popote_migrations"
+
+# The accounts and groups (families) of Potluck (https://github.com/jocgir/potluck): Popote reads the sessions,
+# accounts and groups there. Required: a recipe belongs to an account, and is shared with groups.
+[[d1_databases]]
+binding = "PL"
+database_name = "potluck"
+database_id = "replace-with-the-potluck-database-id"
+
+[vars]
+POTLUCK_URL = "https://potluck.descaps.ca"
+# Popote's address on Potluck's domain: elsewhere (pages.dev), people are sent there to log in.
+# Its other names (pie.descaps.ca…) are custom domains of the same project.
+POPOTE_URL = "https://popote.descaps.ca"

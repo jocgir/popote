@@ -1,0 +1,20 @@
+{
+  "request.tooBig": "请求内容太大。",
+  "request.badJson": "无法读取请求（JSON 无效）。",
+  "request.badLang": "暂不支持这种语言。",
+  "request.notFound": "这个地址不存在。",
+  "request.serverError": "出了点问题，请稍后再试。",
+  "account.loginRequired": "请先登录再继续。",
+  "recipe.notFound": "这道食谱不存在，或者没有分享给你。",
+  "recipe.titleRequired": "请给食谱起个标题。",
+  "recipe.ownerOnly": "只有写这道食谱的人才能编辑它。做一个你自己的版本来改吧。",
+  "recipe.badGroup": "你只能把食谱分享给自己所在的群组。",
+  "recipe.tooMany": "你的食谱本已满（{max, number} 道食谱）。",
+  "photo.empty": "照片是空的。",
+  "photo.tooBig": "照片太大了。",
+  "photo.badType": "这个文件不是照片（JPEG、PNG、WebP 或 GIF）。",
+  "photo.none": "这道食谱没有照片。",
+  "import.badUrl": "这个网址无效。",
+  "import.unreachable": "无法读取该网页{status, select, 0 {} other {（错误 {status}）}}。",
+  "import.noRecipe": "这个网页上没有找到食谱。你可以手动复制过来。"
+}

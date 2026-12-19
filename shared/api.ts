@@ -1,0 +1,95 @@
+// The API's response and request types, shared by the server (which produces them) and the page (which reads them).
+
+export interface Ok { ok: true }
+export interface ErrorResponse { error: string; code: string }
+
+/** A Potluck group (a family) of the logged-in account. */
+export interface MyGroup { id: string; name: string }
+
+/** GET /api/session: who is logged in, and where to log in. */
+export interface SessionView {
+  /** Popote is linked to Potluck's accounts (the PL database is bound). */
+  enabled: boolean;
+  /** Potluck's address, where people log in. */
+  login: string | null;
+  /** Popote's address on Potluck's domain (pages.dev sends people there). */
+  site: string | null;
+  email: string | null;
+  /** The name Popote signs new recipes with: the account's name in its groups, else its email's start. */
+  name: string | null;
+  lang: string | null;
+  groups: MyGroup[];
+}
+
+/** A recipe in a list. */
+export interface RecipeCard {
+  id: string;
+  title: string;
+  summary: string | null;
+  author: string;
+  tags: string[];
+  /** The photo's address, or null. */
+  photo: string | null;
+  /** Total time in minutes (preparation and cooking), or null. */
+  time: number | null;
+  public: boolean;
+  /** Shared with at least one group. */
+  shared: boolean;
+  mine: boolean;
+  updated: string;
+}
+
+/** The recipe this one was adapted from, when the reader may see it. */
+export interface RecipeLink { id: string; title: string; author: string }
+
+/** GET /api/recipes/:id */
+export interface Recipe extends RecipeCard {
+  servings: number | null;
+  yield: string | null;
+  prep: number | null;
+  cook: number | null;
+  ingredients: string[];
+  steps: string[];
+  notes: string | null;
+  source: string | null;
+  sourceUrl: string | null;
+  /** The groups it is shared with: their ids (the owner only) and the names the reader may see. */
+  groups: string[];
+  groupNames: string[];
+  parent: RecipeLink | null;
+  /** Variants of this recipe the reader may see. */
+  variants: RecipeLink[];
+  created: string;
+}
+
+/** POST /api/recipes and PUT /api/recipes/:id: what the editor sends. */
+export interface RecipeInput {
+  title: string;
+  summary?: string | null;
+  author?: string | null;
+  servings?: number | string | null;
+  yield?: string | null;
+  prep?: number | string | null;
+  cook?: number | string | null;
+  ingredients?: string[] | string;
+  steps?: string[] | string;
+  notes?: string | null;
+  source?: string | null;
+  sourceUrl?: string | null;
+  tags?: string[] | string;
+  public?: boolean;
+  groups?: string[];
+  /** A photo to fetch from the web (from an import), when there is none yet. */
+  photoUrl?: string | null;
+}
+
+/** GET /api/recipes: the logged-in account's book, and what its groups share. */
+export interface BookView { mine: RecipeCard[]; family: RecipeCard[] }
+/** GET /api/explore?q=…: public recipes. */
+export interface ExploreView { recipes: RecipeCard[] }
+
+/** POST /api/import: a recipe read on a web page, to review before saving. */
+export interface ImportedRecipe extends RecipeInput { photoUrl: string | null; sourceUrl: string }
+
+/** POST /api/recipes, POST /api/recipes/:id/copy */
+export interface Created { id: string; photo?: boolean }
