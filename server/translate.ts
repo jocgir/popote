@@ -16,10 +16,18 @@ import { now, parseIngredients, parseList } from './util.ts';
 import type { Env, RecipeRow } from './types.ts';
 
 /** Workers AI's price of the models compared, in neurons per million tokens (developers.cloudflare.com/workers-ai/platform/pricing, 2026-12). */
-export const MODELS: Record<string, { input: number; output: number }> = {
-  '@cf/google/gemma-4-26b-a4b-it': { input: 9091, output: 27273 },
+/**
+ * Workers AI's price of the models compared, in neurons per million tokens (developers.cloudflare.com/workers-ai/
+ * platform/pricing, 2026-12), and what each one is sent besides the messages. Gemma 4 reasons before answering unless
+ * told not to: thinking spends thousands of output tokens (minutes, and about 220 neurons) on a translation that needs none.
+ */
+export const MODELS: Record<string, { input: number; output: number; options?: Record<string, unknown> }> = {
+  '@cf/google/gemma-4-26b-a4b-it': { input: 9091, output: 27273, options: { chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } } },
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': { input: 26668, output: 204805 }
 };
+/** The request a model is sent. */
+export const request = (model: string, messages: { role: string; content: string }[]): Record<string, unknown> =>
+  ({ messages, max_tokens: 8192, temperature: 0.2, ...MODELS[model]?.options });
 export const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 /** Workers AI's free neurons per day; translation stops at DAILY_CAP of them unless TRANSLATE_DAILY_NEURONS says otherwise. */
 export const FREE_NEURONS = 10_000, DAILY_CAP = 8_000;
@@ -106,19 +114,21 @@ const NAMES: Record<Lang, string> = {
   fr: 'French (Canada)', en: 'English (Canada)', es: 'Spanish', pt: 'Portuguese (Brazil)', de: 'German', it: 'Italian',
   zh: 'Simplified Chinese', ja: 'Japanese', ru: 'Russian', ko: 'Korean', hi: 'Hindi', ht: 'Haitian Creole'
 };
-const SYSTEM = `You translate home-cooking recipes. You get a JSON object: "from", "to" and "items", a list of [kind, text].
-Translate every text from the "from" language into the "to" language, naturally, as a cook would write it.
+const SYSTEM = `You translate home-cooking recipes. You get a JSON object: "from", "to", "count" and "items", a list of
+[kind, text]. Translate every text from the "from" language into the "to" language, naturally, as a cook would write it.
 Kinds: title, summary, yield, notes, heading (a section heading: keep its trailing colon), ingredient (an ingredient's name
-only: its quantity and unit are shown apart, so add none), plural (the plural form of the ingredient name before it), line
-(a whole ingredient line: keep its numbers and units, convert the unit words only), step (one step of the method).
-Keep numbers, temperatures, times and proper names. Do not add, merge, split or drop anything.
-Answer with JSON only: {"t": [the translated texts, as strings, one per item, in the same order]}.`;
+only: its quantity and unit are shown apart, so add none), plural (the plural of the ingredient name just before it; for
+an uncountable name such as flour, sugar or milk, repeat the name as is), line (a whole ingredient line: keep its numbers
+and units, translate the words), step (one step of the method).
+Keep numbers, temperatures, times and proper names. Never add, merge, split, skip or reorder items: item k of your answer
+translates item k.
+Answer with JSON only: {"t": [exactly "count" strings, the translated texts, in the same order]}.`;
 const PROMPT_TOKENS = tokens(SYSTEM) + 30;
 
 /** The model's request for some segments. */
 export const prompt = (segs: Segment[], from: Lang, to: Lang): { role: string; content: string }[] => [
   { role: 'system', content: SYSTEM },
-  { role: 'user', content: JSON.stringify({ from: NAMES[from], to: NAMES[to], items: segs.map(s => [s.kind, s.text]) }) }
+  { role: 'user', content: JSON.stringify({ from: NAMES[from], to: NAMES[to], count: segs.length, items: segs.map(s => [s.kind, s.text]) }) }
 ];
 /** The texts in a model's answer: {"t": [...]}, possibly in a code fence or with words around it; null if unreadable. */
 export function readAnswer(answer: unknown): unknown[] | null {
@@ -135,7 +145,7 @@ export function workersAi(ai: NonNullable<Env['AI']>, model: string): Translator
     model,
     async translate(segs, from, to) {
       const messages = prompt(segs, from, to);
-      const out = await ai.run(model, { messages, max_tokens: 8192, temperature: 0.2 }) as {
+      const out = await ai.run(model, request(model, messages)) as {
         response?: unknown; choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number };
       };
       const answer = out.response ?? out.choices?.[0]?.message?.content ?? '';
@@ -156,9 +166,12 @@ export const fakeTranslator: Translator = {
     return { texts, input: PROMPT_TOKENS + tokens(segs.map(s => s.text).join('')), output: tokens(texts.join('')) };
   }
 };
-/** The translator of this deployment: Workers AI when bound, a fake on a local run, else none (nothing is translated). */
+/**
+ * The translator of this deployment: Workers AI when bound; on a local run (DEV=1), the fake, unless TRANSLATE_LIVE=1
+ * asks for the real model (it spends the account's neurons); else none (nothing is translated).
+ */
 export const translator = (env: Env): Translator | null =>
-  env.AI ? workersAi(env.AI, env.TRANSLATE_MODEL || DEFAULT_MODEL) : env.DEV === '1' ? fakeTranslator : null;
+  env.DEV === '1' && env.TRANSLATE_LIVE !== '1' ? fakeTranslator : env.AI ? workersAi(env.AI, env.TRANSLATE_MODEL || DEFAULT_MODEL) : null;
 
 // ---- Translations ----
 

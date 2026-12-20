@@ -20,6 +20,8 @@ export interface Env {
   TRANSLATE_MODEL?: string;
   /** Neurons a day translation may use, at most the free 10,000 (8,000 when unset): past it, it waits for the next day. */
   TRANSLATE_DAILY_NEURONS?: string;
+  /** '1' with DEV=1: a local run translates with Workers AI (the account's neurons) instead of the fake. */
+  TRANSLATE_LIVE?: string;
 }
 
 /** An untrusted JSON body: each handler reads the fields it needs and checks them. */
