@@ -14,6 +14,8 @@ test('a line is read into its quantity, unit and ingredient, whatever the spelli
   assert.deepEqual(parseIngredient('¾ de tasse (175 ml ) de lait', 'fr'), { q: 0.75, u: 'cup', t: 'lait' });
   assert.deepEqual(parseIngredient('1/2 of a cup sugar', 'en'), { q: 0.5, u: 'cup', t: 'sugar' });
   assert.deepEqual(parseIngredient('2 de lait', 'fr'), { q: 2, t: 'de lait' });
+  assert.deepEqual(parseIngredient('• 1 ¼ tasse de beurre', 'fr'), { q: 1.25, u: 'cup', t: 'beurre' });
+  assert.deepEqual(parseIngredient('- 2 œufs', 'fr'), { q: 2, t: 'œuf', p: 'œufs' });
   assert.deepEqual(parseIngredient('1,5 kg de bœuf', 'fr'), { q: 1.5, u: 'kg', t: 'bœuf' });
   assert.deepEqual(parseIngredient('2 à 3 gousses d’ail', 'fr'), { q: 2, q2: 3, u: 'clove', t: 'ail' });
   assert.equal(parseIngredient('Sel et poivre', 'fr'), null);
