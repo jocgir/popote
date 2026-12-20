@@ -34,7 +34,7 @@ Ce qu'il faut :
 - `wrangler.toml` relie la base partagée (celle de Potluck, `PL`) : les comptes, sessions, adresses, codes, membres, groupes et sous-groupes. Popote ne change jamais son schéma : ce sont les migrations de descaps-common, appliquées depuis Potluck.
 - Le **secret `ACCOUNTS_SECRET`**, le même dans toutes les applications de descaps.ca (`npx wrangler pages secret put ACCOUNTS_SECRET`) : il sert aux codes envoyés et déchiffre la clé d'envoi de courriels de descaps. Sans lui (ou sans `PL`), la page n'offre pas de connexion ; les sessions ouvertes ailleurs fonctionnent toujours.
 - **`COOKIE_DOMAIN = "descaps.ca"`** dans `wrangler.toml` : le témoin de session est posé pour tout le domaine, donc une connexion dans une application vaut pour toutes.
-- Les courriels (codes) partent avec la **clé Resend de descaps**, enregistrée une fois dans la base partagée avec `scripts/account-mail.ts` de descaps-common ; Popote les habille à son image et à son nom (Popote en français, Pie ailleurs).
+- Les courriels (codes) partent avec la **clé Resend de descaps**, enregistrée une fois dans la base partagée avec `scripts/account-mail.mjs` de descaps-common ; Popote les habille à son image et à son nom (Popote en français, Pie ailleurs).
 - Sur une autre adresse (`*.pages.dev`), la page va à `POPOTE_URL`, sur le domaine partagé, où la session est partagée.
 
 ## Structure
