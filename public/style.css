@@ -234,3 +234,6 @@ progress{width:100%;height:14px;accent-color:var(--acc);margin-top:12px}
 .ipaste{margin-top:8px}
 .ipaste textarea{margin:6px 0}
 @media (max-width:560px){.irow .iq{width:4.5em}.irow .iu{width:8em}.irow .it{flex-basis:100%}.irow .ip{margin-left:0;max-width:none}.irow .ibtns{margin-left:0}}
+
+/* The « new version » bar (descaps-common/ui/pwa), in the colours of the toast. */
+.pwa-bar{--pwa-bg:#2e1a0f;--pwa-fg:#fff}

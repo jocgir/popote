@@ -38,6 +38,20 @@ Ce qu'il faut :
 - Les courriels (codes) partent avec la **clé Resend de descaps**, enregistrée une fois dans la base partagée avec `scripts/account-mail.mjs` de descaps-common ; Popote les habille à son image et à son nom (Popote en français, Pie ailleurs).
 - Sur une autre adresse (`*.pages.dev`), la page va à `POPOTE_URL`, sur le domaine partagé, où la session est partagée.
 
+## L'installer sur un téléphone ou une tablette
+
+Popote s'installe comme une app, avec son icône, en plein écran, sans magasin d'applications :
+
+- **iPhone, iPad** : ouvrez popote.descaps.ca dans Safari, touchez Partager (le carré avec une flèche), puis **Sur l'écran d'accueil**. Depuis iOS 16.4, Chrome, Edge et Firefox l'offrent aussi dans leur menu Partager.
+- **Android** : ouvrez-la dans Chrome, ouvrez le menu ⋮, puis **Installer l'application** (ou **Ajouter à l'écran d'accueil**). Chrome peut aussi le proposer dans un bandeau.
+- **Ordinateur** : Chrome et Edge montrent un bouton d'installation dans la barre d'adresse.
+
+Connectez-vous une fois dans l'app installée. Sur iPhone et iPad, une app installée garde ses propres témoins, à part de Safari : être connecté dans Safari ne suit pas, et chaque app installée de descaps.ca (Potluck, Pigeon, Popote) le demande une fois. Sur Android, elle partage ceux de Chrome. Le code arrive par courriel : iOS l'offre au-dessus du clavier, ou passez à Mail et revenez, l'app reste à l'étape du code. L'app installée prend le nom de la langue de la page : Popote en français, Pie sinon. popote.descaps.ca et pie.descaps.ca sont deux adresses, donc deux apps installées distinctes : installez-la depuis une seule.
+
+Quand une nouvelle version est en ligne, l'app affiche « Une nouvelle version est prête » avec un bouton Recharger : rien ne change sous vos doigts. Hors ligne, elle s'ouvre quand même (la dernière version gardée) et le dit ; les données (recettes, photos) ont besoin d'Internet.
+
+Comment ça marche : `scripts/pwa.mjs` contient le nom, les couleurs et le logo ; `public/icons/` les icônes tirées de ce logo (`node node_modules/descaps-common/scripts/pwa-icons.mjs scripts/pwa.mjs public/icons`, avec Chrome ; versionnées, donc le build n'en a pas besoin). `npm run build` écrit dans `dist/` un manifeste par langue (`manifest.<lang>.webmanifest`, la page choisit le sien), la page hors ligne et le service worker (`sw.js`), versionné par le contenu de ce qu'il garde. Ce worker est celui de descaps-common (`descaps-common/pwa/build`, `descaps-common/ui/pwa`) : il ne garde que la coquille de l'app (la page, `app.js`, `style.css`, les morceaux, les icônes, les polices), jamais rien sous `/api`, jamais une requête autre que GET, jamais une réponse qui pourrait porter la session. `npm run dev` sert `public/`, sans worker : pour l'essayer, `npm run build && npx wrangler pages dev dist`.
+
 ## Structure
 
 | Fichier | Rôle |
@@ -93,6 +107,7 @@ npm run typecheck
 - `test/recipekeeper.test.ts` et `test/unzip.test.ts` vérifient l'import d'un export Recipe Keeper : ses recettes (sections, étapes numérotées, sources, étiquettes fusionnées, photos) et la lecture d'un zip.
 - `test/api.test.mjs` démarre l'application sur des bases locales jetables (les migrations de Popote et le vrai schéma de la base partagée) en essai local (`DEV=1`, les codes rendus au lieu d'être envoyés ; `OFFLINE=1`, les nouveaux mots de passe ne sont pas vérifiés contre les fuites connues, donc sans réseau), et s'en sert comme un navigateur : qui voit une recette privée, partagée avec un groupe, un sous-groupe ou une personne, ou publique, les catégories et filtres de l'accueil et les pages des listes, les changements de membres dans Potluck qui comptent, ce que peuvent et ne peuvent pas faire ceux qui modifient, le partage avec ses seuls groupes, les variantes, les photos, la suppression, la langue du compte ; et les comptes partagés : une personne qui n'a jamais utilisé Potluck s'inscrit dans Popote par code et écrit une recette, la connexion par mot de passe (plus de code une fois qu'il est choisi), une réinitialisation qui ne connecte jamais, « Mon compte » par `/api/account` (401 sans session, la vue de la page, l'ajout et la confirmation d'une adresse, les règles du mot de passe, une route qui n'est pas la sienne), les images du compte (ajoutées, dans la session comme la barre du haut de Popote la montre, servies sans session, le choix propre à Popote), « Me déconnecter de tous mes appareils », l'appartenance seulement par une adresse confirmée d'un membre actif, « Gérer le groupe » par `/api/groups/<id>/manage` (les groupes qu'on gère dans la session ; un gestionnaire change le groupe, un membre le lit seulement, un étranger est refusé), et la déconnexion (la session effacée, le témoin retiré pour descaps.ca et pour l'hôte, puis un autre compte se connecte).
 - `test/migrations.test.ts` applique les migrations de Popote dans l'ordre sur une base SQLite vide (`node:sqlite`) : les groupes avec qui les recettes étaient partagées deviennent des partages en lecture avec le groupe entier.
+- `test/pwa.test.mjs` vérifie l'app installable : la taille des icônes, un manifeste par langue au build, et le service worker lancé contre un faux réseau : aucune réponse de `/api` (avec un témoin de session, même avec des en-têtes qui permettent le cache, GET ou non, navigation ou non) n'est jamais gardée ni servie par le worker.
 - `npm run typecheck` vérifie l'API (`tsconfig.json`), les tests (`test/tsconfig.json`) et l'interface (`src/ui/tsconfig.json`).
 
 Les tests roulent aussi sur GitHub pour chaque PR.

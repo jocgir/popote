@@ -8,7 +8,8 @@ import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
 import { bindLangPickers } from 'descaps-common/ui';
-import { lang, setLang, useLang, tx } from './lang.ts';
+import { startPwa } from 'descaps-common/ui/pwa';
+import { lang, setLang, useLang, onLang, tx } from './lang.ts';
 import { api } from './api.ts';
 import { known } from './session.ts';
 import { viewRecipes, viewExplore, placeFrom } from './home.ts';
@@ -48,4 +49,8 @@ bindLangPickers(async l => {
 });
 await useLang(lang());
 describe();
+// Installable: the service worker (dist/sw.js), the « new version » bar, the manifest and the home-screen name in the
+// page's language (Popote in French, Pie otherwise).
+const pwa = startPwa({ lang: lang(), name: tx('layout.appName'), classes: { button: 'btn sm', secondary: 'btn ghost sm' } });
+onLang(l => pwa.setLang(l, tx('layout.appName')));
 route();
