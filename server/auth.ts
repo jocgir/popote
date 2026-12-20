@@ -1,18 +1,17 @@
-// Sign-up, sign-in and the account page, served by Popote itself with descaps-common's shared accounts: the same
+// Sign-up and sign-in, served by Popote itself, and « My account », with descaps-common's shared accounts: the same
 // accounts, sessions and codes as every app of descaps.ca, in Popote's own pages and emails.
 //
 // - An address entered: an account with a password signs in with it; any other address (known or new) gets a 6-digit
 //   code by email, and entering it signs in, or creates the account (which may choose a password at that step).
 // - A forgotten password: a reset code and a new password. It never signs in: the person then signs in with it.
-// - The account page: addresses (added, confirmed by a code, removed, made primary) and the password.
+// - « My account » is descaps-common's page and handler, the same in every app: addresses, password, language,
+//   images and « Sign out of all my devices ». Popote only mounts it under /api/account and emails its codes.
 // Locally (DEV=1) without a saved mail key, nothing is emailed: the code comes back as `devCode`, shown on the page.
 import {
-  accountsConfig, accountEmails, accountMail, finishAddEmail, finishReset, finishSignIn, makePrimary, needsEmail,
-  openSession, passwordSignIn, removeEmail, sendAccountMail, sessionCookies, setPassword, signOut, startAddEmail, startReset, startSignIn,
-  type AccountsConfig, type CodePurpose, type Lang
+  accountApi, accountsConfig, accountMail, finishReset, finishSignIn, openSession, passwordSignIn, sendAccountMail, sessionCookies,
+  signOut, startReset, startSignIn, type AccountsConfig, type CodePurpose, type Lang
 } from 'descaps-common';
-import type { AccountView, CodeSent, SignedIn, SignInStart } from '../shared/api.ts';
-import { signedIn } from './account.ts';
+import type { CodeSent, SignedIn, SignInStart } from '../shared/api.ts';
 import { t } from './i18n.ts';
 import { json, fail } from './util.ts';
 import type { Body, Env } from './types.ts';
@@ -81,43 +80,19 @@ export function authSignOut(env: Env, req: Request): Promise<Response> {
   return signOut(env.PL, req, env.COOKIE_DOMAIN);
 }
 
-/** The signed-in account, with its session (its hash keeps this session when the password changes), or 401. */
-async function me(env: Env, req: Request) {
-  return await signedIn(env, req) || fail(401, 'account.loginRequired');
-}
-/** GET /api/account */
-export async function accountView(env: Env, req: Request): Promise<Response> {
-  const a = await me(env, req), cfg = config(env);
-  const e = await accountEmails(cfg.db, a.id);
-  return json({ ...e, needsEmail: await needsEmail(cfg.db, a.id) } satisfies AccountView);
-}
-/** POST /api/account/emails { email }: a code is sent to the new address; it counts once confirmed. */
-export async function addEmail(env: Env, req: Request, b: Body, lang: Lang): Promise<Response> {
-  const a = await me(env, req), cfg = config(env);
-  const r = await startAddEmail(cfg, a.id, { email: b.email, ip: ip(req) });
-  return json(await mailCode(cfg, req, lang, 'add', r.email, r.code));
-}
-/** POST /api/account/emails/confirm { email, code } */
-export async function confirmEmail(env: Env, req: Request, b: Body): Promise<Response> {
-  const a = await me(env, req);
-  await finishAddEmail(config(env), a.id, { email: b.email, code: b.code });
-  return json({ ok: true });
-}
-/** DELETE /api/account/emails/:email (not the primary one) */
-export async function dropEmail(env: Env, req: Request, email: string): Promise<Response> {
-  const a = await me(env, req);
-  await removeEmail(config(env).db, a.id, email);
-  return json({ ok: true });
-}
-/** PUT /api/account/emails/:email/primary */
-export async function primaryEmail(env: Env, req: Request, email: string): Promise<Response> {
-  const a = await me(env, req);
-  await makePrimary(config(env).db, a.id, email);
-  return json({ ok: true });
-}
-/** PUT /api/account/password { current?, password }: sets or changes it; the account's other sessions end. */
-export async function changePassword(env: Env, req: Request, b: Body): Promise<Response> {
-  const a = await me(env, req);
-  await setPassword(config(env), a.id, { current: b.current, password: b.password }, a.hash);
-  return json({ ok: true });
+/** Where « My account »'s images are served (accountApi's GET /images/:id). */
+export const IMAGE_BASE = '/api/account/images';
+
+/** /api/account…: « My account », descaps-common's handler (addresses, password, language, images, signing out of
+ *  every device). `path` is what follows /api/account; codes are emailed in Popote's frame, in the request's language. */
+export async function accountRoute(env: Env, req: Request, path: string, body: Body, lang: Lang): Promise<Response> {
+  const cfg = config(env);
+  const r = await accountApi(cfg, req, {
+    app: 'popote', path, body, domain: env.COOKIE_DOMAIN ?? null, imageBase: IMAGE_BASE, ip: ip(req),
+    sendCode: async (purpose, to, code) => {
+      const sent = await mailCode(cfg, req, lang, purpose, to, code);
+      return sent.devCode ? { devCode: sent.devCode } : {};
+    }
+  });
+  return r ?? fail(404, 'request.notFound');
 }

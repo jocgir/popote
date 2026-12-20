@@ -27,6 +27,8 @@ export interface SessionView {
   password: boolean;
   /** An old account with no confirmed address: it should add one to keep its families. */
   needsEmail: boolean;
+  /** The image the account shows in Popote (its choice for Popote, else its default), a cacheable URL, or null. */
+  image: string | null;
   groups: MyGroup[];
 }
 
@@ -37,15 +39,6 @@ export type SignInStart = { method: 'password' } | { method: 'code'; known: bool
 export interface CodeSent { ok: true; devCode?: string }
 /** POST /api/auth/code: signed in; `created` when the code made a new account. */
 export interface SignedIn { ok: true; created: boolean }
-/** GET /api/account: the account's addresses and password. */
-export interface AccountView {
-  /** Confirmed addresses, the primary one first. */
-  emails: { email: string; primary: boolean }[];
-  /** Addresses waiting for their code. */
-  pending: string[];
-  password: boolean;
-  needsEmail: boolean;
-}
 /** Whom a recipe is shared with, or who may edit it: a whole group, a family of a group, or a person of a group. */
 export type ShareKind = 'group' | 'family' | 'member';
 /** One of them, by its Potluck id (a group's, a family's or a member's). */
