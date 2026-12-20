@@ -20,6 +20,9 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { keeperRecipes } from '../server/recipekeeper.ts';
 import { imageType } from '../server/photos.ts';
+import { LIMITS, cleanIngredients } from '../shared/recipe.ts';
+import { guessLang } from '../shared/units.ts';
+import { isLang } from 'descaps-common';
 
 const { values: o, positionals } = parseArgs({ allowPositionals: true, options: {
   email: { type: 'string' }, remote: { type: 'boolean', default: false }, share: { type: 'string', default: 'private' }, 'dry-run': { type: 'boolean', default: false }
@@ -37,7 +40,7 @@ const d1 = (db, sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execu
 
 // The account and its groups, in Potluck's database.
 const email = o.email.trim().toLowerCase();
-const account = d1('PL', `SELECT id FROM accounts WHERE lower(email)=${q(email)}`)[0];
+const account = d1('PL', `SELECT id, lang FROM accounts WHERE lower(email)=${q(email)}`)[0];
 if (!account) { console.error(`No Potluck account with the email ${email} (${o.remote ? 'online' : 'local'} database).`); process.exit(1); }
 const members = d1('PL', `SELECT group_id, name FROM members WHERE active=1 AND (account_id=${q(account.id)} OR email=${q(email)})`);
 const groups = [...new Set(members.map(m => m.group_id))];
@@ -77,8 +80,10 @@ try {
   const lines = [], report = { photos: 0, noPhoto: [] };
   for (const r of recipes) {
     const p = photo(r), origin = 'recipekeeper:' + r.keeperId;
+    // Its language: the one its text is clearly in, else the account's, else French; its lines with a quantity are read in it.
+    const lang = guessLang([...r.ingredients, ...r.steps]) ?? (isLang(account.lang) ? account.lang : 'fr');
     const cols = { author, title: r.title, summary: null, servings: r.servings ?? null, yield: r.yield, prep: r.prep, cook: r.cook,
-      ingredients: JSON.stringify(r.ingredients), steps: JSON.stringify(r.steps), notes: r.notes, source: r.source, source_url: r.sourceUrl,
+      ingredients: JSON.stringify(cleanIngredients(r.ingredients, lang, LIMITS.ingredients, LIMITS.line)), lang, steps: JSON.stringify(r.steps), notes: r.notes, source: r.source, source_url: r.sourceUrl,
       tags: JSON.stringify(r.tags) };
     const v = k => typeof cols[k] === 'number' ? String(cols[k]) : q(cols[k]);
     const keys = Object.keys(cols);

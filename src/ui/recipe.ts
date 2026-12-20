@@ -4,23 +4,25 @@
 import type { Created, Recipe } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
+import { formatIngredient, type Ingredient } from '../../shared/units.ts';
+import type { Lang } from 'descaps-common';
 import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
 import { api, ApiError } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { badge } from './cards.ts';
 import { go } from './nav.ts';
-import { h, tx } from './lang.ts';
+import { h, tx, lang } from './lang.ts';
 
 /** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
-const ingredients = (lines: string[], factor: number): string => {
+const ingredients = (lines: Ingredient[], factor: number, lang: Lang): string => {
   let n = 0;
   const render = (items: IngredientItem[]): string => items.map(it =>
     it.kind === 'gap' ? '<li class="gap" aria-hidden="true"></li>'
     : it.kind === 'heading' ? `<li class="hd">${esc(headingText(it.text))}</li>`
     : it.kind === 'choice' ? `<li class="choice"><ul>${it.options.map((o, k) =>
         (k ? `<li class="or">${esc(it.or[k - 1])}</li>` : '') + render(o)).join('')}</ul></li>`
-    : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(scaleLine(it.text, factor))}</span></label></li>`).join('');
+    : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(it.measure && typeof it.measure !== 'string' ? formatIngredient(it.measure, factor, lang) : scaleLine(it.text, factor))}</span></label></li>`).join('');
   return render(ingredientItems(lines));
 };
 /** The steps, numbered; a heading starts a new section and its own numbering. */
@@ -66,6 +68,8 @@ export async function viewRecipe(id: string): Promise<void> {
   }
   document.title = `${r.title} · ${tx('layout.appName')}`;
   let servings = r.servings;
+  // Its units are written in its language; an older recipe's in the reader's.
+  const rlang: Lang = r.lang ?? lang();
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   const times = [r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '', r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
     r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : ''].join('');
@@ -97,7 +101,7 @@ export async function viewRecipe(id: string): Promise<void> {
           <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(r.servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></label>
           <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>` : r.yield ? `<span class="hint">${esc(r.yield)}</span>` : ''}</div>
         <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')}</p>
-        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
+        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1, rlang)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
       <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
     </div>
     ${r.notes ? `<section class="card mt"><h2>${h('recipe.notes')}</h2><p>${rich(r.notes)}</p></section>` : ''}
@@ -112,7 +116,7 @@ export async function viewRecipe(id: string): Promise<void> {
   const redrawIngredients = (): void => {
     const list = $('#ings'); if (!list) return;
     const ticked = new Set($$<HTMLInputElement>('[data-ing]', list).filter(c => c.checked).map(c => c.dataset.ing));
-    list.innerHTML = ingredients(r.ingredients, factor());
+    list.innerHTML = ingredients(r.ingredients, factor(), rlang);
     for (const c of $$<HTMLInputElement>('[data-ing]', list)) c.checked = ticked.has(c.dataset.ing);
     // The box is rewritten only when the change came from elsewhere, not under the fingers of someone typing in it.
     const box = $<HTMLInputElement>('#srv');

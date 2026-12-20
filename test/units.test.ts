@@ -1,0 +1,75 @@
+// Measured ingredient lines (shared/units.ts): reading them from text, and writing them back in the recipe's language,
+// the unit agreeing with the quantity once scaled. Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanMeasure, formatIngredient, guessLang, parseIngredient, unitName } from '../shared/units.ts';
+import { cleanIngredients } from '../shared/recipe.ts';
+
+test('a line is read into its quantity, unit and ingredient, whatever the spelling', () => {
+  assert.deepEqual(parseIngredient('2 tasses de jus de canneberges', 'fr'), { q: 2, u: 'cup', t: 'jus de canneberges' });
+  assert.deepEqual(parseIngredient("1/2 cuil. à thé d'extrait de vanille", 'fr'), { q: 0.5, u: 'tsp', t: "extrait de vanille" });
+  assert.deepEqual(parseIngredient('2 cuillères à table huile', 'fr'), { q: 2, u: 'tbsp', t: 'huile' });
+  assert.deepEqual(parseIngredient('2½ cups of flour', 'en'), { q: 2.5, u: 'cup', t: 'flour' });
+  assert.deepEqual(parseIngredient('1,5 kg de bœuf', 'fr'), { q: 1.5, u: 'kg', t: 'bœuf' });
+  assert.deepEqual(parseIngredient('2 à 3 gousses d’ail', 'fr'), { q: 2, q2: 3, u: 'clove', t: 'ail' });
+  assert.equal(parseIngredient('Sel et poivre', 'fr'), null);
+  assert.equal(parseIngredient('2 tasses', 'fr'), null, 'a unit without an ingredient stays text');
+});
+
+test('a size stays with its container; the same amount in another unit is dropped', () => {
+  assert.deepEqual(parseIngredient('1 boîte (796 ml) de tomates', 'fr'), { q: 1, u: 'can', t: 'tomates (796 ml)' });
+  assert.deepEqual(parseIngredient('2 tasses (500 ml) de farine', 'fr'), { q: 2, u: 'cup', t: 'farine' });
+  assert.deepEqual(parseIngredient('1/4 tasse / 50 g de beurre fondu', 'fr'), { q: 0.25, u: 'cup', t: 'beurre fondu' });
+});
+
+test('without a unit, the ingredient itself has a singular and a plural (French and English)', () => {
+  assert.deepEqual(parseIngredient('3 grosses pommes de terre', 'fr'), { q: 3, t: 'grosse pomme de terre', p: 'grosses pommes de terre' });
+  assert.deepEqual(parseIngredient('2 œufs battus', 'fr'), { q: 2, t: 'œuf battu', p: 'œufs battus' });
+  assert.deepEqual(parseIngredient('4 gros oeufs', 'fr'), { q: 4, t: 'gros oeuf', p: 'gros oeufs' });
+  assert.deepEqual(parseIngredient('3 large eggs, beaten', 'en'), { q: 3, t: 'large egg, beaten', p: 'large eggs, beaten' });
+  assert.deepEqual(parseIngredient('1 citron', 'fr'), { q: 1, t: 'citron' });
+  assert.deepEqual(parseIngredient('2 Eier', 'de'), { q: 2, t: 'Eier' }, 'other languages: as written');
+});
+
+test('written back: the unit agrees with the scaled quantity, « de » is elided, fractions or decimals as the unit reads', () => {
+  const jus = { q: 2, u: 'cup', t: 'jus de canneberges' };
+  assert.equal(formatIngredient(jus, 1, 'fr'), '2 tasses de jus de canneberges');
+  assert.equal(formatIngredient(jus, 0.5, 'fr'), '1 tasse de jus de canneberges');
+  assert.equal(formatIngredient(jus, 0.25, 'fr'), '½ tasse de jus de canneberges');
+  assert.equal(formatIngredient({ q: 1, u: 'cup', t: 'eau' }, 1.5, 'fr'), '1 ½ tasse d’eau', 'French: 1,5 is singular');
+  assert.equal(formatIngredient({ q: 1, u: 'cup', t: 'water' }, 1.5, 'en'), '1 ½ cups water');
+  assert.equal(formatIngredient({ q: 1, u: 'cup', t: 'water' }, 0.5, 'en'), '½ cup water');
+  assert.equal(formatIngredient({ q: 1, u: 'tbsp', t: 'huile' }, 1, 'fr'), '1 c. à soupe d’huile');
+  assert.equal(formatIngredient({ q: 1, u: 'cup', t: 'haricots' }, 1, 'fr'), '1 tasse de haricots', 'aspirated h');
+  assert.equal(formatIngredient({ q: 250, u: 'g', t: 'beurre' }, 1.5, 'fr'), '375 g de beurre');
+  assert.equal(formatIngredient({ q: 1, u: 'kg', t: 'bœuf' }, 1.5, 'fr'), '1,5 kg de bœuf');
+  assert.equal(formatIngredient({ q: 2, q2: 3, u: 'clove', t: 'ail' }, 2, 'fr'), '4–6 gousses d’ail');
+  assert.equal(formatIngredient({ q: 2, t: 'œuf', p: 'œufs' }, 0.5, 'fr'), '1 œuf');
+  assert.equal(formatIngredient({ q: 2, t: 'œuf', p: 'œufs' }, 1, 'fr'), '2 œufs');
+  assert.equal(formatIngredient({ t: 'sel', u: 'pinch' }, 2, 'fr'), 'pincée de sel');
+  // Too little for the unit: the next spoon down; never nothing.
+  assert.equal(formatIngredient({ q: 2, u: 'cup', t: 'jus' }, 1 / 20, 'fr'), '1 ⅝ c. à soupe de jus');
+  assert.equal(formatIngredient({ q: 0.5, u: 'tbsp', t: 'sel' }, 1, 'fr'), '1 ½ c. à thé de sel');
+  assert.equal(formatIngredient({ q: 0.25, u: 'tsp', t: 'sel' }, 0.1, 'fr'), '⅛ c. à thé de sel');
+});
+
+test('each language its own order and agreement', () => {
+  assert.equal(formatIngredient({ q: 2, u: 'cup', t: 'harina' }, 1, 'es'), '2 tazas de harina');
+  assert.equal(formatIngredient({ q: 2, u: 'cup', t: 'Mehl' }, 1, 'de'), '2 Tassen Mehl');
+  assert.equal(formatIngredient({ q: 2, u: 'cup', t: '小麦粉' }, 1, 'ja'), '小麦粉 2カップ');
+  assert.equal(formatIngredient({ q: 1, u: 'tsp', t: '塩' }, 1, 'ja'), '塩 小さじ1');
+  assert.equal(formatIngredient({ q: 2, u: 'cup', t: 'мука' }, 1, 'ru'), 'мука — 2 стакана');
+  assert.equal(formatIngredient({ q: 5, u: 'cup', t: 'мука' }, 1, 'ru'), 'мука — 5 стаканов');
+  assert.equal(unitName('tsp', 'ja'), '小さじ');
+});
+
+test('stored lines are checked; text lines read on saving; the language is guessed only when clear', () => {
+  assert.deepEqual(cleanMeasure({ q: -1, u: 'nope', t: '  sel  ', p: 'sel' }, 50), { t: 'sel' });
+  assert.equal(cleanMeasure({ q: 2 }, 50), null);
+  assert.deepEqual(cleanIngredients(['2 tasses de farine', '', 'Glaçage:', '1 tasse de sucre', 'ou', { q: 1, u: 'cup', t: 'miel' }, 'Sel'], 'fr', 50, 200), [
+    { q: 2, u: 'cup', t: 'farine' }, 'Glaçage:', { q: 1, u: 'cup', t: 'sucre' }, 'ou', { q: 1, u: 'cup', t: 'miel' }, 'Sel'
+  ]);
+  assert.equal(guessLang(['2 cups of flour', 'Mix the butter and sugar until fluffy.']), 'en');
+  assert.equal(guessLang(['2 tasses de farine', 'Mélanger le beurre et le sucre.']), 'fr');
+  assert.equal(guessLang(['Punch']), null);
+});

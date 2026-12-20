@@ -2,6 +2,7 @@
 // Recipe vocabulary (JSON-LD in a <script type="application/ld+json">): its name, ingredients, steps, yield, times,
 // photo. Pure functions, with no network: server/importer.ts fetches the page, test/extract.test.ts checks them.
 import type { ImportedRecipe } from '../shared/api.ts';
+import { isLang, type Lang } from 'descaps-common';
 import { LIMITS, cleanLines, cleanTags } from '../shared/recipe.ts';
 import { servingsOf } from '../shared/quantity.ts';
 
@@ -96,9 +97,16 @@ export function recipeFromHtml(html: string, pageUrl: string): ImportedRecipe | 
     prep: minutes(r.prepTime),
     cook: minutes(r.cookTime) ?? (minutes(r.prepTime) ? null : minutes(r.totalTime)),
     ingredients, steps: how,
+    // The page's language (inLanguage, else <html lang>), when the app knows it: its units are read in it.
+    lang: pageLang(r.inLanguage, html),
     tags: cleanTags([...list(r.recipeCategory), ...list(r.recipeCuisine), ...String(isObj(r) && typeof r.keywords === 'string' ? r.keywords : list(r.keywords).join(',')).split(',')].map(plain)).slice(0, 6),
     source: [author, site].filter(Boolean).join(' · ').slice(0, LIMITS.source) || null,
     sourceUrl: pageUrl,
     photoUrl: absolute(image(r.image) || meta(html, 'og:image'), pageUrl)
   };
+}
+
+function pageLang(declared: Json, html: string): Lang | null {
+  const code = (plain(declared) || html.match(/<html[^>]*\slang=["']?([a-zA-Z-]+)/i)?.[1] || '').slice(0, 2).toLowerCase();
+  return isLang(code) ? code : null;
 }

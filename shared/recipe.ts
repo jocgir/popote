@@ -1,4 +1,6 @@
 // What a recipe may hold, and how its lines read: shared by the server (which enforces it) and the page.
+import type { Lang } from 'descaps-common';
+import { cleanMeasure, isMeasure, parseIngredient, type Ingredient } from './units.ts';
 
 export const LIMITS = {
   title: 120, summary: 600, author: 80, yield: 60, source: 200, url: 600, notes: 6000,
@@ -36,6 +38,34 @@ export function cleanLines(raw: unknown, max: number, each: number, gaps = false
   return out.filter((l, i) => l || (i + 1 < out.length && !isHeading(out[i + 1]))).slice(0, max)
     .filter((l, i, a) => l || i + 1 < a.length);
 }
+/**
+ * Ingredients from the editor (measured lines and text lines), a list of text lines (an import) or a text box: text
+ * lines that start with a quantity are read as measured lines in the recipe's language; headings, « ou », blank lines
+ * between groups (as cleanLines with gaps) and lines without a quantity stay text.
+ */
+export function cleanIngredients(raw: unknown, lang: Lang, max: number, each: number): Ingredient[] {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : [];
+  const out: Ingredient[] = [];
+  const last = (): Ingredient | undefined => out[out.length - 1];
+  for (const x of list) {
+    let item: Ingredient | null;
+    if (x !== null && typeof x === 'object' && !isMeasure(x)) continue;
+    if (isMeasure(x)) item = cleanMeasure(x, each);
+    else {
+      const l = String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each);
+      const m = !l || isHeading(l) || isAlternative(l) ? null : parseIngredient(l, lang);
+      item = m ? cleanMeasure(m, each) ?? l : l;
+    }
+    if (item === null) continue;
+    if (item === '') { const p = last(); if (p !== undefined && p !== '' && !(typeof p === 'string' && isHeading(p))) out.push(''); continue; }
+    if (typeof item === 'string' && isHeading(item) && last() === '') out.pop();
+    out.push(item);
+  }
+  if (last() === '') out.pop();
+  const kept = out.slice(0, max);
+  if (kept[kept.length - 1] === '') kept.pop();
+  return kept;
+}
 /** Tags: from a list or « a, b, c », lowercased, without duplicates. */
 export function cleanTags(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,;#\n]/) : [];
@@ -49,7 +79,8 @@ export function cleanTags(raw: unknown): string[] {
 
 /** An ingredient list as it reads: lines, headings, gaps between groups, and choices between groups of lines. */
 export type IngredientItem =
-  | { kind: 'line' | 'heading'; text: string }
+  | { kind: 'heading'; text: string }
+  | { kind: 'line'; text: string; measure?: Ingredient }
   | { kind: 'gap' }
   | { kind: 'choice'; or: string[]; options: IngredientItem[][] };
 
@@ -62,15 +93,18 @@ const isBound = (l: string): boolean => !l || isHeading(l);
  * fruits). A side that runs to the very start or end of the list, with nothing to close it, is a single line, since
  * nothing says how far it reaches.
  */
-export function ingredientItems(lines: string[]): IngredientItem[] {
+export function ingredientItems(all: Ingredient[]): IngredientItem[] {
+  // Measured lines are ordinary lines here; their text is set aside, and put back on their items.
+  const lines = all.map(x => typeof x === 'string' ? x : '\u0000');
   const out: IngredientItem[] = [];
-  const item = (l: string): IngredientItem => !l ? { kind: 'gap' } : isHeading(l) ? { kind: 'heading', text: l } : { kind: 'line', text: l };
+  const item = (l: string, k: number): IngredientItem => l === '\u0000' ? { kind: 'line', text: '', measure: all[k] }
+    : !l ? { kind: 'gap' } : isHeading(l) ? { kind: 'heading', text: l } : { kind: 'line', text: l };
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
     const prev = out[out.length - 1];
     const next = lines[i + 1];
-    if (!isAlternative(l) || !prev || next === undefined || isAlternative(next) || !next) { out.push(isAlternative(l) ? { kind: 'line', text: l } : item(l)); i++; continue; }
+    if (!isAlternative(l) || !prev || next === undefined || isAlternative(next) || !next) { out.push(isAlternative(l) ? { kind: 'line', text: l } : item(l, i)); i++; continue; }
     // The side after: a whole section after a heading, else the lines up to the next blank line, heading or « ou ».
     let end = i + 1;
     if (isHeading(next)) { end++; while (end < lines.length && lines[end] && !isHeading(lines[end]) && !isAlternative(lines[end])) end++; }
@@ -78,7 +112,7 @@ export function ingredientItems(lines: string[]): IngredientItem[] {
       while (end < lines.length && !isBound(lines[end]) && !isAlternative(lines[end])) end++;
       if (end === lines.length && end - i > 2) end = i + 2;
     }
-    const after = lines.slice(i + 1, end).map(item);
+    const after = lines.slice(i + 1, end).map((x, k) => item(x, i + 1 + k));
     if (prev.kind === 'choice') { prev.or.push(l); prev.options.push(after); i = end; continue; }
     // The side before: taken back from what is already read.
     let from = out.length;

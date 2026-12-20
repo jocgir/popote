@@ -5,9 +5,11 @@
 // copy in their book, which keeps a link to the original (parent). A recipe the reader may not see answers 404, as if
 // it did not exist.
 import type { BookView, Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
-import { LIMITS, cleanLines, cleanTags } from '../shared/recipe.ts';
+import { LIMITS, cleanIngredients, cleanLines, cleanTags } from '../shared/recipe.ts';
+import { accountLang, isLang, type Lang } from 'descaps-common';
+import { guessLang } from '../shared/units.ts';
 import { servingsOf } from '../shared/quantity.ts';
-import { json, fail, now, rid, clip, safeUrl, num, placeholders, parseList } from './util.ts';
+import { json, fail, now, rid, clip, safeUrl, num, placeholders, parseList, parseIngredients } from './util.ts';
 import { account, needAccount, groupIds, groupNames, displayName, type Account } from './account.ts';
 import { fetchPhoto, photoAddress } from './photos.ts';
 import type { Body, Env, RecipeRow } from './types.ts';
@@ -88,7 +90,7 @@ export async function recipeView(env: Env, req: Request, id: string): Promise<Re
   const out: Recipe = {
     ...card({ ...r, shared: shared.length }, me),
     servings: r.servings, yield: r.yield, prep: r.prep, cook: r.cook,
-    ingredients: parseList(r.ingredients), steps: parseList(r.steps), notes: r.notes,
+    ingredients: parseIngredients(r.ingredients), steps: parseList(r.steps), notes: r.notes, lang: isLang(r.lang) ? r.lang : null,
     source: r.source, sourceUrl: r.source_url,
     groups: mine ? shared : [], groupNames: visible.map(g => names[g]).filter(Boolean),
     parent: parent ? link(parent) : null, variants: variants.map(link), created: r.created
@@ -96,15 +98,15 @@ export async function recipeView(env: Env, req: Request, id: string): Promise<Re
   return json(out);
 }
 
-/** The recipe's fields from an editor's body, checked and clipped. */
-function fields(b: Body & Partial<RecipeInput>) {
+/** The recipe's fields from an editor's body, checked and clipped; text ingredient lines are read in its language. */
+function fields(b: Body & Partial<RecipeInput>, lang: Lang) {
   const title = clip(b.title, LIMITS.title) || fail(400, 'recipe.titleRequired');
   const yieldText = clip(b.yield, LIMITS.yield);
   return {
     title, summary: clip(b.summary, LIMITS.summary),
     servings: num(b.servings, LIMITS.servings) ?? (yieldText ? servingsOf(yieldText) : null), yield: yieldText,
     prep: num(b.prep, LIMITS.minutes, true), cook: num(b.cook, LIMITS.minutes, true),
-    ingredients: JSON.stringify(cleanLines(b.ingredients, LIMITS.ingredients, LIMITS.line, true)),
+    ingredients: JSON.stringify(cleanIngredients(b.ingredients, lang, LIMITS.ingredients, LIMITS.line)), lang,
     steps: JSON.stringify(cleanLines(b.steps, LIMITS.steps, LIMITS.step)),
     notes: clip(b.notes, LIMITS.notes), source: clip(b.source, LIMITS.source), source_url: safeUrl(b.sourceUrl),
     tags: JSON.stringify(cleanTags(b.tags)), public: b.public === true ? 1 : 0
@@ -128,34 +130,40 @@ async function roomFor(env: Env, me: Account): Promise<void> {
 }
 
 /** POST /api/recipes: a new recipe in my book. With photoUrl (an import), its photo is fetched from the web. */
-export async function createRecipe(env: Env, req: Request, b: Body): Promise<Response> {
+export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang): Promise<Response> {
   const me = await needAccount(env, req);
+  // Its language: the one chosen, else the one it had, else the one its text is clearly in (an import), else the
+  // account's, else the page's.
+  const texts = [b.title, ...(Array.isArray(b.ingredients) ? b.ingredients : [b.ingredients]), ...(Array.isArray(b.steps) ? b.steps : [b.steps])]
+    .filter((x): x is string => typeof x === 'string');
+  const lang = async (known?: string | null): Promise<Lang> => isLang(b.lang) ? b.lang : isLang(known) ? known : guessLang(texts)
+    ?? (env.PL ? await accountLang(env.PL, me.id).catch(() => null) : null) ?? uiLang;
   // An import: a recipe already brought in from the same place is not created again (importing again adds only the new
   // ones). Untouched since then (updated is still its creation time), its contents follow the import, which may read
   // the source better than before; its author, sharing and photo stay. Edited here, it stays as it is.
   const origin = typeof b.origin === 'string' && /^[a-z]+:[\w.-]{1,100}$/.test(b.origin) ? b.origin : null;
   if (origin) {
-    const known = await env.DB.prepare('SELECT id, created, updated FROM recipes WHERE owner=? AND origin=?').bind(me.id, origin)
-      .first<{ id: string; created: string; updated: string }>();
+    const known = await env.DB.prepare('SELECT id, created, updated, lang FROM recipes WHERE owner=? AND origin=?').bind(me.id, origin)
+      .first<{ id: string; created: string; updated: string; lang: string | null }>();
     if (known && known.updated === known.created) {
-      const f = fields(b);
+      const f = fields(b, await lang(known.lang));
       const res = await env.DB.prepare(`UPDATE recipes SET title=?, summary=?, servings=?, yield=?, prep=?, cook=?, ingredients=?, steps=?, notes=?, source=?,
-        source_url=?, tags=? WHERE id=? AND (title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags)
-        IS NOT (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
-        f.source_url, f.tags, known.id, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
-        f.source_url, f.tags).run();
+        source_url=?, tags=?, lang=? WHERE id=? AND (title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, lang)
+        IS NOT (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
+        f.source_url, f.tags, f.lang, known.id, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
+        f.source_url, f.tags, f.lang).run();
       return json({ id: known.id, existing: true, refreshed: res.meta.changes > 0 } satisfies Created);
     }
     if (known) return json({ id: known.id, existing: true } satisfies Created);
   }
   await roomFor(env, me);
-  const f = fields(b), groups = await chosenGroups(env, me, b.groups);
+  const f = fields(b, await lang()), groups = await chosenGroups(env, me, b.groups);
   const id = rid(), t = now();
   const author = clip(b.author, LIMITS.author) || await displayName(env, me);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, origin, created, updated)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, me.id, author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook,
-      f.ingredients, f.steps, f.notes, f.source, f.source_url, f.tags, f.public, origin, t, t),
+    env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, origin, lang, created, updated)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, me.id, author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook,
+      f.ingredients, f.steps, f.notes, f.source, f.source_url, f.tags, f.public, origin, f.lang, t, t),
     ...groupStmts(env, id, groups)
   ]);
   const out: Created = { id };
@@ -164,15 +172,15 @@ export async function createRecipe(env: Env, req: Request, b: Body): Promise<Res
 }
 
 /** PUT /api/recipes/:id */
-export async function updateRecipe(env: Env, req: Request, id: string, b: Body): Promise<Response> {
+export async function updateRecipe(env: Env, req: Request, id: string, b: Body, uiLang: Lang): Promise<Response> {
   const me = await needAccount(env, req);
   const r = await ownRecipe(env, id, me);
-  const f = fields(b), groups = await chosenGroups(env, me, b.groups);
+  const f = fields(b, isLang(b.lang) ? b.lang : isLang(r.lang) ? r.lang : uiLang), groups = await chosenGroups(env, me, b.groups);
   const author = clip(b.author, LIMITS.author) || r.author;
   await env.DB.batch([
     env.DB.prepare(`UPDATE recipes SET author=?, title=?, summary=?, servings=?, yield=?, prep=?, cook=?, ingredients=?, steps=?, notes=?, source=?, source_url=?,
-      tags=?, public=?, updated=? WHERE id=?`).bind(author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes,
-      f.source, f.source_url, f.tags, f.public, now(), id),
+      tags=?, public=?, lang=?, updated=? WHERE id=?`).bind(author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes,
+      f.source, f.source_url, f.tags, f.public, f.lang, now(), id),
     ...groupStmts(env, id, groups)
   ]);
   return json({ ok: true });
@@ -197,8 +205,8 @@ export async function copyRecipe(env: Env, req: Request, id: string): Promise<Re
   await roomFor(env, me);
   const nid = rid(), t = now();
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, parent, photo, created, updated)
-      SELECT ?, ?, ?, title, summary, servings, yield, prep, cook, ingredients, steps, notes, COALESCE(source, ?), source_url, tags, 0, id, photo, ?, ? FROM recipes WHERE id=?`)
+    env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, parent, photo, lang, created, updated)
+      SELECT ?, ?, ?, title, summary, servings, yield, prep, cook, ingredients, steps, notes, COALESCE(source, ?), source_url, tags, 0, id, photo, lang, ?, ? FROM recipes WHERE id=?`)
       .bind(nid, me.id, await displayName(env, me), r.author, t, t, id),
     env.DB.prepare('INSERT INTO photos (recipe_id, type, data) SELECT ?, type, data FROM photos WHERE recipe_id=?').bind(nid, id)
   ]);

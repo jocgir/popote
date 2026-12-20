@@ -27,7 +27,7 @@ export function amountValue(s: string): number | null {
 export function formatAmount(n: number, style: { fraction: boolean; comma: boolean }): string {
   if (style.fraction) {
     const whole = Math.floor(n + 1e-9), rest = n - whole;
-    if (rest < 0.04) return String(whole);
+    if (rest < 0.04) return whole ? String(whole) : '⅛';
     if (rest > 0.96) return String(whole + 1);
     const near = FRACTIONS.find(([v]) => Math.abs(v - rest) < 0.04);
     if (near) return whole ? `${whole} ${near[1]}` : near[1];
@@ -67,4 +67,13 @@ export function servingsOf(raw: unknown): number | null {
   const m = String(raw ?? '').match(new RegExp(AMOUNT));
   const v = m ? amountValue(m[0]) : null;
   return v && v > 0 ? v : null;
+}
+
+/** The amount (or range) a line starts with, and the rest of the line; null when it starts with none. */
+export function leadingAmount(line: string): { q: number; q2: number | null; rest: string } | null {
+  const m = line.match(LEAD);
+  if (!m) return null;
+  const q = amountValue(m[2]), q2 = m[4] ? amountValue(m[4]) : null;
+  if (q === null || !(q > 0)) return null;
+  return { q, q2: q2 !== null && q2 > q ? q2 : null, rest: line.slice(m[0].length) };
 }

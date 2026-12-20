@@ -1,5 +1,7 @@
 // The API's response and request types, shared by the server (which produces them) and the page (which reads them).
 
+import type { Lang } from 'descaps-common';
+import type { Ingredient } from './units.ts';
 export interface Ok { ok: true }
 export interface ErrorResponse { error: string; code: string }
 
@@ -48,7 +50,10 @@ export interface Recipe extends RecipeCard {
   yield: string | null;
   prep: number | null;
   cook: number | null;
-  ingredients: string[];
+  /** Text lines (headings, blank lines between groups, « ou », lines without a quantity) and measured lines. */
+  ingredients: Ingredient[];
+  /** The language it is written in: its units are written in it. Null for older recipes (then the reader's). */
+  lang: Lang | null;
   steps: string[];
   notes: string | null;
   source: string | null;
@@ -71,7 +76,10 @@ export interface RecipeInput {
   yield?: string | null;
   prep?: number | string | null;
   cook?: number | string | null;
-  ingredients?: string[] | string;
+  /** Measured and text lines, or text only (an import, a paste): text lines with a quantity are read on saving. */
+  ingredients?: Ingredient[] | string;
+  /** The recipe's language; when missing, the account's (new recipe) or the one it had. */
+  lang?: Lang | null;
   steps?: string[] | string;
   notes?: string | null;
   source?: string | null;
