@@ -38,6 +38,20 @@ What it needs:
 - The emails (codes) go out with the **descaps-wide Resend key**, saved once in the shared database with descaps-common's `scripts/account-mail.mjs`; Popote frames them in its own look and name (Popote in French, Pie elsewhere).
 - On another address (`*.pages.dev`), the page goes to `POPOTE_URL`, on the shared domain, where the session is shared.
 
+## Install it on a phone or tablet
+
+Pie installs like an app, with its own icon, full screen, without an app store:
+
+- **iPhone, iPad**: open pie.descaps.ca in Safari, tap Share (the square with an arrow), then **Add to Home Screen**. Since iOS 16.4, Chrome, Edge and Firefox offer it in their Share menu too.
+- **Android**: open it in Chrome, open the ⋮ menu, then **Install app** (or **Add to Home screen**). Chrome may also offer it in a banner.
+- **Computer**: Chrome and Edge show an install button in the address bar.
+
+Sign in once inside the installed app. On iPhone and iPad an installed app keeps its own cookies, apart from Safari: being signed in in Safari does not carry over, and each installed app of descaps.ca (Potluck, Pigeon, Popote) asks once. On Android it shares Chrome's. The code arrives by email: iOS offers it above the keyboard, or switch to Mail and back, the app stays on the code step. The installed app is named after the page's language: Popote in French, Pie otherwise. popote.descaps.ca and pie.descaps.ca are two addresses, so two separate installed apps: install from one only.
+
+When a new version is online, the app says « A new version is ready » with a Reload button: nothing changes under your feet. Offline, it still opens (the last version kept) and says so; the data (recipes, photos) need the internet.
+
+How it works: `scripts/pwa.mjs` holds the name, the colours and the logo; `public/icons/` the icons drawn from that logo (`node node_modules/descaps-common/scripts/pwa-icons.mjs scripts/pwa.mjs public/icons`, with Chrome; committed, so the build does not need it). `npm run build` writes into `dist/` one manifest per language (`manifest.<lang>.webmanifest`, the page picks its own), the offline page and the service worker (`sw.js`), versioned by the content of what it keeps. That worker is descaps-common's (`descaps-common/pwa/build`, `descaps-common/ui/pwa`): it keeps only the app shell (the page, `app.js`, `style.css`, the chunks, the icons, the fonts), never anything under `/api`, never a request other than GET, never a response that could carry the session. `npm run dev` serves `public/`, without a worker: to try it, `npm run build && npx wrangler pages dev dist`.
+
 ## Layout
 
 | File | Role |
@@ -93,6 +107,7 @@ npm run typecheck
 - `test/recipekeeper.test.ts` and `test/unzip.test.ts` check importing a Recipe Keeper export: its recipes (sections, numbered steps, sources, merged tags, photos) and reading a zip.
 - `test/api.test.mjs` starts the app on throwaway local databases (Popote's migrations and the shared database's real schema) as a local run (`DEV=1`, codes returned instead of emailed; `OFFLINE=1`, new passwords not checked against known breaches, so no network is needed), and uses it the way a browser does: who sees a private, group, sub-group, person or public recipe, the home page's categories and filters and the lists' pages, Potluck membership changes taking effect, what editors may and may not do, sharing only within one's groups, variants, photos, deleting, the account's language; and the shared accounts: someone who never used Potluck signs up in Popote by code and writes a recipe, signing in with a password (no code offered once one is set), a reset that never signs in, « My account » through `/api/account` (401 without a session, the page's view, adding and confirming an address, the password rules, a route that is not its own), the account's images (added, in the session as Popote's top bar shows it, served without a session, Popote's own choice), « Sign out of all my devices », membership only through a confirmed address of an active member, « Manage the group » through `/api/groups/<id>/manage` (the groups one manages in the session; a manager changes the group, a member only reads it, a stranger is refused), and signing out (the session row deleted, the cookie removed for descaps.ca and for the host, then another account signs in).
 - `test/migrations.test.ts` runs Popote's migrations in order on an empty SQLite database (`node:sqlite`): the groups recipes were shared with become whole-group read shares.
+- `test/pwa.test.mjs` checks the installable app: the icons' sizes, a manifest per language from the build, and the service worker run against a fake network: no `/api` response (with a session cookie, even with cacheable headers, GET or not, a navigation or not) is ever cached or answered by the worker.
 - `npm run typecheck` checks the API (`tsconfig.json`), the tests (`test/tsconfig.json`) and the UI (`src/ui/tsconfig.json`).
 
 The tests also run on GitHub for every PR.

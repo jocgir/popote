@@ -42,7 +42,11 @@ export async function useLang(l: LangChoice): Promise<void> {
   }));
   current = l;
   document.documentElement.lang = locale(l);
+  for (const fn of listeners) fn(l);
 }
+const listeners: ((l: LangChoice) => void)[] = [];
+/** Called after each language change (the installable app's manifest and name follow it). */
+export const onLang = (fn: (l: LangChoice) => void): void => { listeners.push(fn); };
 /** The domain the cookie is set for: descaps.ca from popote.descaps.ca, so Potluck reads it too. Not on a shared suffix (pages.dev). */
 function cookieDomain(): string | undefined {
   const host = location.hostname;

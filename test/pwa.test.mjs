@@ -1,0 +1,76 @@
+// The installable app: what scripts/build.mjs adds to dist/ (descaps-common's buildPwa with scripts/pwa.mjs), then its
+// service worker run against a fake network. Above all: no /api response is ever cached, nor answered by the worker.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildPwa, LANGS } from 'descaps-common/pwa/build';
+import { loadServiceWorker } from 'descaps-common/pwa/testing';
+import { app } from '../scripts/pwa.mjs';
+
+const ORIGIN = 'https://pie.descaps.ca';
+const pngSize = file => { const b = readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+
+/** A dist/ made from public/ (app.js stubbed when the UI is not built), with the PWA files. */
+function built() {
+  const dir = mkdtempSync(join(tmpdir(), 'popote-pwa-'));
+  cpSync(new URL('../public/', import.meta.url), dir, { recursive: true });
+  if (!existsSync(join(dir, 'app.js'))) writeFileSync(join(dir, 'app.js'), '');
+  return { dir, ...buildPwa(dir, app) };
+}
+
+test('the icons: 192 and 512 px, maskable, Apple\'s 180 px', () => {
+  const icons = new URL('../public/icons/', import.meta.url).pathname;
+  assert.deepEqual(pngSize(join(icons, 'icon-192.png')), [192, 192]);
+  assert.deepEqual(pngSize(join(icons, 'icon-512.png')), [512, 512]);
+  assert.deepEqual(pngSize(join(icons, 'maskable-512.png')), [512, 512]);
+  assert.deepEqual(pngSize(join(icons, 'apple-touch-icon.png')), [180, 180]);
+});
+
+test('the build writes a manifest per language, the offline page and the worker', () => {
+  const { dir, shell } = built();
+  for (const l of ['', ...LANGS.map(l => `.${l}`)]) {
+    const m = JSON.parse(readFileSync(join(dir, `manifest${l}.webmanifest`), 'utf8'));
+    assert.equal(m.name, l === '.fr' ? 'Popote' : 'Pie', `${l}: Popote in French, Pie otherwise`);
+    assert.equal(m.display, 'standalone');
+    assert.equal(m.start_url, '/');
+    assert.equal(m.theme_color, '#b8461f');
+    assert.ok(m.description.length > 20, `${l}: ${m.description}`);
+  }
+  assert.match(JSON.parse(readFileSync(join(dir, 'manifest.fr.webmanifest'), 'utf8')).description, /recettes/);
+  assert.ok(shell.includes('/') && shell.includes('/app.js') && shell.includes('/style.css') && shell.includes('/offline'));
+  assert.ok(!shell.some(u => u.startsWith('/api')));
+  rmSync(dir, { recursive: true });
+});
+
+test('no /api response is ever cached or answered by the worker', async () => {
+  const { dir } = built();
+  const source = readFileSync(join(dir, 'sw.js'), 'utf8');
+  rmSync(dir, { recursive: true });
+  // The network answers like the API: JSON, the session cookie, sometimes cacheable headers (the worker must not care).
+  const sw = loadServiceWorker(source, {
+    origin: ORIGIN,
+    fetch: req => new URL(req.url).pathname.startsWith('/api')
+      ? new Response('{"signedIn":true}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } })
+      : new Response('static')
+  });
+  await sw.install();
+  await sw.activate();
+  const kept = sw.puts.length;
+  for (const [path, init] of [
+    ['/api/session'], ['/api/account'], ['/api/account/images/3'], ['/api/recipes'], ['/api/recipes/abc'], ['/api/photos/abc'],
+    ['/api/recipes/abc', { mode: 'navigate' }], ['/api/session', { method: 'POST', body: '{}' }],
+    ['/api/lang', { method: 'PUT', body: '{}' }], ['/api/recipes', { method: 'POST', body: '{}' }], ['/api/session', { method: 'DELETE' }]
+  ]) {
+    const { handled } = await sw.fetch(path, { ...init, headers: { Cookie: 'pl_session=secret' } });
+    assert.equal(handled, false, `${init?.method || 'GET'} ${path}: the network, untouched`);
+  }
+  assert.equal(sw.puts.length, kept, 'nothing was added to a cache');
+  assert.ok(!sw.puts.some(u => new URL(u).pathname.startsWith('/api')));
+  assert.ok(sw.requests.every(r => !new URL(r.url).pathname.startsWith('/api')), 'the worker itself never calls the API');
+  // A page of the app (hash routes) opens from the kept shell.
+  const { handled, response } = await sw.fetch('/', { mode: 'navigate' });
+  assert.ok(handled);
+  assert.equal(await response.text(), 'static');
+});
