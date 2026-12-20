@@ -34,7 +34,7 @@ What it needs:
 - `wrangler.toml` binds the shared database (Potluck's, `PL`): the accounts, sessions, addresses, codes, members, groups and sub-groups. Popote never changes its schema: descaps-common's migrations do, applied from Potluck.
 - The **`ACCOUNTS_SECRET` secret**, the same in every app of descaps.ca (`npx wrangler pages secret put ACCOUNTS_SECRET`): it keys the emailed codes and decrypts the descaps-wide mail key. Without it (or without `PL`), the page offers no sign-in; sessions opened elsewhere still work.
 - **`COOKIE_DOMAIN = "descaps.ca"`** in `wrangler.toml`: the session cookie is set for the whole domain, so a sign-in in any app is valid in all of them.
-- The emails (codes) go out with the **descaps-wide Resend key**, saved once in the shared database with descaps-common's `scripts/account-mail.ts`; Popote frames them in its own look and name (Popote in French, Pie elsewhere).
+- The emails (codes) go out with the **descaps-wide Resend key**, saved once in the shared database with descaps-common's `scripts/account-mail.mjs`; Popote frames them in its own look and name (Popote in French, Pie elsewhere).
 - On another address (`*.pages.dev`), the page goes to `POPOTE_URL`, on the shared domain, where the session is shared.
 
 ## Layout
