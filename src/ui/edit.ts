@@ -10,6 +10,7 @@ import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
+import { tagLabel } from './tags.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { sharePicker, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
@@ -96,7 +97,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       <p class="hint">${h('edit.ingredientsHint')}</p>
       ${field('steps', h('edit.steps'), `<textarea id="steps" rows="12">${esc((r.steps || []).join('\n'))}</textarea>`, h('edit.stepsHint'))}
       ${field('notes', h('edit.notes'), `<textarea id="notes" maxlength="${LIMITS.notes}" rows="4">${esc(r.notes ?? '')}</textarea>`, h('edit.notesHint'))}
-      ${field('tags', h('edit.tags'), text('tags', (r.tags || []).join(', '), 400), h('edit.tagsHint'))}
+      ${field('tags', h('edit.tags'), text('tags', (r.tags || []).map(tagLabel).join(', '), 400), h('edit.tagsHint'))}
       <div class="cols">
         <div>${field('source', h('edit.source'), text('source', r.source, LIMITS.source), h('edit.sourceHint'))}</div>
         <div>${field('sourceUrl', h('edit.sourceUrl'), `<input type="url" id="sourceUrl" maxlength="${LIMITS.url}" value="${esc(r.sourceUrl ?? '')}" placeholder="https://…">`)}</div>

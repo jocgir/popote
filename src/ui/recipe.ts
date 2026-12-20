@@ -14,6 +14,7 @@ import { getSession, navLinks, loginUrl } from './session.ts';
 import { badge } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
+import { tagLabel } from './tags.ts';
 import { shareList } from './share.ts';
 import { langName } from './translate.ts';
 
@@ -121,7 +122,7 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   app.innerHTML = top(navLinks(session)) + `<main class="wrap recipe">
     <div class="rhead${r.photo ? '' : ' nophoto'}">
       ${r.photo ? `<img class="hero-ph" src="${esc(r.photo)}" alt="">` : ''}
-      <div><div class="bd">${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>
+      <div><div class="bd">${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
       <h1>${esc(r.title)}</h1>
       ${r.summary ? `<p class="lead">${esc(r.summary)}</p>` : ''}
       <p class="by">${by}</p>

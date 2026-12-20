@@ -106,6 +106,9 @@ export interface Recipe extends RecipeCard {
 }
 
 /** A translation waiting: queued, being made, waiting for tomorrow's budget, or given up (in the last day). */
+/** GET /api/tags: the categories' names in a language, by tag (a tag without one is shown as written). */
+export interface TagLabels { lang: Lang; labels: Record<string, string> }
+
 export interface TranslationState { lang: Lang; status: 'queued' | 'working' | 'tomorrow' | 'failed' }
 /** Which version of a recipe is shown, and what else there is. */
 export interface VersionView {

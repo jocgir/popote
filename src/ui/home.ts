@@ -11,6 +11,7 @@ import { getSession, navLinks, loginUrl } from './session.ts';
 import { card, cardList, PLATE } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
+import { tagLabel } from './tags.ts';
 import { locale } from 'descaps-common/i18n';
 
 const explore = async (q: string): Promise<ExploreView['recipes']> => (await api<ExploreView>('GET', '/explore' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''))).recipes;
@@ -61,8 +62,14 @@ export const placeFrom = (x: URLSearchParams): Place => {
   return { f, c: x.has('c') ? x.get('c') || '' : undefined, q: x.get('q') || undefined, all: x.has('all') };
 };
 
-/** A tag as a title: « desserts » → « Desserts »; no tag at all has its own name. */
-const tagName = (t: string): string => t ? t.charAt(0).toLocaleUpperCase(locale(lang())) + t.slice(1) : tx('home.untagged');
+/** A tag as a title, in the page's language: « pains » → « Breads »; no tag at all has its own name. */
+const tagName = (t: string): string => {
+  const l = t ? tagLabel(t) : '';
+  return l ? l.charAt(0).toLocaleUpperCase(locale(lang())) + l.slice(1) : tx('home.untagged');
+};
+/** Categories by their name in the page's language, those without a tag last. */
+const byName = <T extends { tag: string }>(list: T[]): T[] =>
+  [...list].sort((a, b) => (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || tagName(a.tag).localeCompare(tagName(b.tag), locale(lang())));
 
 /** The row of filters: all, mine, each group followed by its sub-groups, public. Links: they keep the place. */
 function chips(filters: FilterGroup[], p: Place): string {
@@ -110,7 +117,7 @@ async function home(s: SessionView, p: Place): Promise<void> {
   $('#body').innerHTML = `${chips(v.filters, p)}${searchBox()}
     ${v.total ? `<h2 class="hsec">${h('home.recent')}</h2><div class="recent">${cards(v.recent)}</div>
       <div class="row between hsec"><h2>${h('home.categories')}</h2><a href="#${esc(hashOf({ f: p.f, all: true }))}">${h('home.seeAll', { n: v.total })}</a></div>
-      <div class="tiles">${v.categories.map(c => `<a class="tile" href="#${esc(hashOf({ f: p.f, c: c.tag }))}">
+      <div class="tiles">${byName(v.categories).map(c => `<a class="tile" href="#${esc(hashOf({ f: p.f, c: c.tag }))}">
         <span class="ph">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : PLATE}</span>
         <span class="tx"><b>${esc(tagName(c.tag))}</b><small>${h('home.count', { n: c.count })}</small></span></a>`).join('')}</div>`
       : `<p class="empty mt">${empty}</p>`}`;

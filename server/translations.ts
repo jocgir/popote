@@ -7,13 +7,15 @@ import { json, fail, now, parseIngredients, parseList } from './util.ts';
 import { needAccount } from './account.ts';
 import { reach, readRecipe, editableRecipe } from './sharing.ts';
 import { PRIORITY, drain, enqueue, pending, readingLangs, recipeLang, saveTranslation, textOf, translationRow } from './translate.ts';
+import { nameTags } from './tags.ts';
 import type { Body, Env } from './types.ts';
 
 /** What a request may leave running after its answer (the queue being drained). */
 export interface Ctx { waitUntil(p: Promise<unknown>): void }
 /** Drains a little of the queue after the answer is sent; a failure there is only logged. */
 export const drainLater = (env: Env, ctx: Ctx | undefined, max = 1): void => {
-  ctx?.waitUntil(drain(env, max).catch(e => console.log('Translation queue:', (e as Error).message)));
+  // Then the categories still missing their French or English name, with what is left of the day's budget.
+  ctx?.waitUntil(drain(env, max).then(() => nameTags(env)).catch(e => console.log('Translation queue:', (e as Error).message)));
 };
 const langParam = (raw: unknown): Lang => isLang(raw) ? raw : fail(400, 'request.badLang');
 
