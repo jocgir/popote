@@ -100,7 +100,7 @@ export async function viewRecipe(id: string): Promise<void> {
         ${r.servings ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
           <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(r.servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></label>
           <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>` : r.yield ? `<span class="hint">${esc(r.yield)}</span>` : ''}</div>
-        <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')}</p>
+        <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')} <button type="button" class="relink" id="srvReset">${h('recipe.servingsReset', { n: r.servings || 0, count: servingsText(r.servings || 0) })}</button></p>
         ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1, rlang)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
       <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
     </div>
@@ -124,6 +124,8 @@ export async function viewRecipe(id: string): Promise<void> {
     $('#srvUnit').textContent = tx('recipe.servingsUnit', { n: servings || 0 });
     $('#scaled').hidden = factor() === 1;
   };
+  const reset = $('#srvReset');
+  if (reset) reset.onclick = () => { servings = r.servings; const box = $<HTMLInputElement>('#srv'); if (box) box.value = servingsText(servings || 0); redrawIngredients(); };
   for (const b of $$<HTMLButtonElement>('[data-srv]')) b.onclick = () => {
     if (!servings || !r.servings) return;
     const step = servings < 2 || (servings <= 2 && b.dataset.srv === '-1') ? 0.5 : 1;

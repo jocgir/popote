@@ -66,6 +66,7 @@
   "recipe.fewer": "Меньше порций",
   "recipe.more": "Больше порций",
   "recipe.scaledHint": "Количества пересчитаны: проверьте время готовки и размер формы.",
+  "recipe.servingsReset": "Вернуть {count} {n, plural, one {порцию} few {порции} many {порций} other {порции}}",
   "recipe.noIngredients": "Ингредиентов нет.",
   "recipe.steps": "Приготовление",
   "recipe.noSteps": "Шагов нет.",

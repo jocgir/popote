@@ -66,6 +66,7 @@
   "recipe.fewer": "Meno porzioni",
   "recipe.more": "Più porzioni",
   "recipe.scaledHint": "Quantità adattate: controlla i tempi di cottura e la misura dello stampo.",
+  "recipe.servingsReset": "Torna a {count} {n, plural, one {porzione} other {porzioni}}",
   "recipe.noIngredients": "Nessun ingrediente.",
   "recipe.steps": "Procedimento",
   "recipe.noSteps": "Nessun passaggio.",

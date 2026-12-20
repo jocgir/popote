@@ -66,6 +66,7 @@
   "recipe.fewer": "人数を減らす",
   "recipe.more": "人数を増やす",
   "recipe.scaledHint": "分量を調整しました。加熱時間と型の大きさを確認してください。",
+  "recipe.servingsReset": "{count}{n, plural, other {人分}}に戻す",
   "recipe.noIngredients": "材料はありません。",
   "recipe.steps": "作り方",
   "recipe.noSteps": "手順はありません。",
