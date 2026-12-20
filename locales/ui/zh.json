@@ -107,7 +107,7 @@
   "edit.prep": "准备时间（分钟）",
   "edit.cook": "烹饪时间（分钟）",
   "edit.ingredients": "食材",
-  "edit.ingredientsHint": "每行一种，先写用量（「2½ 杯面粉」）。以「：」结尾的行是分组标题（「糖霜：」）。",
+  "edit.ingredientsHint": "每行一种，先写用量（「2½ 杯面粉」）。以「：」结尾的行是分组标题（「糖霜：」）。空行分隔两组；单独一行的「或」表示二选一。",
   "edit.steps": "步骤",
   "edit.stepsHint": "每行一个步骤。以「：」结尾的行是分组标题。",
   "edit.notes": "备注",

@@ -107,7 +107,7 @@
   "edit.prep": "Preparación (minutos)",
   "edit.cook": "Cocción (minutos)",
   "edit.ingredients": "Ingredientes",
-  "edit.ingredientsHint": "Uno por línea, primero la cantidad («2 ½ tazas de harina»). Una línea que termina en «:» es un título de sección («Glaseado:»).",
+  "edit.ingredientsHint": "Uno por línea, primero la cantidad («2 ½ tazas de harina»). Una línea que termina en «:» es un título de sección («Glaseado:»). Una línea vacía separa dos grupos; «o» solo en una línea indica una alternativa.",
   "edit.steps": "Pasos",
   "edit.stepsHint": "Un paso por línea. Una línea que termina en «:» es un título de sección.",
   "edit.notes": "Notas",

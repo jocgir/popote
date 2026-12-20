@@ -4,7 +4,7 @@
 // and its photos (images/<recipeId>_<n>.jpg). Pure functions, with no file or network access: the import script
 // (scripts/import-recipekeeper.mjs) reads the zip, test/recipekeeper.test.ts checks them with made-up recipes.
 import type { RecipeInput } from '../shared/api.ts';
-import { LIMITS, cleanLines, cleanTags, isHeading } from '../shared/recipe.ts';
+import { LIMITS, cleanLines, cleanTags, isAlternative, isHeading } from '../shared/recipe.ts';
 import { servingsOf } from '../shared/quantity.ts';
 import { minutes, plain } from './extract.ts';
 
@@ -32,13 +32,13 @@ const attr = (block: string, prop: string): string[] =>
   [...block.matchAll(new RegExp(`<meta\\s+content="([^"]*)"\\s+itemprop="${prop}"`, 'g'))].map(m => plain(m[1]));
 const inner = (block: string, prop: string): string | null =>
   block.match(new RegExp(`itemprop="${prop}"[^>]*>([\\s\\S]*?)</(?:span|h2|div)>`))?.[1] ?? null;
-/** The <p> lines of a section, empty ones dropped. */
-const paragraphs = (html: string | null): string[] =>
-  [...(html || '').matchAll(/<p>([\s\S]*?)<\/p>/g)].map(m => plain(m[1])).filter(Boolean);
+/** The <p> lines of a section, empty ones dropped unless gaps is set (Recipe Keeper's way to group ingredients). */
+const paragraphs = (html: string | null, gaps = false): string[] =>
+  [...(html || '').matchAll(/<p>([\s\S]*?)<\/p>/g)].map(m => plain(m[1])).filter(l => gaps || l);
 
 /** « TO FINISH », « GLAÇAGE » alone on a line: a section heading, written the way Popote reads one (« Glaçage: »). */
 export function headingOf(line: string): string {
-  if (isHeading(line)) return line;
+  if (!line || isHeading(line) || isAlternative(line)) return line;
   const letters = line.replace(/[^\p{L}]/gu, '');
   if (letters.length >= 3 && line.length <= 40 && !/\d/.test(line) && letters === letters.toLocaleUpperCase() && letters !== letters.toLocaleLowerCase()) {
     const low = line.toLocaleLowerCase();
@@ -68,7 +68,7 @@ export function keeperRecipe(block: string): KeeperRecipe | null {
     yield: yieldText && !/^\d+(?:[.,]\d+)?$/.test(yieldText) ? yieldText.slice(0, LIMITS.yield) : null,
     prep: minutes(attr(block, 'prepTime')[0]),
     cook: minutes(attr(block, 'cookTime')[0]),
-    ingredients: cleanLines(paragraphs(inner(block, 'recipeIngredients')).map(headingOf), LIMITS.ingredients, LIMITS.line),
+    ingredients: cleanLines(paragraphs(inner(block, 'recipeIngredients'), true).map(headingOf), LIMITS.ingredients, LIMITS.line, true),
     steps: cleanLines(paragraphs(inner(block, 'recipeDirections')).map(l => headingOf(l.replace(/^\s*\d+\s*[.)-]\s+/, ''))), LIMITS.steps, LIMITS.step),
     notes: paragraphs(inner(block, 'recipeNotes')).join('\n').slice(0, LIMITS.notes) || null,
     source: source ? source.slice(0, LIMITS.source) : null,

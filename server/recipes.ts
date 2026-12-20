@@ -104,7 +104,7 @@ function fields(b: Body & Partial<RecipeInput>) {
     title, summary: clip(b.summary, LIMITS.summary),
     servings: num(b.servings, LIMITS.servings) ?? (yieldText ? servingsOf(yieldText) : null), yield: yieldText,
     prep: num(b.prep, LIMITS.minutes, true), cook: num(b.cook, LIMITS.minutes, true),
-    ingredients: JSON.stringify(cleanLines(b.ingredients, LIMITS.ingredients, LIMITS.line)),
+    ingredients: JSON.stringify(cleanLines(b.ingredients, LIMITS.ingredients, LIMITS.line, true)),
     steps: JSON.stringify(cleanLines(b.steps, LIMITS.steps, LIMITS.step)),
     notes: clip(b.notes, LIMITS.notes), source: clip(b.source, LIMITS.source), source_url: safeUrl(b.sourceUrl),
     tags: JSON.stringify(cleanTags(b.tags)), public: b.public === true ? 1 : 0

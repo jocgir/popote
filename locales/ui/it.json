@@ -107,7 +107,7 @@
   "edit.prep": "Preparazione (minuti)",
   "edit.cook": "Cottura (minuti)",
   "edit.ingredients": "Ingredienti",
-  "edit.ingredientsHint": "Uno per riga, prima la quantità («2 ½ tazze di farina»). Una riga che finisce con «:» è il titolo di una sezione («Glassa:»).",
+  "edit.ingredientsHint": "Uno per riga, prima la quantità («2 ½ tazze di farina»). Una riga che finisce con «:» è il titolo di una sezione («Glassa:»). Una riga vuota separa due gruppi; «oppure» da solo su una riga indica una scelta.",
   "edit.steps": "Passaggi",
   "edit.stepsHint": "Un passaggio per riga. Una riga che finisce con «:» è il titolo di una sezione.",
   "edit.notes": "Note",

@@ -11,10 +11,30 @@ export const isHeading = (line: string): boolean => /[:：]\s*$/.test(line) && l
 /** The heading without its colon. */
 export const headingText = (line: string): string => line.replace(/\s*[:：]\s*$/, '');
 
-/** Lines from a text box or a list: trimmed, empty ones dropped, each and the whole clipped. */
-export function cleanLines(raw: unknown, max: number, each: number): string[] {
+/**
+ * « ou », « or » alone on a line, between two ingredients or two groups of them: the choice between them, not an
+ * ingredient to tick. Checked before isHeading, so « ou : » is one too.
+ */
+export const isAlternative = (line: string): boolean =>
+  /^[\s(\-–—]*(?:ou|ou bien|or|o|oppure|oder|ou então|или|либо|または|もしくは|或|或者|또는|या|oswa)[\s)\-–—:：]*$/iu.test(line);
+
+/**
+ * Lines from a text box or a list: trimmed, each and the whole clipped. Empty ones are dropped, unless gaps is set: then
+ * an empty line between two others is kept, once, as a group separator (the ingredients of the cake, then those of the
+ * frosting), except next to a heading, which already separates.
+ */
+export function cleanLines(raw: unknown, max: number, each: number, gaps = false): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : [];
-  return list.map(x => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each)).filter(Boolean).slice(0, max);
+  const lines = list.map(x => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each));
+  if (!gaps) return lines.filter(Boolean).slice(0, max);
+  const out: string[] = [];
+  for (const l of lines) {
+    if (l) out.push(l);
+    else if (out.length && out[out.length - 1] && !isHeading(out[out.length - 1])) out.push('');
+  }
+  // A gap before a heading or at the end separates nothing.
+  return out.filter((l, i) => l || (i + 1 < out.length && !isHeading(out[i + 1]))).slice(0, max)
+    .filter((l, i, a) => l || i + 1 < a.length);
 }
 /** Tags: from a list or « a, b, c », lowercased, without duplicates. */
 export function cleanTags(raw: unknown): string[] {

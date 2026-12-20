@@ -44,7 +44,7 @@ Popote n'a pas de comptes à lui. Il utilise le compte Potluck du navigateur (so
 
 ### Comment une recette est gardée
 
-Les ingrédients et les étapes d'une recette sont des listes de lignes. Une ligne qui finit par `:` est un titre de section (`Glaçage :`) : une recette en plusieurs parties n'a besoin de rien d'autre, et les sections d'une recette importée (`HowToSection`) deviennent de telles lignes. Seule la quantité au début d'une ligne d'ingrédient est ajustée ; une ligne sans quantité (`Sel et poivre`) reste telle quelle.
+Les ingrédients et les étapes d'une recette sont des listes de lignes. Une ligne qui finit par `:` est un titre de section (`Glaçage :`) : une recette en plusieurs parties n'a besoin de rien d'autre, et les sections d'une recette importée (`HowToSection`) deviennent de telles lignes. Seule la quantité au début d'une ligne d'ingrédient est ajustée ; une ligne sans quantité (`Sel et poivre`) reste telle quelle. Dans les ingrédients, une ligne vide sépare deux groupes (ceux du gâteau, puis ceux du glaçage; les lignes vides de Recipe Keeper sont gardées), et `ou` seul sur sa ligne marque un choix entre ce qui vient avant et après : il s'affiche comme un lien entre les deux, sans case à cocher.
 
 Une recette que la personne ne peut pas voir répond 404, comme si elle n'existait pas ; seule la personne qui l'a écrite la modifie ou la supprime (403 pour les autres qui peuvent la lire). Supprimer une recette garde les versions que d'autres en ont faites, sans leur lien. Une photo est servie à une adresse qui change avec elle, donc les navigateurs la gardent ; la photo d'une recette privée ou familiale n'est servie qu'à ses lecteurs.
 

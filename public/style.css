@@ -108,6 +108,10 @@ details.danger summary{cursor:pointer;font-weight:700;color:light-dark(#b3261e,#
 .ings input{width:20px;height:20px;accent-color:var(--herb);margin-top:3px;flex:none}
 .ings input:checked+span{text-decoration:line-through;opacity:.55}
 .ings .hd{font:600 17px Fredoka;padding-top:14px;color:var(--acc);border-top:0}
+.ings .gap{padding:0;height:14px;border-top:0}
+.ings .gap+li{border-top:0}
+.ings .or{border-top:0;padding:0 0 0 30px;font-style:italic;color:var(--soft)}
+.ings .or+li{border-top:0}
 .how .sec{color:var(--acc);margin-top:18px}
 .steps{padding:0;margin:12px 0 0;list-style:none;counter-reset:s}
 .steps li{counter-increment:s;position:relative;padding:10px 10px 10px 50px;border-radius:12px;cursor:pointer}

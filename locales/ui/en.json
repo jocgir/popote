@@ -107,7 +107,7 @@
   "edit.prep": "Prep (minutes)",
   "edit.cook": "Cook (minutes)",
   "edit.ingredients": "Ingredients",
-  "edit.ingredientsHint": "One per line, quantity first (“2 ½ cups flour”). A line ending with “:” is a section heading (“Frosting:”).",
+  "edit.ingredientsHint": "One per line, quantity first (“2 ½ cups flour”). A line ending with “:” is a section heading (“Frosting:”). A blank line separates two groups; “or” alone on a line marks a choice.",
   "edit.steps": "Steps",
   "edit.stepsHint": "One step per line. A line ending with “:” is a section heading.",
   "edit.notes": "Notes",
