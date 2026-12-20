@@ -8,6 +8,7 @@ import type { MyGroup, SessionView } from '../shared/api.ts';
 import { accountGroupIds, accountMembers, myGroups as memberGroups, appImageIds, imageUrl, isLang, locale, needsEmail, sessionAccount, sessionCookies, setAccountLang, type Lang, type SessionAccount } from 'descaps-common';
 import { json, fail, placeholders } from './util.ts';
 import { IMAGE_BASE } from './auth.ts';
+import { readingLangs } from './translate.ts';
 import type { Body, Env } from './types.ts';
 
 export interface Account { id: string; email: string | null }
@@ -59,7 +60,7 @@ export const accountsOn = (env: Env): boolean => !!(env.PL && env.ACCOUNTS_SECRE
 /** GET /api/session */
 export async function sessionView(env: Env, req: Request, lang: Lang): Promise<Response> {
   const out: SessionView = { enabled: accountsOn(env), login: accountsOn(env) ? '#signin' : null, site: env.POPOTE_URL || null,
-    signedIn: false, email: null, name: null, lang: null, password: false, needsEmail: false, image: null, groups: [] };
+    signedIn: false, email: null, name: null, lang: null, password: false, needsEmail: false, image: null, groups: [], reading: [] };
   const a = await signedIn(env, req);
   if (!a || !env.PL) return json(out);
   out.signedIn = true;
@@ -69,6 +70,7 @@ export async function sessionView(env: Env, req: Request, lang: Lang): Promise<R
   out.password = a.password;
   out.needsEmail = await needsEmail(env.PL, a.id);
   out.groups = await myGroups(env, a, lang);
+  out.reading = await readingLangs(env, a.id);
   const image = (await appImageIds(env.PL, [a.id], 'popote'))[a.id];
   out.image = image ? imageUrl(IMAGE_BASE, image) : null;
   const r = json(out);

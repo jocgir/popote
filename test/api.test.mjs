@@ -354,19 +354,20 @@ test('deleting a recipe: its owner only; the variants stay, without their link',
 });
 
 test('a recipe has a language: chosen, else guessed from an import, else the account’s; its text lines are read in it', async () => {
+  // These readers read French: ?v=original asks for the recipe as written, not its French version.
   const en = await ok('POST', '/recipes', { title: 'Pancakes', lang: 'en', public: true, ingredients: ['2 cups flour', { q: 2, t: 'egg', p: 'eggs' }, 'Salt'] }, JULES);
-  let v = await ok('GET', '/recipes/' + en.id, null, JULES);
+  let v = await ok('GET', '/recipes/' + en.id + '?v=original', null, JULES);
   assert.equal(v.lang, 'en');
   assert.deepEqual(v.ingredients, [{ q: 2, u: 'cup', t: 'flour' }, { q: 2, t: 'egg', p: 'eggs' }, 'Salt']);
   await ok('PUT', '/recipes/' + en.id, { ...v, lang: undefined, ingredients: [...v.ingredients, '1 tbsp sugar'] }, JULES);
-  v = await ok('GET', '/recipes/' + en.id, null, JULES);
+  v = await ok('GET', '/recipes/' + en.id + '?v=original', null, JULES);
   assert.equal(v.lang, 'en', 'kept when not sent');
   assert.deepEqual(v.ingredients.at(-1), { q: 1, u: 'tbsp', t: 'sugar' });
   const copy = await ok('POST', `/recipes/${en.id}/copy`, null, FANNY);
-  assert.equal((await ok('GET', '/recipes/' + copy.id, null, FANNY)).lang, 'en');
+  assert.equal((await ok('GET', '/recipes/' + copy.id, null, FANNY)).version.original, 'en');
   // An import without a language: its text says English.
   const imp = await ok('POST', '/recipes', { title: 'Bread', ingredients: ['3 cups of flour', '1 tsp salt'], steps: ['Mix the flour and the salt.'], origin: 'recipekeeper:bread-1' }, JULES);
-  assert.equal((await ok('GET', '/recipes/' + imp.id, null, JULES)).lang, 'en');
+  assert.equal((await ok('GET', '/recipes/' + imp.id, null, JULES)).version.original, 'en');
   // A bad measured line is cleaned, not refused.
   const odd = await ok('POST', '/recipes', { title: 'Odd', lang: 'fr', ingredients: [{ q: 'two', u: 'spoonful', t: ' sel ' }, { q: 3 }] }, JULES);
   assert.deepEqual((await ok('GET', '/recipes/' + odd.id, null, JULES)).ingredients, [{ t: 'sel' }]);
@@ -378,6 +379,114 @@ test('the language chosen is kept on the account; errors follow the language', a
   assert.equal((await ok('GET', '/session', null, FANNY)).lang, 'de');
   const r = await api('GET', '/recipes/nope', null, null, { cookie: 'lang=en' });
   assert.equal(r.body.error, 'This recipe does not exist, or it is not shared with you.');
+});
+
+// Recipes in several languages. With DEV=1 and no Workers AI, a fake model marks each text: « [en] Pouding chômeur ».
+const EN = { 'accept-language': 'en' }, DE = { 'accept-language': 'de' }, IT = { 'accept-language': 'it' };
+/** Popote's database, changed while the app runs. */
+const popote = sql => wrangler('d1', 'execute', 'DB', '--command', sql);
+/** Waits for a condition the queue makes true after an answer (it is drained in the request's waitUntil). */
+async function until(fn, what) {
+  for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 150)); }
+  assert.fail('timed out waiting for ' + what + popote('SELECT lang, status, priority, tries, error, COUNT(*) n FROM translation_requests GROUP BY 1,2,3,4,5').toString());
+}
+const read = (id, who, lang, v) => ok('GET', '/recipes/' + id + (v ? '?v=' + v : ''), null, who, lang);
+
+test('every recipe in French and English: an English reader gets the English version, marked, the original a click away', async () => {
+  const id = R.pouding = (await ok('POST', '/recipes', { title: 'Pouding chômeur', lang: 'fr', readers: [group('PG')],
+    ingredients: ['1 tasse de cassonade', 'Sauce :', '2 tasses de sirop'], steps: ['Mélanger.', 'Cuire 40 minutes.'] }, JULES)).id;
+  const v = await until(async () => { const r = await read(id, FANNY, EN); return r.version.origin === 'machine' && r; }, 'the English version');
+  assert.equal(v.title, '[en] Pouding chômeur');
+  assert.equal(v.lang, 'en', 'its units are written in English');
+  assert.deepEqual(v.ingredients, [{ q: 1, u: 'cup', t: '[en] cassonade' }, '[en] Sauce:', { q: 2, u: 'cup', t: '[en] sirop' }]);
+  assert.deepEqual(v.steps, ['[en] Mélanger.', '[en] Cuire 40 minutes.']);
+  assert.deepEqual(v.version, { lang: 'en', original: 'fr', origin: 'machine', review: false, stale: false, model: 'fake', readable: true,
+    available: ['fr', 'en'], pending: [] });
+  const fr = await read(id, FANNY);
+  assert.equal(fr.title, 'Pouding chômeur', 'a French reader: the original');
+  assert.equal(fr.version.origin, 'original');
+  const orig = await read(id, FANNY, EN, 'original');
+  assert.equal(orig.title, 'Pouding chômeur', '« See the original »');
+  assert.equal(orig.version.readable, false);
+  // Search covers the translations; the lists show the reader's language.
+  assert.deepEqual((await ok('GET', '/recipes?q=' + encodeURIComponent('[en] pouding'), null, FANNY, EN)).recipes.map(r => r.title), ['[en] Pouding chômeur']);
+  assert.deepEqual((await list(FANNY, 'q=' + encodeURIComponent('[en] sirop'))).map(r => r.title), ['Pouding chômeur']);
+  assert.ok((await ok('GET', '/home', null, FANNY, EN)).recent.some(r => r.title === '[en] Pouding chômeur'));
+});
+
+test('« Translate into … »: anyone who reads it asks, it is made first and then serves everyone; reading languages', async () => {
+  const id = R.pouding;
+  assert.equal((await api('POST', `/recipes/${id}/translate`, { lang: 'de' })).status, 401);
+  assert.equal((await api('POST', `/recipes/${id}/translate`, { lang: 'de' }, SAM)).status, 404, 'not shared with Sam');
+  assert.equal((await api('POST', `/recipes/${id}/translate`, { lang: 'xx' }, FANNY)).status, 400);
+  const before = await read(id, LEA, DE);
+  assert.equal(before.version.origin, 'original');
+  assert.equal(before.version.readable, false, 'German only: the page offers to translate it');
+  const asked = await ok('POST', `/recipes/${id}/translate`, { lang: 'de' }, FANNY);
+  assert.ok(asked.pending.some(p => p.lang === 'de'));
+  const de = await until(async () => { const r = await read(id, LEA, DE); return r.version.lang === 'de' && r; }, 'the German version');
+  assert.equal(de.title, '[de] Pouding chômeur', 'made once, read by everyone');
+  assert.deepEqual(de.version.available, ['fr', 'de', 'en']);
+  // Someone who reads Italian and English: the English version, read, until there is an Italian one.
+  assert.equal((await api('PUT', '/reading-langs', { langs: ['en', 'xx'] }, ZOE)).status, 400);
+  assert.deepEqual(await ok('PUT', '/reading-langs', { langs: ['en'] }, ZOE), { langs: ['en'] });
+  assert.deepEqual((await ok('GET', '/session', null, ZOE)).reading, ['en']);
+  const it = await read(id, ZOE, IT);
+  assert.equal(it.version.lang, 'en');
+  assert.equal(it.version.readable, true);
+  assert.equal((await read(id, MAX, IT)).version.readable, false, 'without English among one’s languages: the offer');
+});
+
+test('correcting a translation: only those who may edit the recipe; « Reviewed », then « to review » after a change', async () => {
+  const id = R.pouding;
+  assert.equal((await api('GET', `/recipes/${id}/translations/en`, null, FANNY)).status, 403, 'a reader may not');
+  assert.equal((await api('PUT', `/recipes/${id}/translations/en`, { texts: [] }, FANNY)).status, 403);
+  assert.equal((await api('GET', `/recipes/${id}/translations/en`, null, SAM)).status, 404);
+  const form = await ok('GET', `/recipes/${id}/translations/en`, null, JULES);
+  assert.equal(form.origin, 'machine');
+  assert.deepEqual(form.segments[0], { kind: 'title', source: 'Pouding chômeur', text: '[en] Pouding chômeur' });
+  const texts = form.segments.map(s => s.text);
+  texts[0] = 'Poor man’s pudding';
+  assert.equal((await api('PUT', `/recipes/${id}/translations/fr`, { texts }, JULES)).body.code, 'translation.sameLang');
+  assert.equal((await api('PUT', `/recipes/${id}/translations/en`, { texts: texts.slice(1) }, JULES)).body.code, 'translation.badTexts');
+  await ok('PUT', `/recipes/${id}/translations/en`, { texts }, JULES);
+  let v = await read(id, FANNY, EN);
+  assert.equal(v.title, 'Poor man’s pudding');
+  assert.deepEqual([v.version.origin, v.version.review, v.version.model], ['human', false, null], '« Reviewed »');
+  // An editor of the recipe may correct it too.
+  const orig = await read(id, JULES, null, 'original');
+  await ok('PUT', '/recipes/' + id, { ...orig, editors: [person('m-lea')] }, JULES);
+  await ok('PUT', `/recipes/${id}/translations/de`, { texts: (await ok('GET', `/recipes/${id}/translations/de`, null, LEA)).segments.map(s => s.text) }, LEA);
+  assert.equal((await read(id, LEA, DE)).version.origin, 'human');
+  // The recipe changes: the human translation is kept, marked to review; the machine ones are made again.
+  await ok('PUT', '/recipes/' + id, { ...orig, steps: ['Mélanger la pâte.', 'Cuire 40 minutes.'] }, JULES);
+  v = await read(id, FANNY, EN);
+  assert.equal(v.title, 'Poor man’s pudding');
+  assert.deepEqual([v.version.origin, v.version.review], ['human', true]);
+  assert.equal((await ok('GET', `/recipes/${id}/translations/en`, null, JULES)).review, true);
+});
+
+test('the daily budget: past it, a translation waits for tomorrow, and says so', async () => {
+  const id = R.pouding;
+  popote(`INSERT OR REPLACE INTO translation_budget (day, neurons, calls) VALUES ('${new Date().toISOString().slice(0, 10)}', 8000, 0)`);
+  const asked = await ok('POST', `/recipes/${id}/translate`, { lang: 'it' }, FANNY);
+  assert.deepEqual(asked.pending, [{ lang: 'it', status: 'tomorrow' }]);
+  await new Promise(r => setTimeout(r, 600));
+  const v = await read(id, FANNY, IT);
+  assert.equal(v.version.lang, 'fr', 'not translated');
+  assert.deepEqual(v.version.pending, [{ lang: 'it', status: 'tomorrow' }]);
+  popote('DELETE FROM translation_budget');
+  // A new day: the next visits drain the queue again.
+  await until(async () => (await read(id, FANNY, IT)).version.lang === 'it', 'the Italian version');
+});
+
+test('« Translate all my recipes into … »: one’s own recipes, after what people are reading', async () => {
+  assert.equal((await api('POST', '/translations/batch', { lang: 'es' })).status, 401);
+  assert.equal((await api('POST', '/translations/batch', { lang: 'xx' }, JULES)).status, 400);
+  const first = await ok('POST', '/translations/batch', { lang: 'es' }, JULES);
+  assert.ok(first.queued >= 2, JSON.stringify(first));
+  assert.deepEqual(await ok('POST', '/translations/batch', { lang: 'es' }, JULES), { queued: 0 }, 'queued once');
+  await until(async () => (await read(R.pouding, JULES, { 'accept-language': 'es' })).version.lang === 'es', 'the Spanish version');
 });
 
 test('importing needs an account and a web address', async () => {

@@ -31,6 +31,8 @@ export interface SessionView {
   /** The image the account shows in Popote (its choice for Popote, else its default), a cacheable URL, or null. */
   image: string | null;
   groups: MyGroup[];
+  /** The languages the account reads besides the page's (« My reading languages »): a recipe in none of them offers translation. */
+  reading: Lang[];
 }
 
 /** Whom a recipe is shared with, or who may edit it: a whole group, a family of a group, or a person of a group. */
@@ -84,8 +86,10 @@ export interface Recipe extends RecipeCard {
   cook: number | null;
   /** Text lines (headings, blank lines between groups, « ou », lines without a quantity) and measured lines. */
   ingredients: Ingredient[];
-  /** The language it is written in: its units are written in it. Null for older recipes (then the reader's). */
+  /** The language of the version shown (version.lang): its units are written in it. */
   lang: Lang | null;
+  /** Which version is shown: the original or a translation, and the others. */
+  version: VersionView;
   steps: string[];
   notes: string | null;
   source: string | null;
@@ -99,6 +103,29 @@ export interface Recipe extends RecipeCard {
   /** Variants of this recipe the reader may see. */
   variants: RecipeLink[];
   created: string;
+}
+
+/** A translation waiting: queued, being made, waiting for tomorrow's budget, or given up (in the last day). */
+export interface TranslationState { lang: Lang; status: 'queued' | 'working' | 'tomorrow' | 'failed' }
+/** Which version of a recipe is shown, and what else there is. */
+export interface VersionView {
+  /** The language shown: the original's, or a translation's. */
+  lang: Lang;
+  /** The language the recipe is written in. */
+  original: Lang;
+  /** The original, a machine translation (« Translated automatically »), or a human one (« Reviewed »). */
+  origin: 'original' | 'machine' | 'human';
+  /** A human translation whose recipe changed since: to review. */
+  review: boolean;
+  /** The recipe changed since this translation was made (a machine one is being made again). */
+  stale: boolean;
+  /** The model of a machine translation. */
+  model: string | null;
+  /** The version shown is in the page's language or one of the reader's: else the page offers to translate it. */
+  readable: boolean;
+  /** The languages it can be read in: the original's first, then its translations'. */
+  available: Lang[];
+  pending: TranslationState[];
 }
 
 /** POST /api/recipes and PUT /api/recipes/:id: what the editor sends. */
@@ -176,3 +203,25 @@ export interface Created {
   /** That recipe, untouched since its import, took the contents just sent (they differed). */
   refreshed?: boolean;
 }
+
+/** One text of a recipe and its translation, for the correction form. */
+export interface TranslationSegment { kind: 'title' | 'summary' | 'yield' | 'notes' | 'heading' | 'ingredient' | 'plural' | 'line' | 'step'; source: string; text: string }
+/** GET /api/recipes/:id/translations/:lang: a translation to correct, text by text (the original's beside it). */
+export interface TranslationEdit {
+  lang: Lang;
+  original: Lang;
+  title: string;
+  /** Null when there is no translation into that language yet (the texts are then the original's). */
+  origin: 'machine' | 'human' | null;
+  review: boolean;
+  stale: boolean;
+  segments: TranslationSegment[];
+}
+/** PUT /api/recipes/:id/translations/:lang: the corrected texts, one per segment, in order. */
+export interface TranslationInput { texts: string[] }
+/** POST /api/recipes/:id/translate */
+export interface TranslateRequest { lang: Lang }
+/** POST /api/translations/batch: all my recipes into a language. */
+export interface BatchResult { queued: number }
+/** GET and PUT /api/reading-langs */
+export interface ReadingLangs { langs: Lang[] }

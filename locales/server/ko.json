@@ -21,5 +21,7 @@
   "import.noRecipe": "이 페이지에서 레시피를 찾지 못했어요. 직접 옮겨 적을 수 있어요.",
   "list.badFilter": "이 필터는 없거나 내 것이 아니에요.",
   "list.badCursor": "목록의 이 페이지는 더 이상 유효하지 않아요. 목록을 다시 불러오세요.",
-  "mail.appName": "Pie"
+  "mail.appName": "Pie",
+  "translation.badTexts": "번역이 레시피와 맞지 않습니다. 페이지를 새로 고친 뒤 다시 시도하세요.",
+  "translation.sameLang": "레시피가 이미 이 언어로 되어 있습니다."
 }

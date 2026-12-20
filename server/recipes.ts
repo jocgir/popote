@@ -13,11 +13,31 @@ import { json, fail, now, rid, clip, safeUrl, num, parseList, parseIngredients }
 import { account, needAccount, displayName, type Account } from './account.ts';
 import { reach, readable, readRecipe, editableRecipe, ownRecipe, shareRows, chosenShares, shareStmts, shareViews, type ShareRow } from './sharing.ts';
 import { fetchPhoto, photoAddress } from './photos.ts';
+import { afterSave, readingLangs, versionFor } from './translate.ts';
+import { drainLater, type Ctx } from './translations.ts';
 import type { Body, Env, RecipeRow } from './types.ts';
 
 /** Recipes per account: plenty for a family's recipes, a bound for the database. */
 export const MAX_RECIPES = 3000;
-export const CARD_COLUMNS = 'r.id, r.owner, r.author, r.title, r.summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated';
+/**
+ * A card's columns, its title and summary in the reader's language when the recipe is translated into it: the queries
+ * that use them join CARD_JOIN, whose one value is that language (bound before the others).
+ */
+export const TITLE = 'COALESCE(tr.title, r.title)';
+export const CARD_COLUMNS = `r.id, r.owner, r.author, ${TITLE} title, COALESCE(tr.summary, r.summary) summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated`;
+export const CARD_JOIN = 'LEFT JOIN recipe_translations tr ON tr.recipe_id=r.id AND tr.lang=?';
+/**
+ * A search: by title, tag, author or ingredient, in the recipe's language or any of its translations. Its values are
+ * the pattern, once per ? (search(q).binds).
+ */
+export const search = (q: string): { where: string; binds: string[] } => {
+  const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
+  return {
+    where: `(lower(r.title) LIKE ? ESCAPE '\\' OR lower(r.tags) LIKE ? ESCAPE '\\' OR lower(r.author) LIKE ? ESCAPE '\\' OR lower(r.ingredients) LIKE ? ESCAPE '\\'
+      OR r.id IN (SELECT t.recipe_id FROM recipe_translations t WHERE lower(t.title) LIKE ? ESCAPE '\\' OR lower(t.ingredients) LIKE ? ESCAPE '\\'))`,
+    binds: Array(6).fill(like)
+  };
+};
 export type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
 
 const total = (r: Pick<RecipeRow, 'prep' | 'cook'>): number | null => (r.prep || r.cook ? (r.prep || 0) + (r.cook || 0) : null);
@@ -26,21 +46,23 @@ export const card = (r: CardRow, me: Account | null): RecipeCard => ({
   time: total(r), public: !!r.public, shared: !!r.shared, mine: !!me && r.owner === me.id, updated: r.updated
 });
 
-/** GET /api/explore?q=…: the public recipes, the latest first, found by title, tag, author or ingredient. */
-export async function exploreView(env: Env, req: Request): Promise<Response> {
+/** GET /api/explore?q=…: the public recipes, the latest first, found by title, tag, author or ingredient (in any of their languages). */
+export async function exploreView(env: Env, req: Request, lang: Lang): Promise<Response> {
   const me = await account(env, req);
   const q = (new URL(req.url).searchParams.get('q') || '').trim().slice(0, 60).toLocaleLowerCase();
-  const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
-  const rows = (await env.DB.prepare(`SELECT ${CARD_COLUMNS} FROM recipes r WHERE r.public=1
-    ${q ? "AND (lower(r.title) LIKE ?1 ESCAPE '\\' OR lower(r.tags) LIKE ?1 ESCAPE '\\' OR lower(r.author) LIKE ?1 ESCAPE '\\' OR lower(r.ingredients) LIKE ?1 ESCAPE '\\')" : ''}
-    ORDER BY r.updated DESC LIMIT 60`).bind(...(q ? [like] : [])).all<CardRow>()).results;
+  const found = q ? search(q) : { where: '1', binds: [] };
+  const rows = (await env.DB.prepare(`SELECT ${CARD_COLUMNS} FROM recipes r ${CARD_JOIN} WHERE r.public=1 AND ${found.where}
+    ORDER BY r.updated DESC LIMIT 60`).bind(lang, ...found.binds).all<CardRow>()).results;
   return json({ recipes: rows.map(r => card(r, me)) } satisfies ExploreView);
 }
 
 const link = (r: Pick<RecipeRow, 'id' | 'title' | 'author'>): RecipeLink => ({ id: r.id, title: r.title, author: r.author });
 
-/** GET /api/recipes/:id */
-export async function recipeView(env: Env, req: Request, id: string, lang: Lang): Promise<Response> {
+/**
+ * GET /api/recipes/:id[?v=<lang>|original]: in the reader's language when it is translated into it (or in one of their
+ * reading languages), else as written; ?v= asks for one version (« See the original »).
+ */
+export async function recipeView(env: Env, req: Request, id: string, lang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await account(env, req);
   const at = await reach(env, me);
   const r = await readRecipe(env, id, me, at);
@@ -52,10 +74,14 @@ export async function recipeView(env: Env, req: Request, id: string, lang: Lang)
   const parent = r.parent ? await env.DB.prepare(`SELECT r.id, r.title, r.author FROM recipes r WHERE r.id=? AND ${where}`).bind(r.parent, ...binds).first<RecipeLink>() : null;
   const variants = (await env.DB.prepare(`SELECT r.id, r.title, r.author FROM recipes r WHERE r.parent=? AND ${where} ORDER BY r.created LIMIT 50`)
     .bind(r.id, ...binds).all<RecipeLink>()).results;
+  const v = new URL(req.url).searchParams.get('v');
+  const shown = await versionFor(env, r, lang, await readingLangs(env, me?.id ?? null), v === 'original' ? 'original' : isLang(v) ? v : null);
+  if (shown.queued || shown.view.pending.length) drainLater(env, ctx);
+  const t = shown.text;
   const out: Recipe = {
-    ...card({ ...r, shared: shares.length }, me),
-    servings: r.servings, yield: r.yield, prep: r.prep, cook: r.cook,
-    ingredients: parseIngredients(r.ingredients), steps: parseList(r.steps), notes: r.notes, lang: isLang(r.lang) ? r.lang : null,
+    ...card({ ...r, title: t.title, summary: t.summary, shared: shares.length }, me),
+    servings: r.servings, yield: t.yield, prep: r.prep, cook: r.cook,
+    ingredients: t.ingredients, steps: t.steps, notes: t.notes, lang: shown.lang, version: shown.view,
     source: r.source, sourceUrl: r.source_url,
     readers, editors, canEdit,
     parent: parent ? link(parent) : null, variants: variants.map(link), created: r.created
@@ -92,7 +118,7 @@ async function roomFor(env: Env, me: Account): Promise<void> {
 }
 
 /** POST /api/recipes: a new recipe in my book. With photoUrl (an import), its photo is fetched from the web. */
-export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang): Promise<Response> {
+export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await needAccount(env, req);
   // Its language: the one chosen, else the one it had, else the one its text is clearly in (an import), else the
   // account's, else the page's.
@@ -114,6 +140,7 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
         IS NOT (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
         f.source_url, f.tags, f.lang, known.id, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
         f.source_url, f.tags, f.lang).run();
+      if (res.meta.changes > 0) { await afterSave(env, known.id); drainLater(env, ctx); }
       return json({ id: known.id, existing: true, refreshed: res.meta.changes > 0 } satisfies Created);
     }
     if (known) return json({ id: known.id, existing: true } satisfies Created);
@@ -128,6 +155,8 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
       f.ingredients, f.steps, f.notes, f.source, f.source_url, f.tags, f.public, origin, f.lang, t, t),
     ...shareStmts(env, id, sharing.roles, sharing.rows)
   ]);
+  await afterSave(env, id);
+  drainLater(env, ctx);
   const out: Created = { id };
   if (b.photoUrl) out.photo = await fetchPhoto(env, id, b.photoUrl);
   return json(out);
@@ -137,7 +166,7 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
  * PUT /api/recipes/:id: by its owner or one of its editors. An editor changes its content only: what they send for its
  * author, public, readers and editors is ignored. The owner's readers and editors are changed only when sent.
  */
-export async function updateRecipe(env: Env, req: Request, id: string, b: Body, uiLang: Lang): Promise<Response> {
+export async function updateRecipe(env: Env, req: Request, id: string, b: Body, uiLang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await needAccount(env, req);
   const { r, owner } = await editableRecipe(env, id, me);
   const f = fields(b, isLang(b.lang) ? b.lang : isLang(r.lang) ? r.lang : uiLang);
@@ -149,6 +178,9 @@ export async function updateRecipe(env: Env, req: Request, id: string, b: Body, 
       f.source, f.source_url, f.tags, owner ? f.public : r.public, f.lang, now(), id),
     ...shareStmts(env, id, sharing.roles, sharing.rows)
   ]);
+  // Its machine translations are made again from the new text; a human one is marked to review.
+  await afterSave(env, id);
+  drainLater(env, ctx);
   return json({ ok: true });
 }
 
@@ -159,6 +191,8 @@ export async function deleteRecipe(env: Env, req: Request, id: string): Promise<
   await env.DB.batch([
     env.DB.prepare('DELETE FROM recipe_shares WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM photos WHERE recipe_id=?').bind(id),
+    env.DB.prepare('DELETE FROM recipe_translations WHERE recipe_id=?').bind(id),
+    env.DB.prepare('DELETE FROM translation_requests WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipes WHERE id=?').bind(id)
   ]);
   return json({ ok: true });
@@ -174,7 +208,10 @@ export async function copyRecipe(env: Env, req: Request, id: string): Promise<Re
     env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, parent, photo, lang, created, updated)
       SELECT ?, ?, ?, title, summary, servings, yield, prep, cook, ingredients, steps, notes, COALESCE(source, ?), source_url, tags, 0, id, photo, lang, ?, ? FROM recipes WHERE id=?`)
       .bind(nid, me.id, await displayName(env, me), r.author, t, t, id),
-    env.DB.prepare('INSERT INTO photos (recipe_id, type, data) SELECT ?, type, data FROM photos WHERE recipe_id=?').bind(nid, id)
+    env.DB.prepare('INSERT INTO photos (recipe_id, type, data) SELECT ?, type, data FROM photos WHERE recipe_id=?').bind(nid, id),
+    // Its translations come along, as they are: made from the same text, they stay up to date until it changes.
+    env.DB.prepare(`INSERT INTO recipe_translations (recipe_id, lang, title, summary, yield, notes, ingredients, steps, origin, review, source_hash, model, edited_by, created, updated)
+      SELECT ?, lang, title, summary, yield, notes, ingredients, steps, origin, review, source_hash, model, edited_by, created, updated FROM recipe_translations WHERE recipe_id=?`).bind(nid, id)
   ]);
   return json({ id: nid } satisfies Created);
 }

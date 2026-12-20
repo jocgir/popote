@@ -10,7 +10,7 @@ import { locale, type Lang } from 'descaps-common';
 import { json, fail } from './util.ts';
 import { account, groupNames, type Account } from './account.ts';
 import { reach, readable, type Reach } from './sharing.ts';
-import { CARD_COLUMNS, card, type CardRow } from './recipes.ts';
+import { CARD_COLUMNS, CARD_JOIN, TITLE, card, search, type CardRow } from './recipes.ts';
 import { photoAddress } from './photos.ts';
 import type { Env } from './types.ts';
 
@@ -68,8 +68,8 @@ export async function homeView(env: Env, req: Request, lang: Lang): Promise<Resp
   const categories: Category[] = cats.map(c => ({ tag: c.tag, count: c.n, photo: photoAddress(c) }))
     .sort((a, b) => (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || cmp(a.tag, b.tag));
   const total = (await env.DB.prepare(`SELECT COUNT(*) n FROM recipes r WHERE ${where}`).bind(...binds).first<{ n: number }>())?.n || 0;
-  const recent = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r WHERE ${where} ORDER BY r.updated DESC, r.id DESC LIMIT ${RECENT}`)
-    .bind(...binds).all<CardRow>()).results;
+  const recent = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r ${CARD_JOIN} WHERE ${where} ORDER BY r.updated DESC, r.id DESC LIMIT ${RECENT}`)
+    .bind(lang, ...binds).all<CardRow>()).results;
   return json({ filters: me ? await filters(env, me, at, lang) : [], categories, recent: recent.map(r => card(r, me)), total } satisfies HomeView);
 }
 
@@ -83,7 +83,8 @@ function decode(c: string): [string, string] {
 
 /**
  * GET /api/recipes?filter=…&tag=…&q=…&sort=title|recent&cursor=…&limit=…: one page of the recipes a filter shows, in a
- * category (tag; an empty tag: those without one) or found by title, tag, author or ingredient (q). Sorted by title,
+ * category (tag; an empty tag: those without one) or found by title, tag, author or ingredient (q, in any of their
+ * languages). Sorted by title,
  * or the latest changed first; the next page starts after the last row (keyset), so a page costs the same anywhere.
  */
 export async function listView(env: Env, req: Request, lang: Lang): Promise<Response> {
@@ -98,22 +99,19 @@ export async function listView(env: Env, req: Request, lang: Lang): Promise<Resp
     else conds.push('NOT EXISTS (SELECT 1 FROM recipe_tags t WHERE t.recipe_id=r.id)');
   }
   const q = (p.get('q') || '').trim().slice(0, 60).toLocaleLowerCase();
-  if (q) {
-    conds.push("(lower(r.title) LIKE ? ESCAPE '\\' OR lower(r.tags) LIKE ? ESCAPE '\\' OR lower(r.author) LIKE ? ESCAPE '\\' OR lower(r.ingredients) LIKE ? ESCAPE '\\')");
-    const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
-    vals.push(like, like, like, like);
-  }
+  if (q) { const found = search(q); conds.push(found.where); vals.push(...found.binds); }
   const recent = p.get('sort') === 'recent';
   const cursor = p.get('cursor');
   if (cursor) {
     const [k, id] = decode(cursor);
     if (recent) { conds.push('(r.updated < ? OR (r.updated = ? AND r.id < ?))'); vals.push(k, k, id); }
-    else { conds.push('(r.title > ? COLLATE NOCASE OR (r.title = ? COLLATE NOCASE AND r.id > ?))'); vals.push(k, k, id); }
+    else { conds.push(`(${TITLE} > ? COLLATE NOCASE OR (${TITLE} = ? COLLATE NOCASE AND r.id > ?))`); vals.push(k, k, id); }
   }
   const limit = Math.min(Math.max(Number(p.get('limit')) || PAGE, 1), MAX_PAGE);
-  const order = recent ? 'r.updated DESC, r.id DESC' : 'r.title COLLATE NOCASE, r.id';
-  const rows = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r WHERE ${conds.join(' AND ')} ORDER BY ${order} LIMIT ?`)
-    .bind(...vals, limit + 1).all<CardRow>()).results;
+  // By title in the reader's language: a translated recipe sorts by its translated title.
+  const order = recent ? 'r.updated DESC, r.id DESC' : `${TITLE} COLLATE NOCASE, r.id`;
+  const rows = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r ${CARD_JOIN} WHERE ${conds.join(' AND ')} ORDER BY ${order} LIMIT ?`)
+    .bind(lang, ...vals, limit + 1).all<CardRow>()).results;
   const page = rows.slice(0, limit), last = page.at(-1);
   const out: ListView = { recipes: page.map(r => card(r, me)), next: rows.length > limit && last ? encode([recent ? last.updated : last.title, last.id]) : null };
   if (!cursor && me) out.filters = await filters(env, me, at, lang);

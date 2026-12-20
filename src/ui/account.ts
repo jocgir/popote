@@ -1,5 +1,6 @@
 // The account page (#account): descaps-common's « My account », the same page in every app of descaps.ca (addresses,
-// password, language, images, signing out of every device), drawn here in Popote's frame and look. Its texts are
+// password, language, images, signing out of every device), drawn here in Popote's frame and look, followed by Popote's
+// own « My reading languages ». Its texts are
 // descaps-common's; its API is the server's /api/account (accountApi). An old account without any address is sent here
 // first (session.ts): the page says so itself and asks for one. A change of language draws it again (main.ts).
 import { mountAccountPage, type AccountPageClasses } from 'descaps-common/ui/account';
@@ -9,6 +10,7 @@ import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, forget, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { lang, tx } from './lang.ts';
+import { readingSection } from './translate.ts';
 
 /** Popote's classes for the parts of descaps-common's pages (« My account », the sign-in form; public/style.css). */
 export const CLASSES: Partial<AccountPageClasses> = {
@@ -34,7 +36,9 @@ export async function viewAccount(): Promise<void> {
   if (!s.signedIn) { go(loginUrl(s).slice(1)); return; }
   mounted?.destroy();
   mounted = null;
-  app.innerHTML = top(navLinks(s, 'account')) + `<main class="wrap narrow" id="accountPage"></main>${footer()}`;
+  app.innerHTML = top(navLinks(s, 'account')) + `<main class="wrap narrow" id="accountPage"></main><div class="wrap narrow" id="readingBox"></div>${footer()}`;
+  // Popote's own part: « My reading languages » (recipes in several languages, translate.ts).
+  readingSection(document.getElementById('readingBox')!, s.reading);
   const el = document.getElementById('accountPage')!;
   let first = true;
   try {

@@ -21,5 +21,7 @@
   "import.noRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben.",
   "list.badFilter": "Diesen Filter gibt es nicht, oder er gehört nicht dir.",
   "list.badCursor": "Diese Seite der Liste ist nicht mehr gültig. Lade die Liste neu.",
-  "mail.appName": "Pie"
+  "mail.appName": "Pie",
+  "translation.badTexts": "Die Übersetzung passt nicht zum Rezept: Laden Sie die Seite neu und versuchen Sie es noch einmal.",
+  "translation.sameLang": "Das Rezept ist bereits in dieser Sprache."
 }
