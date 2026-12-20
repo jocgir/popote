@@ -41,3 +41,12 @@ test('0005: one row per tag, filled from the recipes and kept in step by trigger
   db.exec(`DELETE FROM recipes WHERE id='r3'`);
   assert.deepEqual(tags(), [['r1', 'dessert']]);
 });
+
+test('0007: a tag has one label per language; a model never replaces a human one', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const f of files) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','en','breads','human','${t}')`);
+  assert.throws(() => db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','en','loaves','machine','${t}')`), /UNIQUE/);
+  assert.throws(() => db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','de','Brot','robot','${t}')`), /CHECK/);
+});

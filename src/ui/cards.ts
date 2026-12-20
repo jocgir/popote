@@ -4,6 +4,7 @@ import type { RecipeCard } from '../../shared/api.ts';
 import { $, $$, esc, duration } from './dom.ts';
 import { h, lang } from './lang.ts';
 import { locale } from 'descaps-common/i18n';
+import { tagLabel } from './tags.ts';
 
 export const PLATE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="currentColor" opacity=".18"/><circle cx="32" cy="34" r="14" fill="currentColor" opacity=".22"/><path d="M10 12v14M14 12v14M18 12v14M10 26c0 3 8 3 8 0M14 26v28M50 12c-6 4-6 16 0 18v24" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/></svg>`;
 
@@ -15,13 +16,13 @@ export const card = (r: RecipeCard, showAuthor: boolean): string => `<a class="r
   <div class="ph">${r.photo ? `<img src="${esc(r.photo)}" alt="" loading="lazy">` : PLATE}</div>
   <div class="tx"><b>${esc(r.title)}</b>
   <small>${[showAuthor ? esc(r.author) : '', r.time ? esc(duration(r.time)) : ''].filter(Boolean).join(' · ')}</small>
-  <span class="bd">${badge(r)}${r.tags.slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span></div></a>`;
+  <span class="bd">${badge(r)}${r.tags.slice(0, 3).map(t => `<span class="tag">${esc(tagLabel(t))}</span>`).join('')}</span></div></a>`;
 
 /** The words of a search, without accents or case: « Pâté » finds « pate ». */
 const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 const matches = (r: RecipeCard, words: string[], tag: string | null): boolean => {
   if (tag && !r.tags.includes(tag)) return false;
-  const hay = fold([r.title, r.summary, r.author, ...r.tags].join(' '));
+  const hay = fold([r.title, r.summary, r.author, ...r.tags, ...r.tags.map(tagLabel)].join(' '));
   return words.every(w => hay.includes(w));
 };
 
@@ -30,10 +31,10 @@ const matches = (r: RecipeCard, words: string[], tag: string | null): boolean =>
  * is empty; with `search`, typing asks the server (Explore) instead of filtering.
  */
 export function cardList(box: HTMLElement, list: RecipeCard[], o: { showAuthor: boolean; empty: string; search?: (q: string) => Promise<RecipeCard[]>; q?: string }): void {
-  const tags = [...new Set(list.flatMap(r => r.tags))].sort((a, b) => a.localeCompare(b, locale(lang())));
+  const tags = [...new Set(list.flatMap(r => r.tags))].sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), locale(lang())));
   let tag: string | null = null, items = list;
   box.innerHTML = `<div class="find"><input type="search" id="q" placeholder="${h('list.search')}" aria-label="${h('list.search')}" value="${esc(o.q || '')}"></div>
-    ${!o.search && tags.length > 1 ? `<div class="chips" role="group" aria-label="${h('list.tags')}">${tags.map(t => `<button type="button" class="chip" data-tag="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>` : ''}
+    ${!o.search && tags.length > 1 ? `<div class="chips" role="group" aria-label="${h('list.tags')}">${tags.map(t => `<button type="button" class="chip" data-tag="${esc(t)}" aria-pressed="false">${esc(tagLabel(t))}</button>`).join('')}</div>` : ''}
     <div class="grid" id="cards"></div>`;
   const draw = (): void => {
     const words = fold($<HTMLInputElement>('#q', box).value).split(/\s+/).filter(Boolean);

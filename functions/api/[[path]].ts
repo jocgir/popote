@@ -16,6 +16,7 @@ import { sessionView, saveLang, needAccount } from '../../server/account.ts';
 import { authRoute, accountRoute, manageRoute } from '../../server/auth.ts';
 import { shareOptions } from '../../server/sharing.ts';
 import { homeView, listView } from '../../server/lists.ts';
+import { tagLabels } from '../../server/tags.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe } from '../../server/importer.ts';
@@ -46,6 +47,8 @@ for (const m of ['GET', 'POST']) on(m, '/groups/:gid/manage(?:/.*)?', manage);
 on('GET', '/home', (env, req, b, p, lang, ctx) => { drainLater(env, ctx); return homeView(env, req, lang); });
 on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
 on('GET', '/explore', (env, req, b, p, lang) => exploreView(env, req, lang));
+// The categories' names in the page's language (server/tags.ts).
+on('GET', '/tags', (env, req, b, p, lang) => tagLabels(env, req, lang));
 on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOptions(env, await needAccount(env, req), lang)));
 on('POST', '/recipes', (env, req, b, p, lang, ctx) => createRecipe(env, req, b, lang, ctx));
 on('GET', '/recipes/:id', (env, req, b, { id }, lang, ctx) => recipeView(env, req, id, lang, ctx));

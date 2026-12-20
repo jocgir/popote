@@ -683,6 +683,32 @@ test('membership: only through a confirmed address of an active member (or an ol
 /** A tiny image the server accepts: the bytes of a WebP (RIFF…WEBP), as the page sends it (a data: URL). */
 const WEBP = 'data:image/webp;base64,' + Buffer.concat([Buffer.from('RIFF'), Buffer.from([30, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(18, 1)]).toString('base64');
 
+test('categories in several languages: named in English, shown by label, a label typed back is the tag, found by label', async () => {
+  // A French recipe's new tags get their English names after a drain (the fake model: « [en] … »).
+  const id = (await ok('POST', '/recipes', { title: 'Galettes à la mélasse', lang: 'fr', tags: 'Biscuits de Noël, collations du midi', public: true }, JULES)).id;
+  const priv = (await ok('POST', '/recipes', { title: 'Secret', lang: 'fr', tags: 'recette secrète' }, JULES)).id;
+  const en = await until(async () => {
+    await ok('GET', '/home', null, JULES);
+    const t = await ok('GET', '/tags', null, JULES, EN);
+    return t.labels['biscuits de noël'] && t.labels['recette secrète'] && t;
+  }, 'the English names');
+  assert.equal(en.lang, 'en');
+  assert.equal(en.labels['biscuits de noël'], '[en] biscuits de noël');
+  assert.equal((await ok('GET', '/tags', null, JULES)).labels['biscuits de noël'], undefined, 'a French tag needs no French name');
+  // A visitor sees only the public recipes' categories.
+  const visitor = await ok('GET', '/tags', null, null, EN);
+  assert.equal(visitor.labels['biscuits de noël'], '[en] biscuits de noël');
+  assert.equal(visitor.labels['recette secrète'], undefined);
+  // An English reader edits it: the labels shown come back as the tags; a new one is kept as typed.
+  const r = await read(id, JULES, EN);
+  await ok('PUT', '/recipes/' + id, { title: r.title, lang: 'fr', tags: '[en] Biscuits de Noël, collations du midi, Molasses', public: true }, JULES, EN);
+  assert.deepEqual((await read(id, JULES)).tags, ['biscuits de noël', 'collations du midi', 'molasses']);
+  // Searching by a label finds it.
+  const found = await ok('GET', '/explore?q=' + encodeURIComponent('[en] biscuits'), null, null, EN);
+  assert.ok(found.recipes.some(x => x.id === id));
+  await ok('DELETE', '/recipes/' + priv, null, JULES);
+});
+
 test('« Manage the group »: the session says which groups one manages; any active member reads it, only managers change it', async () => {
   const j = await ok('GET', '/session', null, JULES);
   assert.deepEqual(j.groups.map(g => [g.id, g.admin]), [['AUTRE', true], ['PG', true]], 'Jules manages both his groups');

@@ -13,6 +13,7 @@ import { startPwa } from 'descaps-common/ui/pwa';
 import { lang, setLang, useLang, onLang, tx } from './lang.ts';
 import { api } from './api.ts';
 import { known } from './session.ts';
+import { loadTags } from './tags.ts';
 import { viewRecipes, viewExplore, placeFrom } from './home.ts';
 import { viewRecipe } from './recipe.ts';
 import { viewTranslation } from './translate.ts';
@@ -22,7 +23,9 @@ import { viewSignIn } from './signin.ts';
 import { viewAccount } from './account.ts';
 import { viewManage } from './group.ts';
 
-function route(): void {
+// The categories' names in the page's language come first (src/ui/tags.ts): the views show them.
+function route(): void { void loadTags().finally(show); }
+function show(): void {
   const h = new URLSearchParams(location.hash.slice(1));
   scrollTo(0, 0);
   const r = h.get('r'), edit = h.get('edit');

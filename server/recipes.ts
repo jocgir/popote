@@ -14,6 +14,7 @@ import { account, needAccount, displayName, type Account } from './account.ts';
 import { reach, readable, readRecipe, editableRecipe, ownRecipe, shareRows, chosenShares, shareStmts, shareViews, type ShareRow } from './sharing.ts';
 import { fetchPhoto, photoAddress } from './photos.ts';
 import { afterSave, readingLangs, versionFor } from './translate.ts';
+import { canonicalTags } from './tags.ts';
 import { drainLater, type Ctx } from './translations.ts';
 import type { Body, Env, RecipeRow } from './types.ts';
 
@@ -27,15 +28,16 @@ export const TITLE = 'COALESCE(tr.title, r.title)';
 export const CARD_COLUMNS = `r.id, r.owner, r.author, ${TITLE} title, COALESCE(tr.summary, r.summary) summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated`;
 export const CARD_JOIN = 'LEFT JOIN recipe_translations tr ON tr.recipe_id=r.id AND tr.lang=?';
 /**
- * A search: by title, tag, author or ingredient, in the recipe's language or any of its translations. Its values are
+ * A search: by title, tag, author or ingredient, in the recipe's language or any of its translations (a tag by any of its labels). Its values are
  * the pattern, once per ? (search(q).binds).
  */
 export const search = (q: string): { where: string; binds: string[] } => {
   const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
   return {
     where: `(lower(r.title) LIKE ? ESCAPE '\\' OR lower(r.tags) LIKE ? ESCAPE '\\' OR lower(r.author) LIKE ? ESCAPE '\\' OR lower(r.ingredients) LIKE ? ESCAPE '\\'
-      OR r.id IN (SELECT t.recipe_id FROM recipe_translations t WHERE lower(t.title) LIKE ? ESCAPE '\\' OR lower(t.ingredients) LIKE ? ESCAPE '\\'))`,
-    binds: Array(6).fill(like)
+      OR r.id IN (SELECT t.recipe_id FROM recipe_translations t WHERE lower(t.title) LIKE ? ESCAPE '\\' OR lower(t.ingredients) LIKE ? ESCAPE '\\')
+      OR r.id IN (SELECT rt.recipe_id FROM recipe_tags rt JOIN tag_labels tl ON tl.tag=rt.tag WHERE lower(tl.label) LIKE ? ESCAPE '\\'))`,
+    binds: Array(7).fill(like)
   };
 };
 export type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
@@ -135,6 +137,7 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
       .first<{ id: string; created: string; updated: string; lang: string | null }>();
     if (known && known.updated === known.created) {
       const f = fields(b, await lang(known.lang));
+      f.tags = await canonicalTags(env, f.tags);
       const res = await env.DB.prepare(`UPDATE recipes SET title=?, summary=?, servings=?, yield=?, prep=?, cook=?, ingredients=?, steps=?, notes=?, source=?,
         source_url=?, tags=?, lang=? WHERE id=? AND (title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, lang)
         IS NOT (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
@@ -147,6 +150,7 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
   }
   await roomFor(env, me);
   const f = fields(b, await lang()), sharing = await chosenSharing(env, me, b);
+  f.tags = await canonicalTags(env, f.tags);
   const id = rid(), t = now();
   const author = clip(b.author, LIMITS.author) || await displayName(env, me);
   await env.DB.batch([
@@ -170,6 +174,7 @@ export async function updateRecipe(env: Env, req: Request, id: string, b: Body, 
   const me = await needAccount(env, req);
   const { r, owner } = await editableRecipe(env, id, me);
   const f = fields(b, isLang(b.lang) ? b.lang : isLang(r.lang) ? r.lang : uiLang);
+  f.tags = await canonicalTags(env, f.tags);
   const sharing = owner ? await chosenSharing(env, me, b) : { roles: [], rows: [] };
   const author = owner ? clip(b.author, LIMITS.author) || r.author : r.author;
   await env.DB.batch([
