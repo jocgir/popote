@@ -2,7 +2,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLines, ingredientItems, isAlternative, isHeading } from '../shared/recipe.ts';
+import { cleanLines, cleanSteps, ingredientItems, isAlternative, isHeading, isStepLabel } from '../shared/recipe.ts';
 
 test('empty lines are dropped unless gaps are kept', () => {
   assert.deepEqual(cleanLines('a\n\n b \n', 10, 50), ['a', 'b']);
@@ -49,4 +49,10 @@ test('a side with nothing to close it is one line; choices chain; a stray « ou 
   ]);
   assert.deepEqual(ingredientItems(['ou', 'sel']), [line('ou'), line('sel')]);
   assert.deepEqual(ingredientItems(['sel', 'ou']), [line('sel'), line('ou')]);
+});
+
+test('lines that only number a step are not steps', () => {
+  for (const l of ['ÉTAPE 1', 'Étape 2', 'étape 3 :', 'Étape 1:', 'STEP 4', 'Step 5.', 'Paso 2', 'Schritt 3', '4.', '5)', '6']) assert.ok(isStepLabel(l), l);
+  for (const l of ['Étape 1 : mélanger la farine', 'Step 2: whisk', 'Cuire à 350ºF.', 'Gâteau:', '2 minutes au micro-ondes']) assert.ok(!isStepLabel(l), l);
+  assert.deepEqual(cleanSteps(['ÉTAPE 1', 'Battre les oeufs.', 'ÉTAPE 2', 'Cuire.'], 50, 500), ['Battre les oeufs.', 'Cuire.']);
 });
