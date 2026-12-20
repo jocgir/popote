@@ -78,7 +78,7 @@ test('writing a recipe needs an account and a title; the fields are cleaned', as
   assert.equal(v.servings, 8);
   assert.equal(v.cook, 45);
   assert.equal(v.time, 65);
-  assert.deepEqual(v.ingredients, ['1 abaisse', '1 tasse de cassonade', 'Garniture :', '1/2 tasse de crème']);
+  assert.deepEqual(v.ingredients, ['1 abaisse', '', '1 tasse de cassonade', 'Garniture :', '1/2 tasse de crème']);
   assert.deepEqual(v.tags, ['dessert', 'noël']);
   assert.equal(v.sourceUrl, null);
   assert.equal(v.mine, true);
@@ -134,7 +134,7 @@ test('my version: a private copy that links to the original, shown on it to thos
   assert.equal(v.source, 'Jules', 'the original author is its source');
   assert.equal(v.public, false);
   assert.deepEqual(v.parent, { id: R.tarte, title: 'Tarte au sucre', author: 'Jules' });
-  assert.deepEqual(v.ingredients, ['1 abaisse', '1 tasse de cassonade', 'Garniture :', '1/2 tasse de crème']);
+  assert.deepEqual(v.ingredients, ['1 abaisse', '', '1 tasse de cassonade', 'Garniture :', '1/2 tasse de crème']);
   assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).variants, [], 'a private variant stays private');
   await ok('PUT', '/recipes/' + c.id, { ...v, title: 'Tarte au sucre de Fanny', groups: ['PG'] }, FANNY);
   assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).variants, [{ id: c.id, title: 'Tarte au sucre de Fanny', author: 'Fanny' }]);

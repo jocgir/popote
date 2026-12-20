@@ -107,7 +107,7 @@
   "edit.prep": "Vorbereitung (Minuten)",
   "edit.cook": "Garzeit (Minuten)",
   "edit.ingredients": "Zutaten",
-  "edit.ingredientsHint": "Eine pro Zeile, die Menge zuerst („250 g Mehl“). Eine Zeile, die mit „:“ endet, ist eine Abschnittsüberschrift („Glasur:“).",
+  "edit.ingredientsHint": "Eine pro Zeile, die Menge zuerst („250 g Mehl“). Eine Zeile, die mit „:“ endet, ist eine Abschnittsüberschrift („Glasur:“). Eine Leerzeile trennt zwei Gruppen; „oder“ allein in einer Zeile zeigt eine Wahl an.",
   "edit.steps": "Schritte",
   "edit.stepsHint": "Ein Schritt pro Zeile. Eine Zeile, die mit „:“ endet, ist eine Abschnittsüberschrift.",
   "edit.notes": "Notizen",

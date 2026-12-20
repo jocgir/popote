@@ -107,7 +107,7 @@
   "edit.prep": "Preparo (minutos)",
   "edit.cook": "Cozimento (minutos)",
   "edit.ingredients": "Ingredientes",
-  "edit.ingredientsHint": "Um por linha, a quantidade primeiro (“2 ½ xícaras de farinha”). Uma linha que termina com “:” é um título de seção (“Cobertura:”).",
+  "edit.ingredientsHint": "Um por linha, a quantidade primeiro (“2 ½ xícaras de farinha”). Uma linha que termina com “:” é um título de seção (“Cobertura:”). Uma linha em branco separa dois grupos; “ou” sozinho numa linha indica uma alternativa.",
   "edit.steps": "Etapas",
   "edit.stepsHint": "Uma etapa por linha. Uma linha que termina com “:” é um título de seção.",
   "edit.notes": "Notas",

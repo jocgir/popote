@@ -44,7 +44,7 @@ Popote has no accounts of its own. It uses the Potluck account of the browser (i
 
 ### How a recipe is stored
 
-A recipe's ingredients and steps are lists of lines. A line ending with `:` is a section heading (`Frosting:`), so a recipe in parts needs no other structure, and an imported recipe's sections (`HowToSection`) become such lines. Only the quantity at the start of an ingredient line is scaled; a line without one (`Salt and pepper`) stays as written.
+A recipe's ingredients and steps are lists of lines. A line ending with `:` is a section heading (`Frosting:`), so a recipe in parts needs no other structure, and an imported recipe's sections (`HowToSection`) become such lines. Only the quantity at the start of an ingredient line is scaled; a line without one (`Salt and pepper`) stays as written. In the ingredients, a blank line separates two groups (the cake's, then the frosting's; Recipe Keeper's blank lines are kept), and `or` alone on a line marks a choice between what comes before and after it: it is shown as a link between them, with no box to tick.
 
 A recipe the reader may not see answers 404, as if it did not exist; only its owner changes or deletes it (403 for the others who can read it). Deleting a recipe keeps the versions others made of it, without their link. A photo is served at an address that changes with it, so browsers keep it; a private or family recipe's photo is served only to its readers.
 

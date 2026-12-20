@@ -107,7 +107,7 @@
   "edit.prep": "Préparation (minutes)",
   "edit.cook": "Cuisson (minutes)",
   "edit.ingredients": "Ingrédients",
-  "edit.ingredientsHint": "Un par ligne, la quantité d'abord (« 2 ½ tasses de farine »). Une ligne qui finit par « : » est un titre de section (« Glaçage : »).",
+  "edit.ingredientsHint": "Un par ligne, la quantité d'abord (« 2 ½ tasses de farine »). Une ligne qui finit par « : » est un titre de section (« Glaçage : »). Une ligne vide sépare deux groupes; « ou » seul sur sa ligne marque un choix.",
   "edit.steps": "Étapes",
   "edit.stepsHint": "Une étape par ligne. Une ligne qui finit par « : » est un titre de section.",
   "edit.notes": "Notes",

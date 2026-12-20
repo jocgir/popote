@@ -79,3 +79,8 @@ test('headings and merged tags', () => {
   assert.equal(mergeTag('Petit-déjeuner'), 'déjeuners');
   assert.equal(mergeTag('Chocolat'), 'chocolat');
 });
+
+test('blank lines group the ingredients, and « ou » stays a choice, not a heading', () => {
+  const [r] = keeperRecipes(page(recipe({ id: 'p', name: 'Punch', ing: ['2 tasses de jus', '', '4 tasses de limonade', 'OU', '3 tasses d&#39;eau', '', 'optionnel:', 'Cerises', ''] })));
+  assert.deepEqual(r.ingredients, ['2 tasses de jus', '', '4 tasses de limonade', 'OU', "3 tasses d'eau", 'optionnel:', 'Cerises']);
+});
