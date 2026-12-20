@@ -12,7 +12,7 @@ import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { sharePicker, wirePickers, pickerValue } from './share.ts';
-import { LANGS, LANG_NAMES, isLang, locale, type Lang } from 'descaps-common';
+import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
 
 const field = (id: string, label: string, input: string, hint = ''): string =>
   `<label class="f" for="${id}">${label}</label>${input}${hint ? `<p class="hint">${hint}</p>` : ''}`;
@@ -62,7 +62,7 @@ function sharing(r: Partial<Recipe>, options: ShareGroup[]): string {
 }
 
 function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[]): void {
-  const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : uiLang());
+  const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : langOf(uiLang()));
   const owner = !!r.mine;
   let photo: Blob | null = null, photoUrl: string | null = null, removePhoto = false;
   app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow"><h1>${h(id ? 'edit.titleEdit' : 'edit.titleNew')}</h1>

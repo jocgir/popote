@@ -5,7 +5,7 @@
 // separate file the build makes (a chunk), loaded only when the page uses it.
 // tx(): plain text (textContent, toasts, titles). h(): HTML, for templates: the params are escaped, and the
 // catalog's <b> markup is kept.
-import { createI18n, pageLang, langCookie, locale, type Catalogs, type Lang, type Params } from 'descaps-common/i18n';
+import { createI18n, pageChoice, langCookie, langOf, locale, type Catalogs, type Lang, type LangChoice, type Params } from 'descaps-common/i18n';
 import fr from '../../locales/ui/fr.json' with { type: 'json' };
 
 export type MessageKey = keyof typeof fr;
@@ -26,15 +26,18 @@ const LOADERS: Record<Exclude<Lang, 'fr'>, () => Promise<{ default: Catalog }>> 
 const catalogs: Catalogs<MessageKey> = { fr };
 const { t } = createI18n<MessageKey>(catalogs);
 
-/** The page's language: the cookie, then the account's choice (once the session is known), then the browser, then English. */
-export const choose = (accountLang?: string | null): Lang => pageLang(document.cookie, navigator.languages || [navigator.language], accountLang);
-let current: Lang = choose();
-export const lang = (): Lang => current;
+/**
+ * The page's language: the cookie, then the account's choice (once the session is known), then the browser, then
+ * English. A regional choice (fr-FR) keeps its region: French texts, dates and numbers as in France.
+ */
+export const choose = (accountLang?: string | null): LangChoice => pageChoice(document.cookie, navigator.languages || [navigator.language], accountLang);
+let current: LangChoice = choose();
+export const lang = (): LangChoice => current;
 
 /** Loads a language's catalog if needed, and makes it the page's. Without it (offline…), English (then French) fills in. */
-export async function useLang(l: Lang): Promise<void> {
+export async function useLang(l: LangChoice): Promise<void> {
   // English too: the runtime's fallback for a key missing in the language (then French, always here).
-  await Promise.all([...new Set([l, 'en'] as const)].map(async c => {
+  await Promise.all([...new Set<Lang>([langOf(l), 'en'])].map(async c => {
     if (c !== 'fr' && !catalogs[c]) catalogs[c] = await LOADERS[c]().then(m => m.default, () => undefined);
   }));
   current = l;
@@ -47,7 +50,7 @@ function cookieDomain(): string | undefined {
   return host.split('.').slice(-2).join('.');
 }
 /** Changes the language for this browser, on the whole domain. */
-export async function setLang(l: Lang): Promise<void> {
+export async function setLang(l: LangChoice): Promise<void> {
   await useLang(l);
   document.cookie = langCookie(l, cookieDomain());
 }

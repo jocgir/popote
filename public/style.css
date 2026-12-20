@@ -22,8 +22,8 @@ button{cursor:pointer}
 .nav a.l{color:#fff;opacity:.85;font-weight:800;text-decoration:none;font-size:15px;padding:4px 2px;border-bottom:2px solid transparent}
 .nav a.l.on,.nav a.l:hover{opacity:1;border-color:#fff}
 .nav .lang{width:auto;min-height:0;flex:none;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:99px;padding:4px 10px;font-weight:800;font-size:13px}
-.nav .lang:hover{background:rgba(255,255,255,.14)}
-.nav .lang option{color:#222;background:#fff}
+.nav .lang:hover,.nav .lang[aria-expanded=true]{background:rgba(255,255,255,.14)}
+.nav .lp{--lp-bg:var(--card);--lp-ink:var(--ink);--lp-line:var(--line);--lp-active:var(--tint)}
 .hero{max-width:1100px;margin:0 auto;padding:6px 18px 64px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
 .hero p{font-size:18px;opacity:.95;max-width:34em}
 .hero .sub{font-size:14px;opacity:.85;margin-top:10px}

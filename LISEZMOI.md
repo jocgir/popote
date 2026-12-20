@@ -15,7 +15,7 @@ Des recettes à garder et à partager avec vos groupes, famille ou amis, sans pu
 - **Une photo** par recette, réduite dans le navigateur avant l'envoi.
 - Recherche, étiquettes, impression, partage du lien d'une recette publique.
 
-La langue vient du témoin `lang` (partagé par toutes les applications de descaps.ca), puis du choix fait sur le compte, puis des langues du navigateur, sinon l'anglais ; le menu en haut la change.
+La langue vient du témoin `lang` (partagé par toutes les applications de descaps.ca), puis du choix fait sur le compte, puis des langues du navigateur, sinon l'anglais ; le menu en haut la change. Ce menu est celui de descaps-common (`descaps-common/ui`) : chaque langue avec un petit drapeau, et les régions où certaines sont offertes sous un › (français du Canada ou de France, anglais du Canada, des États-Unis ou du Royaume-Uni, espagnol d'Espagne ou du Mexique, portugais du Brésil ou du Portugal). Une région garde les textes de la langue et change ses dates, ses nombres et l'argent ; le témoin la garde, le compte ne garde que la langue.
 
 Popote est un logiciel libre (licence [AGPL-3.0](LICENSE)) : vous pouvez l'installer chez vous ou proposer des améliorations. Si vous mettez en ligne une version modifiée, la licence vous demande d'en publier le code.
 
