@@ -29,8 +29,8 @@ function versionLine(r: Recipe, signedIn: boolean): string {
   else if (v.available.includes(page) && page !== v.original) parts.push(`<a href="#r=${id}&v=${page}">${h('version.seeIn', { lang: langName(page) })}</a>`);
   if (v.origin !== 'original' && r.canEdit) parts.push(`<a href="#tr=${id}&l=${v.lang}">${h('version.correct')}</a>`);
   const waiting = v.pending.map((p: TranslationState) => `<li>${h(`version.${p.status}`, { lang: langName(p.lang) })}</li>`).join('');
-  // Not in a language the reader reads: the offer, in their language.
-  const offer = !v.readable && signedIn && !v.pending.some(p => p.lang === page)
+  // Not in a language the reader reads, nor translated into theirs yet: the offer, in their language.
+  const offer = !v.readable && signedIn && !v.available.includes(page) && !v.pending.some(p => p.lang === page)
     ? `<p class="notice tr-offer">${h('version.writtenIn', { lang: langName(v.original) })} <button class="btn sm" data-tr="${page}">${h('version.translateInto', { lang: langName(page) })}</button></p>` : '';
   // « Translate into … »: the languages it is not in yet, for anyone signed in who reads it.
   const others = LANGS.filter(l => !v.available.includes(l) && !v.pending.some(p => p.lang === l));
@@ -220,7 +220,7 @@ function follow(r: Recipe, l: Lang): void {
     if (mine !== following || location.hash !== hash || ++n > 30) return;
     try {
       const now = await api<Recipe>('GET', `/recipes/${encodeURIComponent(r.id)}?v=${l}`);
-      if (now.version.available.includes(l)) { viewRecipe(r.id, l === now.version.original ? 'original' : l); return; }
+      if (now.version.available.includes(l)) { go(`r=${encodeURIComponent(r.id)}&v=${l === now.version.original ? 'original' : l}`); return; }
       const p = now.version.pending.find(x => x.lang === l);
       if (!p || p.status === 'failed' || p.status === 'tomorrow') { viewRecipe(r.id, new URLSearchParams(hash.slice(1)).get('v')); return; }
     } catch { return; }
