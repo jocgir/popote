@@ -24,3 +24,20 @@ test('0004: the groups a recipe was shared with become whole-group read shares',
   assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='recipe_groups'").get()?.n, 0, 'the old table is gone');
   assert.throws(() => db.exec("INSERT INTO recipe_shares VALUES ('r1','own','group','g3','g3')"), /CHECK/);
 });
+
+test('0005: one row per tag, filled from the recipes and kept in step by triggers', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const f of files.filter(f => f < '0005')) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, tags, created, updated) VALUES ('r1','a1','A','Une','["dessert","noël"]','${t}','${t}'),
+    ('r2','a1','A','Deux','not json','${t}','${t}')`);
+  for (const f of files.filter(f => f >= '0005')) run(db, f);
+  const tags = (): unknown[] => db.prepare('SELECT recipe_id, tag FROM recipe_tags ORDER BY recipe_id, tag').all().map(r => [r.recipe_id, r.tag]);
+  assert.deepEqual(tags(), [['r1', 'dessert'], ['r1', 'noël']]);
+  db.exec(`INSERT INTO recipes (id, owner, author, title, tags, created, updated) VALUES ('r3','a1','A','Trois','["soupe"," "]','${t}','${t}')`);
+  db.exec(`UPDATE recipes SET tags='["dessert"]' WHERE id='r1'`);
+  db.exec(`UPDATE recipes SET title='Deux bis' WHERE id='r2'`);
+  assert.deepEqual(tags(), [['r1', 'dessert'], ['r3', 'soupe']]);
+  db.exec(`DELETE FROM recipes WHERE id='r3'`);
+  assert.deepEqual(tags(), [['r1', 'dessert']]);
+});

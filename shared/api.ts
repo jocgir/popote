@@ -122,8 +122,34 @@ export interface RecipeInput {
   origin?: string | null;
 }
 
-/** GET /api/recipes: the logged-in account's book, and what is shared with it. */
-export interface BookView { mine: RecipeCard[]; family: RecipeCard[] }
+/**
+ * Which recipes a list or the home page shows: all those of the signed-in account and shared with it (all), its own
+ * (mine), those shared in one of its groups (g:<group id>) or with one of a group's sub-groups (s:<sub-group id>,
+ * what Potluck calls a family), or the public ones of anyone (public, the only one without an account).
+ */
+export type RecipeFilter = 'all' | 'mine' | 'public' | `g:${string}` | `s:${string}`;
+/** A group as a filter, with the sub-groups that recipes the account reads are shared with. */
+export interface FilterGroup { id: string; name: string; subgroups: { id: string; name: string }[] }
+/** A category: a tag ('' for the recipes without one), how many recipes have it, and one of their photos. */
+export interface Category { tag: string; count: number; photo: string | null }
+/** GET /api/home?filter=…: the signed-in home page. */
+export interface HomeView {
+  filters: FilterGroup[];
+  /** The categories of the recipes the filter shows, sorted by name, those without a tag last. */
+  categories: Category[];
+  /** The latest changed of them, a few. */
+  recent: RecipeCard[];
+  /** How many recipes the filter shows. */
+  total: number;
+}
+/** GET /api/recipes?filter=…&tag=…&q=…&sort=title|recent&cursor=…: one page of a list. */
+export interface ListView {
+  recipes: RecipeCard[];
+  /** The cursor of the next page, or null on the last one. */
+  next: string | null;
+  /** On the first page (no cursor): the filters, as in HomeView. */
+  filters?: FilterGroup[];
+}
 /** GET /api/explore?q=…: public recipes. */
 export interface ExploreView { recipes: RecipeCard[] }
 

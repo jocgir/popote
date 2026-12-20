@@ -1,12 +1,17 @@
-// The lists: my book (#), what my groups share (#family), the public recipes (#explore). Logged out, the welcome page:
-// what the app is, logging in, and the public recipes.
-import type { BookView, ExploreView, SessionView } from '../../shared/api.ts';
+// Signed in, the recipes: the home page (#, a search box, the latest recipes and a grid of categories made from the
+// tags, each with a photo and a count), a category's list (#c=<tag>), search results (#q=…) and every recipe (#all).
+// A row of filters on each (all, mine, each group with its sub-groups, public) narrows everything, categories
+// included; the server filters and sends a page at a time (server/lists.ts). Signed out, the welcome page: what the
+// app is, signing in, and the public recipes. Explore (#explore) lists the public recipes for everyone.
+import type { ExploreView, FilterGroup, HomeView, ListView, RecipeCard, SessionView } from '../../shared/api.ts';
 import { $, app, esc } from './dom.ts';
 import { api } from './api.ts';
 import { top, footer, potArt, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
-import { cardList } from './cards.ts';
-import { h, tx } from './lang.ts';
+import { card, cardList, PLATE } from './cards.ts';
+import { go } from './nav.ts';
+import { h, tx, lang } from './lang.ts';
+import { locale } from 'descaps-common/i18n';
 
 const explore = async (q: string): Promise<ExploreView['recipes']> => (await api<ExploreView>('GET', '/explore' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''))).recipes;
 
@@ -16,7 +21,7 @@ function down(): void {
   $('#retry').onclick = () => location.reload();
 }
 
-/** The welcome page, logged out: the pitch, logging in, and the public recipes. */
+/** The welcome page, signed out: the pitch, signing in, and the public recipes. */
 async function welcome(s: SessionView): Promise<void> {
   const hero = `<div class="hero"><div><h1>${h('home.headline')}</h1><p>${h('home.pitch')}</p>
     <ul class="pts"><li>${h('home.point.family')}</li><li>${h('home.point.public')}</li><li>${h('home.point.scale')}</li><li>${h('home.point.import')}</li></ul>
@@ -26,22 +31,117 @@ async function welcome(s: SessionView): Promise<void> {
   cardList($('#list'), await explore('').catch(() => []), { showAuthor: true, empty: tx('explore.empty'), search: explore });
 }
 
-export async function viewList(tab: 'mine' | 'family' | 'explore', q = ''): Promise<void> {
+/** Explore: the public recipes, searched on the server. */
+export async function viewExplore(q = ''): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
   if (s === 'down') { down(); return; }
-  if (!s.email && tab !== 'explore') { document.title = tx('layout.appName'); await welcome(s); return; }
-  document.title = `${tx(`nav.${tab}`)} · ${tx('layout.appName')}`;
-  const head: Record<typeof tab, string> = {
-    mine: `<h1>${h('book.title')}</h1><p class="hint">${h('book.hint')} <a href="#import">${h('keeper.link')}</a></p>`,
-    family: `<h1>${h('family.title')}</h1><p class="hint">${h('family.hint', { groups: s.groups.map(g => g.name).join(', ') })}</p>`,
-    explore: `<h1>${h('explore.title')}</h1><p class="hint">${h('explore.hint')}</p>`
+  document.title = `${tx('nav.explore')} · ${tx('layout.appName')}`;
+  app.innerHTML = top(navLinks(s, 'explore')) + `<main class="wrap"><div class="head"><h1>${h('explore.title')}</h1><p class="hint">${h('explore.hint')}</p></div>
+    <div id="list" class="mt"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
+  try { cardList($('#list'), await explore(q), { showAuthor: true, empty: tx('explore.empty'), search: explore, q }); }
+  catch (e) { fatal((e as Error).message, navLinks(s)); }
+}
+
+/** Where the recipes view is: its filter, and a category, a search or every recipe (else the home page). */
+export interface Place { f: string; c?: string; q?: string; all?: boolean }
+/** The hash of a place. */
+const hashOf = (p: Place): string => {
+  const x = new URLSearchParams();
+  if (p.c !== undefined) x.set('c', p.c);
+  else if (p.q) x.set('q', p.q);
+  else if (p.all) x.set('all', '');
+  x.set('f', p.f);
+  return x.toString().replace(/=(&|$)/g, '$1');
+};
+/** The filter chosen last stays chosen while the tab is open, so going back home keeps it. */
+const FILTER = 'popote-filter';
+export const placeFrom = (x: URLSearchParams): Place => {
+  const f = x.get('f') || (x.has('c') || x.has('q') || x.has('all') ? 'all' : sessionStorage.getItem(FILTER) || 'all');
+  return { f, c: x.has('c') ? x.get('c') || '' : undefined, q: x.get('q') || undefined, all: x.has('all') };
+};
+
+/** A tag as a title: « desserts » → « Desserts »; no tag at all has its own name. */
+const tagName = (t: string): string => t ? t.charAt(0).toLocaleUpperCase(locale(lang())) + t.slice(1) : tx('home.untagged');
+
+/** The row of filters: all, mine, each group followed by its sub-groups, public. Links: they keep the place. */
+function chips(filters: FilterGroup[], p: Place): string {
+  const chip = (f: string, label: string, sub = false): string =>
+    `<a class="chip${sub ? ' sub' : ''}" href="#${esc(hashOf({ ...p, f }))}" aria-pressed="${p.f === f}">${esc(label)}</a>`;
+  return `<nav class="chips filters" aria-label="${h('filter.label')}">${chip('all', tx('filter.all'))}${chip('mine', tx('filter.mine'))}
+    ${filters.map(g => `<span class="fgroup">${chip('g:' + g.id, g.name)}${g.subgroups.map(s => chip('s:' + s.id, s.name, true)).join('')}</span>`).join('')}
+    ${chip('public', tx('filter.public'))}</nav>`;
+}
+/** The search box: searching goes to the results, in the same filter. */
+const searchBox = (q = ''): string => `<form class="find" id="find" role="search"><input type="search" id="q" value="${esc(q)}"
+  placeholder="${h('list.search')}" aria-label="${h('list.search')}"></form>`;
+function wireSearch(p: Place): void {
+  $<HTMLFormElement>('#find').onsubmit = e => {
+    e.preventDefault();
+    const q = $<HTMLInputElement>('#q').value.trim();
+    go(hashOf(q ? { f: p.f, q } : { f: p.f }));
   };
-  app.innerHTML = top(navLinks(s, tab)) + `<main class="wrap"><div class="head">${head[tab]}</div><div id="list" class="mt"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
-  try {
-    if (tab === 'explore') { cardList($('#list'), await explore(q), { showAuthor: true, empty: tx('explore.empty'), search: explore, q }); return; }
-    const book = await api<BookView>('GET', '/recipes');
-    if (tab === 'mine') cardList($('#list'), book.mine, { showAuthor: false, empty: tx('book.empty') });
-    else cardList($('#list'), book.family, { showAuthor: true, empty: tx('family.empty') });
-  } catch (e) { fatal((e as Error).message, navLinks(s)); }
+}
+const filterParam = (p: Place): string => 'filter=' + encodeURIComponent(p.f);
+const cards = (list: RecipeCard[]): string => list.map(r => card(r, !r.mine)).join('');
+
+/** The recipes view, signed in: the home page or a list, in a filter. Signed out, the welcome page. */
+export async function viewRecipes(p: Place): Promise<void> {
+  const s = await getSession();
+  if (s === 'away') return;
+  if (s === 'down') { down(); return; }
+  if (!s.email) { document.title = tx('layout.appName'); await welcome(s); return; }
+  sessionStorage.setItem(FILTER, p.f);
+  if (p.c !== undefined || p.q || p.all) await list(s, p); else await home(s, p);
+}
+
+async function home(s: SessionView, p: Place): Promise<void> {
+  document.title = `${tx('nav.recipes')} · ${tx('layout.appName')}`;
+  app.innerHTML = top(navLinks(s, 'recipes')) + `<main class="wrap"><div class="head"><h1>${h('home.title')}</h1>
+    <p class="hint">${h('home.hint')} <a href="#import">${h('keeper.link')}</a></p></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
+  let v: HomeView;
+  try { v = await api<HomeView>('GET', '/home?' + filterParam(p)); }
+  catch (e) {
+    // A filter that is no longer one's own (a group left): back to all.
+    if (p.f !== 'all') { sessionStorage.removeItem(FILTER); go('f=all'); return; }
+    fatal((e as Error).message, navLinks(s)); return;
+  }
+  const empty = p.f === 'all' || p.f === 'mine' ? h('home.empty') : h('home.emptyFilter');
+  $('#body').innerHTML = `${chips(v.filters, p)}${searchBox()}
+    ${v.total ? `<h2 class="hsec">${h('home.recent')}</h2><div class="recent">${cards(v.recent)}</div>
+      <div class="row between hsec"><h2>${h('home.categories')}</h2><a href="#${esc(hashOf({ f: p.f, all: true }))}">${h('home.seeAll', { n: v.total })}</a></div>
+      <div class="tiles">${v.categories.map(c => `<a class="tile" href="#${esc(hashOf({ f: p.f, c: c.tag }))}">
+        <span class="ph">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : PLATE}</span>
+        <span class="tx"><b>${esc(tagName(c.tag))}</b><small>${h('home.count', { n: c.count })}</small></span></a>`).join('')}</div>`
+      : `<p class="empty mt">${empty}</p>`}`;
+  wireSearch(p);
+}
+
+async function list(s: SessionView, p: Place): Promise<void> {
+  const title = p.c !== undefined ? tagName(p.c) : p.q ? tx('list.results', { q: p.q }) : tx('list.all');
+  document.title = `${title} · ${tx('layout.appName')}`;
+  app.innerHTML = top(navLinks(s, 'recipes')) + `<main class="wrap"><div class="head"><a href="#${esc(hashOf({ f: p.f }))}">${h('list.back')}</a>
+    <h1>${esc(title)}</h1></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
+  const query = filterParam(p) + (p.c !== undefined ? '&tag=' + encodeURIComponent(p.c) : '') + (p.q ? '&q=' + encodeURIComponent(p.q) : '');
+  let page: ListView;
+  try { page = await api<ListView>('GET', '/recipes?' + query); }
+  catch (e) { if (p.f !== 'all') { sessionStorage.removeItem(FILTER); go(hashOf({ ...p, f: 'all' })); return; } fatal((e as Error).message, navLinks(s)); return; }
+  $('#body').innerHTML = `${chips(page.filters || [], p)}${searchBox(p.q)}
+    <div class="grid" id="cards">${page.recipes.length ? cards(page.recipes) : `<p class="empty">${h('list.none')}</p>`}</div>
+    <div class="center mt"><button class="btn ghost" id="more" ${page.next ? '' : 'hidden'}>${h('list.more')}</button></div>`;
+  wireSearch(p);
+  // The next page, added below: the server starts after the last one shown.
+  let next = page.next;
+  const more = $<HTMLButtonElement>('#more');
+  more.onclick = async () => {
+    if (!next) return;
+    more.disabled = true;
+    try {
+      const n = await api<ListView>('GET', `/recipes?${query}&cursor=${encodeURIComponent(next)}`);
+      $('#cards').insertAdjacentHTML('beforeend', cards(n.recipes));
+      next = n.next;
+    } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+    more.disabled = false;
+    more.hidden = !next;
+  };
 }

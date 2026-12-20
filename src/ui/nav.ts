@@ -1,4 +1,4 @@
-// Navigation by the address's hash: #r=…, #edit=…, #new, #family, #explore (main.ts reads it).
+// Navigation by the address's hash: #r=…, #edit=…, #new, #c=…, #q=…, #explore… (main.ts reads it).
 let router: () => void = () => {};
 export const setRouter = (fn: () => void): void => { router = fn; };
 /** Draws the current hash again (after a change of language, say). */

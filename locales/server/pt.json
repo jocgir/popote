@@ -9,14 +9,16 @@
   "recipe.titleRequired": "Dê um título à receita.",
   "recipe.ownerOnly": "Só quem escreveu esta receita pode apagá-la ou escolher com quem ela é compartilhada.",
   "recipe.cannotEdit": "Você não pode editar esta receita. Faça a sua versão para adaptá-la.",
-  "recipe.badGroup": "Você só pode compartilhar uma receita com os seus próprios grupos, as famílias deles e os membros deles.",
+  "recipe.badGroup": "Você só pode compartilhar uma receita com os seus próprios grupos, os subgrupos deles e os membros deles.",
   "recipe.badShare": "Esta escolha de compartilhamento não é válida.",
-  "recipe.tooMany": "Seu caderno está cheio ({max, number} receitas).",
+  "recipe.tooMany": "Você atingiu o limite de {max, number} receitas.",
   "photo.empty": "A foto está vazia.",
   "photo.tooBig": "A foto é pesada demais.",
   "photo.badType": "Este arquivo não é uma foto (JPEG, PNG, WebP ou GIF).",
   "photo.none": "Esta receita não tem foto.",
   "import.badUrl": "Este endereço web não é válido.",
   "import.unreachable": "Não foi possível ler a página{status, select, 0 {} other { (erro {status})}}.",
-  "import.noRecipe": "Nenhuma receita foi encontrada nesta página. Você pode copiá-la à mão."
+  "import.noRecipe": "Nenhuma receita foi encontrada nesta página. Você pode copiá-la à mão.",
+  "list.badFilter": "Este filtro não existe ou não é seu.",
+  "list.badCursor": "Esta página da lista não é mais válida. Recarregue a lista."
 }

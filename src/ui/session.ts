@@ -44,10 +44,9 @@ export async function getSession(): Promise<SessionView | 'down' | 'away'> {
 /** The session already read, if any. */
 export const known = (): SessionView | null => session;
 
-/** The top bar's links: the book, the family's recipes, Explore and a new recipe; or Explore and logging in. */
-export function navLinks(s: SessionView | null, here: 'mine' | 'family' | 'explore' | '' = ''): string {
+/** The top bar's links: the recipes, Explore and a new recipe; or Explore and logging in. */
+export function navLinks(s: SessionView | null, here: 'recipes' | 'explore' | '' = ''): string {
   const a = (href: string, key: Parameters<typeof h>[0], on: boolean) => `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;
-  if (s?.email) return a('#', 'nav.mine', here === 'mine') + (s.groups.length ? a('#family', 'nav.family', here === 'family') : '')
-    + a('#explore', 'nav.explore', here === 'explore') + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>`;
+  if (s?.email) return a('#', 'nav.recipes', here === 'recipes') + a('#explore', 'nav.explore', here === 'explore') + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>`;
   return a('#explore', 'nav.explore', here === 'explore') + (s?.enabled && s.login ? `<a class="btn sm gold" href="${esc(loginUrl(s))}">${h('nav.login')}</a>` : '');
 }

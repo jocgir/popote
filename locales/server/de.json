@@ -9,14 +9,16 @@
   "recipe.titleRequired": "Gib dem Rezept einen Titel.",
   "recipe.ownerOnly": "Nur die Person, die dieses Rezept geschrieben hat, kann es löschen oder wählen, mit wem es geteilt wird.",
   "recipe.cannotEdit": "Du kannst dieses Rezept nicht ändern. Mach deine eigene Version, um es anzupassen.",
-  "recipe.badGroup": "Du kannst ein Rezept nur mit deinen eigenen Gruppen, ihren Familien und ihren Mitgliedern teilen.",
+  "recipe.badGroup": "Du kannst ein Rezept nur mit deinen eigenen Gruppen, ihren Untergruppen und ihren Mitgliedern teilen.",
   "recipe.badShare": "Diese Freigabe ist nicht gültig.",
-  "recipe.tooMany": "Dein Rezeptbuch ist voll ({max, number} Rezepte).",
+  "recipe.tooMany": "Du hast die Grenze von {max, number} Rezepten erreicht.",
   "photo.empty": "Das Foto ist leer.",
   "photo.tooBig": "Das Foto ist zu groß.",
   "photo.badType": "Diese Datei ist kein Foto (JPEG, PNG, WebP oder GIF).",
   "photo.none": "Dieses Rezept hat kein Foto.",
   "import.badUrl": "Diese Webadresse ist ungültig.",
   "import.unreachable": "Die Seite konnte nicht gelesen werden{status, select, 0 {} other { (Fehler {status})}}.",
-  "import.noRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben."
+  "import.noRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben.",
+  "list.badFilter": "Diesen Filter gibt es nicht, oder er gehört nicht dir.",
+  "list.badCursor": "Diese Seite der Liste ist nicht mehr gültig. Lade die Liste neu."
 }
