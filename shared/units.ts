@@ -187,7 +187,8 @@ export function guessLang(texts: string[]): Lang | null {
  * unit goes after the name (« 1 boîte de tomates (796 ml) »). Null when the line does not start with a quantity.
  */
 export function parseIngredient(line: string, lang: Lang): Measure | null {
-  const lead = leadingAmount(line.trim());
+  // A list bullet before the quantity (« • 2 œufs », « - 1 tasse ») is not part of the line.
+  const lead = leadingAmount(line.trim().replace(/^[•·▪◦●‣*–—-]\s+/u, ''));
   if (!lead) return null;
   let rest = lead.rest.trim();
   const out: Measure = { q: lead.q, t: '' };
