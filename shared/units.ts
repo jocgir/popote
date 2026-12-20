@@ -192,6 +192,9 @@ export function parseIngredient(line: string, lang: Lang): Measure | null {
   let rest = lead.rest.trim();
   const out: Measure = { q: lead.q, t: '' };
   if (lead.q2 !== null) out.q2 = lead.q2;
+  // « ¾ de tasse de lait », « ½ of a cup »: a link word before the unit is dropped (written back as the language wants).
+  const link = rest.match(/^(?:de\s+|d['’]\s*|di\s+|of\s+(?:an?\s+)?)/iu);
+  if (link && UNIT_RE.test(rest.slice(link[0].length))) rest = rest.slice(link[0].length);
   const um = rest.match(UNIT_RE);
   const alias = um ? ALIASES.find(([a]) => a === um[1].toLocaleLowerCase()) : undefined;
   if (um && alias) {
