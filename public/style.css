@@ -104,6 +104,7 @@ details.danger summary{cursor:pointer;font-weight:700;color:light-dark(#b3261e,#
 .srv input:hover{border-color:var(--line)}
 .srv input:focus{border-color:var(--acc);outline:none;background:var(--card,transparent)}
 .srv small{color:var(--soft)}
+.relink{font:inherit;color:var(--acc);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 .ings{list-style:none;padding:0;margin:12px 0 0}
 .ings li{padding:6px 0;border-top:1px solid var(--line)}
 .ings li:first-child{border-top:0}

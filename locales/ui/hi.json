@@ -66,6 +66,7 @@
   "recipe.fewer": "कम हिस्से",
   "recipe.more": "ज़्यादा हिस्से",
   "recipe.scaledHint": "मात्राएँ बदली गई हैं: पकाने का समय और बर्तन का आकार जाँच लें।",
+  "recipe.servingsReset": "{count} {n, plural, one {सर्विंग} other {सर्विंग}} पर वापस जाएँ",
   "recipe.noIngredients": "कोई सामग्री नहीं।",
   "recipe.steps": "विधि",
   "recipe.noSteps": "कोई चरण नहीं।",

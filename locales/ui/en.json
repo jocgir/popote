@@ -66,6 +66,7 @@
   "recipe.fewer": "Fewer servings",
   "recipe.more": "More servings",
   "recipe.scaledHint": "Quantities adjusted: check the cooking times and the size of the pan.",
+  "recipe.servingsReset": "Back to {count} {n, plural, one {serving} other {servings}}",
   "recipe.noIngredients": "No ingredients.",
   "recipe.steps": "Method",
   "recipe.noSteps": "No steps.",

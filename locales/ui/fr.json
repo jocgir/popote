@@ -66,6 +66,7 @@
   "recipe.fewer": "Moins de portions",
   "recipe.more": "Plus de portions",
   "recipe.scaledHint": "Quantités ajustées : vérifiez les temps de cuisson et la taille du moule.",
+  "recipe.servingsReset": "Revenir à {count} {n, plural, one {portion} other {portions}}",
   "recipe.noIngredients": "Aucun ingrédient.",
   "recipe.steps": "Préparation",
   "recipe.noSteps": "Aucune étape.",

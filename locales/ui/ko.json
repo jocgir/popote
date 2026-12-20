@@ -66,6 +66,7 @@
   "recipe.fewer": "인분 줄이기",
   "recipe.more": "인분 늘리기",
   "recipe.scaledHint": "분량을 조절했어요. 조리 시간과 틀 크기를 확인하세요.",
+  "recipe.servingsReset": "{count}{n, plural, other {인분}}으로 되돌리기",
   "recipe.noIngredients": "재료가 없어요.",
   "recipe.steps": "만드는 법",
   "recipe.noSteps": "단계가 없어요.",

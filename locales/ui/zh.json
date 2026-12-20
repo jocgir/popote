@@ -66,6 +66,7 @@
   "recipe.fewer": "减少份数",
   "recipe.more": "增加份数",
   "recipe.scaledHint": "用量已调整：请留意烹饪时间和模具大小。",
+  "recipe.servingsReset": "恢复为 {count} {n, plural, other {份}}",
   "recipe.noIngredients": "没有食材。",
   "recipe.steps": "做法",
   "recipe.noSteps": "没有步骤。",
