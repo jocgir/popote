@@ -1,6 +1,6 @@
 // What a recipe may hold, and how its lines read: shared by the server (which enforces it) and the page.
 import type { Lang } from 'descaps-common';
-import { cleanMeasure, isMeasure, parseIngredient, type Ingredient } from './units.ts';
+import { cleanMeasure, isMeasure, parseIngredient, withUnit, type Ingredient } from './units.ts';
 
 export const LIMITS = {
   title: 120, summary: 600, author: 80, yield: 60, source: 200, url: 600, notes: 6000,
@@ -50,7 +50,7 @@ export function cleanIngredients(raw: unknown, lang: Lang, max: number, each: nu
   for (const x of list) {
     let item: Ingredient | null;
     if (x !== null && typeof x === 'object' && !isMeasure(x)) continue;
-    if (isMeasure(x)) item = cleanMeasure(x, each);
+    if (isMeasure(x)) item = cleanMeasure(withUnit(x, lang), each);
     else {
       const l = String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each);
       const m = !l || isHeading(l) || isAlternative(l) ? null : parseIngredient(l, lang);
