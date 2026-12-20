@@ -99,7 +99,10 @@ details.danger summary{cursor:pointer;font-weight:700;color:light-dark(#b3261e,#
 .acts{margin-top:18px}
 .rbody{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px;margin-top:24px;align-items:start}
 .srv{display:flex;align-items:center;gap:8px}
-.srv b{font:600 22px Fredoka}
+.srvn{display:flex;align-items:baseline;gap:4px}
+.srv input{font:600 22px Fredoka;width:2.6em;text-align:center;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px;padding:0 2px}
+.srv input:hover{border-color:var(--line)}
+.srv input:focus{border-color:var(--acc);outline:none;background:var(--card,transparent)}
 .srv small{color:var(--soft)}
 .ings{list-style:none;padding:0;margin:12px 0 0}
 .ings li{padding:6px 0;border-top:1px solid var(--line)}

@@ -94,7 +94,7 @@ export async function viewRecipe(id: string): Promise<void> {
     <div class="rbody">
       <section class="card ing"><div class="row between"><h2>${h('recipe.ingredients')}</h2>
         ${r.servings ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
-          <span><b id="srv">${esc(servingsText(r.servings))}</b> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></span>
+          <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(r.servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></label>
           <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>` : r.yield ? `<span class="hint">${esc(r.yield)}</span>` : ''}</div>
         <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')}</p>
         ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
@@ -114,7 +114,9 @@ export async function viewRecipe(id: string): Promise<void> {
     const ticked = new Set($$<HTMLInputElement>('[data-ing]', list).filter(c => c.checked).map(c => c.dataset.ing));
     list.innerHTML = ingredients(r.ingredients, factor());
     for (const c of $$<HTMLInputElement>('[data-ing]', list)) c.checked = ticked.has(c.dataset.ing);
-    $('#srv').textContent = servingsText(servings || 0);
+    // The box is rewritten only when the change came from elsewhere, not under the fingers of someone typing in it.
+    const box = $<HTMLInputElement>('#srv');
+    if (document.activeElement !== box) box.value = servingsText(servings || 0);
     $('#srvUnit').textContent = tx('recipe.servingsUnit', { n: servings || 0 });
     $('#scaled').hidden = factor() === 1;
   };
@@ -124,6 +126,17 @@ export async function viewRecipe(id: string): Promise<void> {
     servings = Math.max(0.5, Math.min(1000, servings + Number(b.dataset.srv) * step));
     redrawIngredients();
   };
+  // Or typed: « 40 », « 2,5 ». Anything else is ignored while typing and put back when leaving the box.
+  const box = $<HTMLInputElement>('#srv');
+  if (box) {
+    box.oninput = () => {
+      const n = Number(box.value.trim().replace(',', '.'));
+      if (box.value.trim() && Number.isFinite(n) && n > 0 && n <= 1000) { servings = n; redrawIngredients(); }
+    };
+    box.onchange = box.onblur = () => { box.value = servingsText(servings || 0); };
+    box.onfocus = () => box.select();
+    box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+  }
   // A step is ticked off by a click (or Enter / Space), to keep one's place.
   const tick = (li: HTMLElement): void => { li.classList.toggle('done'); };
   for (const li of $$<HTMLElement>('[data-step]')) {
