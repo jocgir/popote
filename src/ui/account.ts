@@ -10,8 +10,8 @@ import { getSession, navLinks, forget, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { lang, tx } from './lang.ts';
 
-/** Popote's classes for the page's parts (public/style.css). */
-const CLASSES: Partial<AccountPageClasses> = {
+/** Popote's classes for the parts of descaps-common's pages (« My account », the sign-in form; public/style.css). */
+export const CLASSES: Partial<AccountPageClasses> = {
   section: 'card mt', button: 'btn', secondary: 'btn ghost', small: 'btn sm ghost',
   label: 'f', hint: 'hint', error: 'err', notice: 'notice', tag: 'tag'
 };
@@ -44,7 +44,8 @@ export async function viewAccount(): Promise<void> {
       classes: CLASSES,
       // Popote's API helper: its errors come in the page's language.
       request: (method, url, body) => api(method, url.replace(/^\/api/, ''), body),
-      notify: text => toast(text, 4000),
+      // Popote's toast; a refusal shown nowhere else comes in red.
+      notify: (text: string, error?: boolean) => toast(text, error ? 6000 : 4000, error),
       onChange: () => { if (first) first = false; else void changed(); },
       onSignedOut: () => { forget(); go(''); }
     });

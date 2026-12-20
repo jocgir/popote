@@ -1,6 +1,7 @@
 // API tests: start the app with wrangler on throwaway local databases (Popote's migrations/, and the shared database's
 // real schema from descaps-common for the accounts, sessions and groups), then use it the way the browser does.
-// The app runs as a local run (DEV=1) with no mail key: codes are not emailed but returned as devCode.
+// The app runs as a local run (DEV=1) with no mail key: codes are not emailed but returned as devCode; OFFLINE=1 skips
+// the breached-password check, so the tests need no network.
 // Run: npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ before(async () => {
     INSERT INTO families (id,group_id,name,pos) VALUES ('f-gagnon','PG','Les Gagnon',1), ('f-roy','PG','Les Roy',2), ('f-bureau','AUTRE','Équipe',1);
     INSERT INTO member_families (member_id,family_id) VALUES ('m-lea','f-gagnon'), ('m-jules','f-roy'), ('m-bob','f-bureau');`);
   server = spawn('npx', ['wrangler', 'pages', 'dev', 'public', '--ip', '127.0.0.1', '--port', String(PORT), '--persist-to', DIR,
-    '--binding', 'DEV=1', '--binding', 'ACCOUNTS_SECRET=test-secret', '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
+    '--binding', 'DEV=1', '--binding', 'OFFLINE=1', '--binding', 'ACCOUNTS_SECRET=test-secret', '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
   for (let i = 0; i < 120; i++) {
     try { if ((await fetch(BASE + '/')).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 250));
@@ -566,6 +567,8 @@ test('membership: only through a confirmed address of an active member (or an ol
   assert.equal(nobody.body.code, 'account.signInRequired');
   assert.equal((await api('POST', '/account/password', { password: 'abcdefghijkl' })).status, 401);
   assert.equal((await api('POST', '/account/nothing', {}, JULES)).status, 404, 'not one of the page’s routes');
+  assert.equal((await api('POST', '/auth/nothing', {})).status, 404, 'not one of the sign-in routes');
+  assert.equal((await api('GET', '/auth/start')).status, 404, 'signing in is POST only');
 });
 
 /** A tiny image the server accepts: the bytes of a WebP (RIFF…WEBP), as the page sends it (a data: URL). */

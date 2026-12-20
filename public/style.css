@@ -69,6 +69,7 @@ textarea{resize:vertical;min-height:70px;line-height:1.5}
 .copy{display:flex;gap:8px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#2e1a0f;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:calc(100vw - 32px)}
 .toast.on{opacity:1;transform:translateX(-50%)}
+.toast.bad{background:#b3261e}
 footer{color:var(--soft);font-size:14px;text-align:center;padding:24px 18px 40px}
 /* Signing in, the account */
 .auth{max-width:480px;margin:0 auto}

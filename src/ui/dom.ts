@@ -13,8 +13,9 @@ export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c
 export const app = $('#app');
 
 let tt: ReturnType<typeof setTimeout> | undefined;
-export const toast = (m: string, ms = 2600): void => {
-  const t = $('#toast'); t.textContent = m; t.classList.add('on');
+/** A short message at the bottom of the page; `error`: a refusal, in red, a little longer. */
+export const toast = (m: string, ms = 2600, error = false): void => {
+  const t = $('#toast'); t.textContent = m; t.classList.add('on'); t.classList.toggle('bad', error);
   clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms);
 };
 /** A duration: « 45 min », « 1 h 15 » (the catalog's form). */
