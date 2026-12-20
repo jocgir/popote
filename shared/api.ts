@@ -46,6 +46,27 @@ export interface AccountView {
   password: boolean;
   needsEmail: boolean;
 }
+/** Whom a recipe is shared with, or who may edit it: a whole group, a family of a group, or a person of a group. */
+export type ShareKind = 'group' | 'family' | 'member';
+/** One of them, by its Potluck id (a group's, a family's or a member's). */
+export interface ShareTarget { kind: ShareKind; id: string }
+/** One of them as the recipe page shows it. */
+export interface ShareView {
+  kind: ShareKind;
+  /** The group's, the family's or the person's name. */
+  name: string;
+  /** The name of the group it belongs to (the group itself for a whole group). */
+  group: string;
+  /** Its id: for the owner only, who edits the sharing. */
+  id?: string;
+}
+/** GET /api/share-options: one of my groups, with its families and its people (me apart), for the sharing picker. */
+export interface ShareGroup {
+  id: string;
+  name: string;
+  families: { id: string; name: string }[];
+  members: { id: string; name: string }[];
+}
 
 /** A recipe in a list. */
 export interface RecipeCard {
@@ -59,7 +80,7 @@ export interface RecipeCard {
   /** Total time in minutes (preparation and cooking), or null. */
   time: number | null;
   public: boolean;
-  /** Shared with at least one group. */
+  /** Shared with someone (a group, a family or a person). */
   shared: boolean;
   mine: boolean;
   updated: string;
@@ -82,9 +103,11 @@ export interface Recipe extends RecipeCard {
   notes: string | null;
   source: string | null;
   sourceUrl: string | null;
-  /** The groups it is shared with: their ids (the owner only) and the names the reader may see. */
-  groups: string[];
-  groupNames: string[];
+  /** Who reads it (shared with) and who may also edit it: all of them for the owner, else those of the reader's groups. */
+  readers: ShareView[];
+  editors: ShareView[];
+  /** The reader may edit its content (the owner, or one of its editors). Only the owner deletes it or changes its sharing. */
+  canEdit: boolean;
   parent: RecipeLink | null;
   /** Variants of this recipe the reader may see. */
   variants: RecipeLink[];
@@ -95,6 +118,7 @@ export interface Recipe extends RecipeCard {
 export interface RecipeInput {
   title: string;
   summary?: string | null;
+  /** The name it is signed with: the owner's choice, kept when an editor saves. */
   author?: string | null;
   servings?: number | string | null;
   yield?: string | null;
@@ -109,16 +133,46 @@ export interface RecipeInput {
   source?: string | null;
   sourceUrl?: string | null;
   tags?: string[] | string;
+  /** Owner only, like readers and editors; ignored when an editor saves. */
   public?: boolean;
-  groups?: string[];
+  /** Whom it is shared with (read only). When missing, the sharing stays as it is. */
+  readers?: ShareTarget[];
+  /** Who may also edit its content. When missing, they stay as they are. */
+  editors?: ShareTarget[];
   /** A photo to fetch from the web (from an import), when there is none yet. */
   photoUrl?: string | null;
   /** Where an imported recipe comes from (« recipekeeper:<id> »): set on creation only, never shown. */
   origin?: string | null;
 }
 
-/** GET /api/recipes: the logged-in account's book, and what its groups share. */
-export interface BookView { mine: RecipeCard[]; family: RecipeCard[] }
+/**
+ * Which recipes a list or the home page shows: all those of the signed-in account and shared with it (all), its own
+ * (mine), those shared in one of its groups (g:<group id>) or with one of a group's sub-groups (s:<sub-group id>,
+ * what Potluck calls a family), or the public ones of anyone (public, the only one without an account).
+ */
+export type RecipeFilter = 'all' | 'mine' | 'public' | `g:${string}` | `s:${string}`;
+/** A group as a filter, with the sub-groups that recipes the account reads are shared with. */
+export interface FilterGroup { id: string; name: string; subgroups: { id: string; name: string }[] }
+/** A category: a tag ('' for the recipes without one), how many recipes have it, and one of their photos. */
+export interface Category { tag: string; count: number; photo: string | null }
+/** GET /api/home?filter=…: the signed-in home page. */
+export interface HomeView {
+  filters: FilterGroup[];
+  /** The categories of the recipes the filter shows, sorted by name, those without a tag last. */
+  categories: Category[];
+  /** The latest changed of them, a few. */
+  recent: RecipeCard[];
+  /** How many recipes the filter shows. */
+  total: number;
+}
+/** GET /api/recipes?filter=…&tag=…&q=…&sort=title|recent&cursor=…: one page of a list. */
+export interface ListView {
+  recipes: RecipeCard[];
+  /** The cursor of the next page, or null on the last one. */
+  next: string | null;
+  /** On the first page (no cursor): the filters, as in HomeView. */
+  filters?: FilterGroup[];
+}
 /** GET /api/explore?q=…: public recipes. */
 export interface ExploreView { recipes: RecipeCard[] }
 

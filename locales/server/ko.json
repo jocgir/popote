@@ -7,9 +7,11 @@
   "account.loginRequired": "계속하려면 로그인하세요.",
   "recipe.notFound": "레시피가 없거나 나와 공유되지 않았어요.",
   "recipe.titleRequired": "레시피 제목을 입력하세요.",
-  "recipe.ownerOnly": "이 레시피는 작성한 사람만 수정할 수 있어요. 내 버전을 만들어 바꿔 보세요.",
-  "recipe.badGroup": "레시피는 내가 속한 그룹에만 공유할 수 있어요.",
-  "recipe.tooMany": "레시피 노트가 가득 찼어요(레시피 {max, number}개).",
+  "recipe.ownerOnly": "이 레시피는 작성한 사람만 삭제하거나 공유 대상을 정할 수 있어요.",
+  "recipe.cannotEdit": "이 레시피는 수정할 수 없어요. 내 버전을 만들어 바꿔 보세요.",
+  "recipe.badGroup": "레시피는 내가 속한 그룹과 그 하위 그룹, 구성원에게만 공유할 수 있어요.",
+  "recipe.badShare": "이 공유 선택은 올바르지 않아요.",
+  "recipe.tooMany": "레시피 한도({max, number}개)에 도달했어요.",
   "photo.empty": "사진이 비어 있어요.",
   "photo.tooBig": "사진이 너무 커요.",
   "photo.badType": "사진 파일이 아니에요(JPEG, PNG, WebP, GIF).",
@@ -17,5 +19,7 @@
   "import.badUrl": "올바른 웹 주소가 아니에요.",
   "import.unreachable": "페이지를 읽지 못했어요{status, select, 0 {} other { (오류 {status})}}.",
   "import.noRecipe": "이 페이지에서 레시피를 찾지 못했어요. 직접 옮겨 적을 수 있어요.",
+  "list.badFilter": "이 필터는 없거나 내 것이 아니에요.",
+  "list.badCursor": "목록의 이 페이지는 더 이상 유효하지 않아요. 목록을 다시 불러오세요.",
   "mail.appName": "Pie"
 }

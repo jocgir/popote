@@ -63,11 +63,11 @@ function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r
     <button class="btn big mt" id="go">${h('keeper.start', { n })}</button>`;
   $('#go').onclick = () => run(file, recipes, photoOf, {
     public: $<HTMLInputElement>('#public').checked,
-    groups: $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => c.dataset.group as string)
+    readers: $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => ({ kind: 'group' as const, id: c.dataset.group as string }))
   });
 }
 
-async function run(file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecipe) => ZipEntry | undefined, share: { public: boolean; groups: string[] }): Promise<void> {
+async function run(file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecipe) => ZipEntry | undefined, share: Pick<RecipeInput, 'public' | 'readers'>): Promise<void> {
   const n = recipes.length;
   $('#step').innerHTML = `<h2 id="prog">${h('keeper.progress', { done: 0, n })}</h2><progress id="bar" max="${n}" value="0"></progress><p class="hint">${h('keeper.keepOpen')}</p>`;
   let done = 0, added = 0, skipped = 0, refreshed = 0;

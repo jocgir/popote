@@ -70,11 +70,11 @@ function accountMenu(s: SessionView, on: boolean): string {
     <button class="mi" type="button" data-signout>${h('nav.signOut')}</button>${appList(true)}</div></details>`;
 }
 
-/** The top bar's links: the book, the family's recipes, Explore, a new recipe and the account menu; or Explore and signing in. */
-export function navLinks(s: SessionView | null, here: 'mine' | 'family' | 'explore' | 'account' | '' = ''): string {
+/** The top bar's links: the recipes, Explore, a new recipe and the account menu; or Explore and signing in. */
+export function navLinks(s: SessionView | null, here: 'recipes' | 'explore' | 'account' | '' = ''): string {
   const a = (href: string, key: Parameters<typeof h>[0], on: boolean) => `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;
-  if (s?.email) return a('#', 'nav.mine', here === 'mine') + (s.groups.length ? a('#family', 'nav.family', here === 'family') : '')
-    + a('#explore', 'nav.explore', here === 'explore') + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>` + accountMenu(s, here === 'account');
+  if (s?.email) return a('#', 'nav.recipes', here === 'recipes') + a('#explore', 'nav.explore', here === 'explore')
+    + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>` + accountMenu(s, here === 'account');
   if (s?.signedIn) return a('#explore', 'nav.explore', here === 'explore') + accountMenu(s, here === 'account');
-  return a('#explore', 'nav.explore', here === 'explore') + (s?.enabled ? `<a class="btn sm gold" href="${loginUrl(s)}">${h('nav.login')}</a>` : '');
+  return a('#explore', 'nav.explore', here === 'explore') + (s?.enabled ? `<a class="btn sm gold" href="${esc(loginUrl(s))}">${h('nav.login')}</a>` : '');
 }

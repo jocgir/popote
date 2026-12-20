@@ -7,9 +7,11 @@
   "account.loginRequired": "Konekte pou w kontinye.",
   "recipe.notFound": "Resèt sa a pa egziste, oswa yo pa pataje l avè w.",
   "recipe.titleRequired": "Bay resèt la yon tit.",
-  "recipe.ownerOnly": "Se sèlman moun ki te ekri resèt sa a ki ka modifye l. Fè pwòp vèsyon pa w pou w ajiste l.",
-  "recipe.badGroup": "Ou ka pataje yon resèt sèlman ak pwòp gwoup ou yo.",
-  "recipe.tooMany": "Kaye w la plen ({max, number} resèt).",
+  "recipe.ownerOnly": "Se sèlman moun ki ekri resèt sa a ki ka efase l oswa chwazi ak ki moun li pataje.",
+  "recipe.cannotEdit": "Ou pa ka chanje resèt sa a. Fè pwòp vèsyon pa w pou adapte l.",
+  "recipe.badGroup": "Ou ka pataje yon resèt sèlman ak pwòp gwoup ou yo, ti gwoup yo ak manm yo.",
+  "recipe.badShare": "Chwa pataj sa a pa valab.",
+  "recipe.tooMany": "Ou rive nan limit {max, number} resèt la.",
   "photo.empty": "Foto a vid.",
   "photo.tooBig": "Foto a twò lou.",
   "photo.badType": "Fichye sa a se pa yon foto (JPEG, PNG, WebP oswa GIF).",
@@ -17,5 +19,7 @@
   "import.badUrl": "Adrès entènèt sa a pa valid.",
   "import.unreachable": "Nou pa t ka li paj la{status, select, 0 {} other { (erè {status})}}.",
   "import.noRecipe": "Nou pa jwenn okenn resèt sou paj sa a. Ou ka kopye l ak men w.",
+  "list.badFilter": "Filt sa a pa egziste, oswa li pa pou ou.",
+  "list.badCursor": "Paj lis sa a pa valab ankò. Rechaje lis la.",
   "mail.appName": "Pie"
 }

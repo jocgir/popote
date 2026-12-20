@@ -7,9 +7,11 @@
   "account.loginRequired": "続けるにはログインしてください。",
   "recipe.notFound": "このレシピは存在しないか、あなたと共有されていません。",
   "recipe.titleRequired": "レシピにタイトルをつけてください。",
-  "recipe.ownerOnly": "このレシピを編集できるのは、書いた本人だけです。自分流のバージョンを作ってアレンジしてください。",
-  "recipe.badGroup": "レシピを共有できるのは、自分が参加しているグループだけです。",
-  "recipe.tooMany": "レシピ帳がいっぱいです（{max, number} 件）。",
+  "recipe.ownerOnly": "このレシピを書いた人だけが、削除したり共有相手を選んだりできます。",
+  "recipe.cannotEdit": "このレシピは変更できません。自分のバージョンを作って調整してください。",
+  "recipe.badGroup": "レシピを共有できるのは、自分のグループとそのサブグループ・メンバーだけです。",
+  "recipe.badShare": "この共有の選択は無効です。",
+  "recipe.tooMany": "レシピの上限（{max, number} 件）に達しました。",
   "photo.empty": "写真が空です。",
   "photo.tooBig": "写真が大きすぎます。",
   "photo.badType": "このファイルは写真ではありません（JPEG、PNG、WebP、GIF）。",
@@ -17,5 +19,7 @@
   "import.badUrl": "このウェブアドレスは正しくありません。",
   "import.unreachable": "ページを読み込めませんでした{status, select, 0 {} other {（エラー {status}）}}。",
   "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。",
+  "list.badFilter": "このフィルターは存在しないか、あなたのものではありません。",
+  "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。",
   "mail.appName": "Pie"
 }

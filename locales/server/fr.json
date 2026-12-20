@@ -7,9 +7,11 @@
   "account.loginRequired": "Connectez-vous pour continuer.",
   "recipe.notFound": "Cette recette n'existe pas, ou elle n'est pas partagée avec vous.",
   "recipe.titleRequired": "Donnez un titre à la recette.",
-  "recipe.ownerOnly": "Seule la personne qui a écrit cette recette peut la modifier. Faites-en votre version pour l'adapter.",
-  "recipe.badGroup": "Vous ne pouvez partager une recette qu'avec vos propres groupes.",
-  "recipe.tooMany": "Votre carnet est plein ({max, number} recettes).",
+  "recipe.ownerOnly": "Seule la personne qui a écrit cette recette peut la supprimer ou choisir avec qui elle est partagée.",
+  "recipe.cannotEdit": "Vous ne pouvez pas modifier cette recette. Faites-en votre version pour l'adapter.",
+  "recipe.badGroup": "Vous ne pouvez partager une recette qu'avec vos propres groupes, leurs sous-groupes et leurs membres.",
+  "recipe.badShare": "Ce choix de partage n'est pas valide.",
+  "recipe.tooMany": "Vous avez atteint la limite de {max, number} recettes.",
   "photo.empty": "La photo est vide.",
   "photo.tooBig": "La photo est trop lourde.",
   "photo.badType": "Ce fichier n'est pas une photo (JPEG, PNG, WebP ou GIF).",
@@ -17,5 +19,7 @@
   "import.badUrl": "Cette adresse web n'est pas valide.",
   "import.unreachable": "La page n'a pas pu être lue{status, select, 0 {} other { (erreur {status})}}.",
   "import.noRecipe": "Aucune recette n'a été trouvée sur cette page. Vous pouvez la copier à la main.",
+  "list.badFilter": "Ce filtre n'existe pas, ou il n'est pas à vous.",
+  "list.badCursor": "Cette page de la liste n'est plus valide. Rechargez la liste.",
   "mail.appName": "Popote"
 }

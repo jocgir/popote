@@ -48,7 +48,7 @@ test('the app is Popote in French and Pie in every other language', () => {
 });
 
 test('params are replaced, counts pick the right form', () => {
-  assert.match(t('fr', 'recipe.tooMany', { max: 3000 }), /^Votre carnet est plein \(3\s000 recettes\)\.$/);
+  assert.match(t('fr', 'recipe.tooMany', { max: 3000 }), /^Vous avez atteint la limite de 3\s000 recettes\.$/);
   assert.equal(t('en', 'import.unreachable', { status: 0 }), 'The page could not be read.');
   assert.equal(t('en', 'import.unreachable', { status: 403 }), 'The page could not be read (error 403).');
   const fr = uiText('fr'), en = uiText('en');
