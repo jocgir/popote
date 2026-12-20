@@ -4,7 +4,8 @@
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
-import { isLang } from 'descaps-common/i18n';
+import { langOf } from 'descaps-common/i18n';
+import { bindLangPickers } from 'descaps-common/ui';
 import { lang, setLang, useLang, tx } from './lang.ts';
 import { api } from './api.ts';
 import { known } from './session.ts';
@@ -34,11 +35,10 @@ addEventListener('hashchange', route);
 const describe = (): void => { document.querySelector('meta[name="description"]')?.setAttribute('content', tx('layout.description')); };
 // The language menu of the top bar: the page is drawn again in the chosen language (the API answers in it too).
 // Logged in, the choice is kept on the account too, so it follows the person to their other devices and apps.
-app.addEventListener('change', async e => {
-  const menu = (e.target as Element).closest<HTMLSelectElement>('select[data-lang]');
-  if (!menu || !isLang(menu.value)) return;
-  await setLang(menu.value);
-  if (known()?.signedIn) api('PUT', '/lang', { lang: menu.value }).catch(() => {});
+bindLangPickers(async l => {
+  await setLang(l);
+  // The account keeps the language (fr for fr-FR); the region stays this domain's cookie.
+  if (known()?.signedIn) api('PUT', '/lang', { lang: langOf(l) }).catch(() => {});
   describe();
   redraw();
 });

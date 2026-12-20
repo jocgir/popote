@@ -14,7 +14,7 @@ A recipe book for families, with no ads, in twelve languages. Its name follows t
 - **A photo** per recipe, shrunk in the browser before it is sent.
 - Search, tags, printing, sharing a public recipe's link.
 
-The language comes from the `lang` cookie (shared by every app of descaps.ca), then from the account's choice, then from the browser's languages, else English; the menu at the top changes it.
+The language comes from the `lang` cookie (shared by every app of descaps.ca), then from the account's choice, then from the browser's languages, else English; the menu at the top changes it. That menu is descaps-common's (`descaps-common/ui`): each language with a small flag, and the regions some are offered in under a › (French of Canada or France, English of Canada, the United States or the United Kingdom, Spanish of Spain or Mexico, Portuguese of Brazil or Portugal). A region keeps the language's texts and changes its dates, numbers and money; the cookie keeps it, the account keeps the language only.
 
 Popote is free software ([AGPL-3.0](LICENSE)): you may run it yourself or propose improvements. If you put a modified version online, the license asks you to publish its code.
 

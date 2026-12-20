@@ -10,7 +10,7 @@ import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
 import { ingredientEditor } from './ingredients.ts';
-import { LANGS, LANG_NAMES, isLang, locale, type Lang } from 'descaps-common';
+import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
 
 const field = (id: string, label: string, input: string, hint = ''): string =>
   `<label class="f" for="${id}">${label}</label>${input}${hint ? `<p class="hint">${hint}</p>` : ''}`;
@@ -36,7 +36,7 @@ export async function viewEdit(id: string | null): Promise<void> {
 }
 
 function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
-  const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : uiLang());
+  const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : langOf(uiLang()));
   let photo: Blob | null = null, photoUrl: string | null = null, removePhoto = false;
   const groups = s.groups.map(g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" ${r.groups?.includes(g.id) ? 'checked' : ''}>
     <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`).join('');

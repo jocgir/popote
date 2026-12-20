@@ -5,7 +5,7 @@ import type { Created, Recipe } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
 import { formatIngredient, type Ingredient } from '../../shared/units.ts';
-import type { Lang } from 'descaps-common';
+import { langOf, type Lang } from 'descaps-common';
 import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
 import { api, ApiError } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
@@ -69,7 +69,7 @@ export async function viewRecipe(id: string): Promise<void> {
   document.title = `${r.title} · ${tx('layout.appName')}`;
   let servings = r.servings;
   // Its units are written in its language; an older recipe's in the reader's.
-  const rlang: Lang = r.lang ?? lang();
+  const rlang: Lang = r.lang ?? langOf(lang());
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   const times = [r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '', r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
     r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : ''].join('');

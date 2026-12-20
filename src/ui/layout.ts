@@ -1,8 +1,8 @@
 // The page frame: the drawings, the top bar (with its links and the language menu), the footer, and the error page.
 // The app's name follows the language (layout.appName: Popote in French, Pie elsewhere); both addresses serve it.
 import { app, esc } from './dom.ts';
-import { LANGS, LANG_NAMES, locale } from 'descaps-common/i18n';
-import { h, lang } from './lang.ts';
+import { langPicker } from 'descaps-common/ui';
+import { h, tx, lang } from './lang.ts';
 import { known } from './session.ts';
 import { appList } from './apps.ts';
 
@@ -24,9 +24,8 @@ export const potArt = (): string => `<svg viewBox="0 0 280 230" role="img" aria-
 const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#fff" opacity=".16"/>
 <path d="M24 22c-4-5 4-8 0-13M33 20c-4-5 4-8 0-13M42 22c-4-5 4-8 0-13" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>
 <path d="M14 30h36v12c0 7-6 11-13 11H27c-7 0-13-4-13-11z" fill="#f2b33d"/><rect x="10" y="27" width="44" height="7" rx="3.5" fill="#ffd27a"/></svg>`;
-/** The language menu: every language, named in itself (main.ts handles the change). */
-const langMenu = (): string => `<select class="lang" data-lang aria-label="${h('layout.language')}">${LANGS.map(l =>
-  `<option value="${l}" lang="${locale(l)}" ${l === lang() ? 'selected' : ''}>${esc(LANG_NAMES[l])}</option>`).join('')}</select>`;
+/** The language menu: every language with its flag, named in itself (descaps-common/ui; main.ts handles the choice). */
+const langMenu = (): string => langPicker(lang(), { label: tx('layout.language'), className: 'lang' });
 /** The top bar, with links or buttons on the right and, on the welcome page, the hero below it. */
 export const top = (inner = '', hero = ''): string =>
   `<header class="top"><nav class="nav"><a class="brand" href="#">${LOGO}${h('layout.appName')}</a>${inner}${langMenu()}</nav>${hero}</header>`;
