@@ -1,6 +1,7 @@
 // API tests: start the app with wrangler on throwaway local databases (Popote's migrations/, and the shared database's
 // real schema from descaps-common for the accounts, sessions and groups), then use it the way the browser does.
-// The app runs as a local run (DEV=1) with no mail key: codes are not emailed but returned as devCode.
+// The app runs as a local run (DEV=1) with no mail key: codes are not emailed but returned as devCode; OFFLINE=1 skips
+// the breached-password check, so the tests need no network.
 // Run: npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ before(async () => {
     INSERT INTO families (id,group_id,name,pos) VALUES ('f-gagnon','PG','Les Gagnon',1), ('f-roy','PG','Les Roy',2), ('f-bureau','AUTRE','Équipe',1);
     INSERT INTO member_families (member_id,family_id) VALUES ('m-lea','f-gagnon'), ('m-jules','f-roy'), ('m-bob','f-bureau');`);
   server = spawn('npx', ['wrangler', 'pages', 'dev', 'public', '--ip', '127.0.0.1', '--port', String(PORT), '--persist-to', DIR,
-    '--binding', 'DEV=1', '--binding', 'ACCOUNTS_SECRET=test-secret', '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
+    '--binding', 'DEV=1', '--binding', 'OFFLINE=1', '--binding', 'ACCOUNTS_SECRET=test-secret', '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
   for (let i = 0; i < 120; i++) {
     try { if ((await fetch(BASE + '/')).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 250));
@@ -472,11 +473,11 @@ test('someone who never used Potluck signs up in Popote by code, and uses it', a
   assert.deepEqual((await list(r.token, 'filter=mine')).map(x => x.id), [id]);
   assert.deepEqual((await list(r.token)).map(x => x.id), [id], 'nothing shared with a new account');
   // Choosing a password later: from then on no code is offered, and this session stays.
-  assert.equal((await api('PUT', '/account/password', { password: 'court' }, r.token)).body.code, 'account.passwordTooShort');
-  await ok('PUT', '/account/password', { password: 'une soupe aux pois' }, r.token);
+  assert.equal((await api('POST', '/account/password', { password: 'court' }, r.token)).body.code, 'account.passwordTooShort');
+  assert.equal((await ok('POST', '/account/password', { password: 'une soupe aux pois' }, r.token)).password, true, 'the answer is the page’s view');
   assert.deepEqual(await ok('POST', '/auth/start', { email: 'nouveau@exemple.test' }), { method: 'password' });
   assert.equal((await ok('GET', '/session', null, r.token)).password, true);
-  assert.equal((await api('PUT', '/account/password', { current: 'mauvais', password: 'autre chose encore' }, r.token)).body.code, 'account.wrongPassword');
+  assert.equal((await api('POST', '/account/password', { current: 'mauvais', password: 'autre chose encore' }, r.token)).body.code, 'account.wrongPassword');
   // Signing out forgets the session and removes the cookie.
   const out = await signIn('/auth/signout', {}, r.token);
   assert.equal(out.token, '');
@@ -517,8 +518,16 @@ test('another address: it counts once confirmed by its code; then its group’s 
   assert.deepEqual((await ok('GET', '/session', null, token)).groups, []);
   const sent = await ok('POST', '/account/emails', { email: 'camille@exemple.test' }, token);
   assert.equal((await api('POST', '/account/emails', { email: 'jules@exemple.test' }, token)).body.code, 'account.emailTaken');
+  assert.match(sent.devCode, /^\d{6}$/, 'locally, the code comes back with the view');
+  assert.deepEqual(sent.pending, ['camille@exemple.test']);
   let view = await ok('GET', '/account', null, token);
-  assert.deepEqual(view, { emails: [{ email: 'camille.perso@exemple.test', primary: true }], pending: ['camille@exemple.test'], password: false, needsEmail: false });
+  assert.deepEqual(view.emails, [{ email: 'camille.perso@exemple.test', primary: true }]);
+  assert.deepEqual(view.pending, ['camille@exemple.test']);
+  assert.equal(view.password, false);
+  assert.equal(view.needsEmail, false);
+  assert.equal(view.app, 'popote');
+  assert.equal(view.passwordMin, 12);
+  assert.deepEqual(view.images, []);
   assert.ok(!(await list(token)).some(r => r.id === shared), 'an address waiting for its code does not count');
   assert.equal((await api('GET', '/recipes/' + shared, null, token)).status, 404);
   assert.equal((await api('POST', '/account/emails/confirm', { email: 'camille@exemple.test', code: '000000' === sent.devCode ? '111111' : '000000' }, token)).body.code, 'account.wrongCode');
@@ -532,9 +541,9 @@ test('another address: it counts once confirmed by its code; then its group’s 
   assert.ok((await list(token)).some(r => r.id === shared));
   assert.equal((await ok('GET', '/recipes/' + shared, null, token)).title, 'Cipaille');
   // The primary address stays; another one may be made primary, then the first one removed.
-  assert.equal((await api('DELETE', '/account/emails/camille.perso%40exemple.test', null, token)).body.code, 'account.primaryStays');
-  await ok('PUT', '/account/emails/camille%40exemple.test/primary', null, token);
-  await ok('DELETE', '/account/emails/camille.perso%40exemple.test', null, token);
+  assert.equal((await api('POST', '/account/emails/remove', { email: 'camille.perso@exemple.test' }, token)).body.code, 'account.primaryStays');
+  await ok('POST', '/account/emails/primary', { email: 'camille@exemple.test' }, token);
+  await ok('POST', '/account/emails/remove', { email: 'camille.perso@exemple.test' }, token);
   assert.deepEqual((await ok('GET', '/account', null, token)).emails, [{ email: 'camille@exemple.test', primary: true }]);
   assert.equal((await ok('GET', '/session', null, token)).email, 'camille@exemple.test');
   // Signing in by code with the remaining address finds the same account.
@@ -553,8 +562,51 @@ test('membership: only through a confirmed address of an active member (or an ol
   const noe = await ok('GET', '/session', null, 't-noe');
   assert.deepEqual(noe.groups, [], 'a tie by account_id to a member with another email does not count');
   assert.equal(noe.needsEmail, false);
-  assert.equal((await api('GET', '/account')).status, 401);
-  assert.equal((await api('PUT', '/account/password', { password: 'abcdefghij' })).status, 401);
+  const nobody = await api('GET', '/account');
+  assert.equal(nobody.status, 401);
+  assert.equal(nobody.body.code, 'account.signInRequired');
+  assert.equal((await api('POST', '/account/password', { password: 'abcdefghijkl' })).status, 401);
+  assert.equal((await api('POST', '/account/nothing', {}, JULES)).status, 404, 'not one of the page’s routes');
+  assert.equal((await api('POST', '/auth/nothing', {})).status, 404, 'not one of the sign-in routes');
+  assert.equal((await api('GET', '/auth/start')).status, 404, 'signing in is POST only');
+});
+
+/** A tiny image the server accepts: the bytes of a WebP (RIFF…WEBP), as the page sends it (a data: URL). */
+const WEBP = 'data:image/webp;base64,' + Buffer.concat([Buffer.from('RIFF'), Buffer.from([30, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(18, 1)]).toString('base64');
+
+test('« My account »’s images: added, shown in the session (Popote’s top bar), served without a session', async () => {
+  const token = await signUp('photo@exemple.test');
+  assert.equal((await ok('GET', '/session', null, token)).image, null, 'no image yet');
+  const view = await ok('POST', '/account/images', { data: WEBP }, token);
+  assert.equal(view.images.length, 1);
+  const [im] = view.images;
+  assert.equal(view.default, im.id, 'the first image is the default');
+  assert.equal(view.used, im.id);
+  assert.equal(im.url, '/api/account/images/' + encodeURIComponent(im.id));
+  assert.equal((await ok('GET', '/session', null, token)).image, im.url, 'the session gives the image Popote shows');
+  const r = await fetch(BASE + im.url);
+  assert.equal(r.status, 200, 'an image needs no session');
+  assert.equal(r.headers.get('content-type'), 'image/webp');
+  assert.match(r.headers.get('cache-control'), /immutable/);
+  assert.equal((await fetch(BASE + '/api/account/images/nope')).status, 404);
+  assert.equal((await api('POST', '/account/images', { data: 'data:image/png;base64,AAAA' }, token)).body.code, 'account.imageType');
+  // A second image, used here only: the session follows Popote's choice; removing it goes back to the default.
+  const two = await ok('POST', '/account/images', { data: WEBP }, token);
+  const other = two.images.find(x => x.id !== im.id);
+  await ok('POST', '/account/images/here', { id: other.id }, token);
+  assert.equal((await ok('GET', '/session', null, token)).image, other.url);
+  await ok('POST', '/account/images/remove', { id: other.id }, token);
+  assert.equal((await ok('GET', '/session', null, token)).image, im.url);
+});
+
+test('« Sign out of all my devices »: every session of the account ends', async () => {
+  const token = await signUp('partout@exemple.test');
+  const again = await ok('POST', '/auth/start', { email: 'partout@exemple.test' });
+  const second = (await signIn('/auth/code', { email: 'partout@exemple.test', code: again.devCode })).token;
+  const out = await signIn('/account/signout-everywhere', {}, token);
+  assert.equal(out.status, 200);
+  assert.equal(out.token, '', 'the cookie is removed');
+  for (const t of [token, second]) assert.equal((await ok('GET', '/session', null, t)).signedIn, false);
 });
 
 test('signing out: the session row is gone and the cookie removed for descaps.ca and this host; another account then signs in', async () => {

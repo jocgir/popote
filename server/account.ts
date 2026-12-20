@@ -5,8 +5,9 @@
 // a group only through a confirmed address that is an active member's email (descaps-common's accountMembers).
 // Popote never changes the shared database's schema: descaps-common's migrations do, applied from Potluck.
 import type { MyGroup, SessionView } from '../shared/api.ts';
-import { accountGroupIds, accountMembers, isLang, locale, needsEmail, sessionAccount, sessionCookies, setAccountLang, type Lang, type SessionAccount } from 'descaps-common';
+import { accountGroupIds, accountMembers, appImageIds, imageUrl, isLang, locale, needsEmail, sessionAccount, sessionCookies, setAccountLang, type Lang, type SessionAccount } from 'descaps-common';
 import { json, fail, placeholders } from './util.ts';
+import { IMAGE_BASE } from './auth.ts';
 import type { Body, Env } from './types.ts';
 
 export interface Account { id: string; email: string | null }
@@ -58,7 +59,7 @@ export const accountsOn = (env: Env): boolean => !!(env.PL && env.ACCOUNTS_SECRE
 /** GET /api/session */
 export async function sessionView(env: Env, req: Request, lang: Lang): Promise<Response> {
   const out: SessionView = { enabled: accountsOn(env), login: accountsOn(env) ? '#signin' : null, site: env.POPOTE_URL || null,
-    signedIn: false, email: null, name: null, lang: null, password: false, needsEmail: false, groups: [] };
+    signedIn: false, email: null, name: null, lang: null, password: false, needsEmail: false, image: null, groups: [] };
   const a = await signedIn(env, req);
   if (!a || !env.PL) return json(out);
   out.signedIn = true;
@@ -68,6 +69,8 @@ export async function sessionView(env: Env, req: Request, lang: Lang): Promise<R
   out.password = a.password;
   out.needsEmail = await needsEmail(env.PL, a.id);
   out.groups = await myGroups(env, a, lang);
+  const image = (await appImageIds(env.PL, [a.id], 'popote'))[a.id];
+  out.image = image ? imageUrl(IMAGE_BASE, image) : null;
   const r = json(out);
   // The session was just extended (once a day): its cookie is set again for as long.
   if (a.refresh) for (const c of sessionCookies(req, a.token, env.COOKIE_DOMAIN)) r.headers.append('set-cookie', c);

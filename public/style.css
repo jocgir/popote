@@ -23,7 +23,7 @@ button{cursor:pointer}
 .nav a.l.on,.nav a.l:hover{opacity:1;border-color:#fff}
 .nav .lang{width:auto;min-height:0;flex:none;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:99px;padding:4px 10px;font-weight:800;font-size:13px}
 .nav .lang:hover,.nav .lang[aria-expanded=true]{background:rgba(255,255,255,.14)}
-.nav .lp{--lp-bg:var(--card);--lp-ink:var(--ink);--lp-line:var(--line);--lp-active:var(--tint)}
+.lp{--lp-bg:var(--card);--lp-ink:var(--ink);--lp-line:var(--line);--lp-active:var(--tint)}
 .hero{max-width:1100px;margin:0 auto;padding:6px 18px 64px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
 .hero p{font-size:18px;opacity:.95;max-width:34em}
 .hero .sub{font-size:14px;opacity:.85;margin-top:10px}
@@ -69,6 +69,7 @@ textarea{resize:vertical;min-height:70px;line-height:1.5}
 .copy{display:flex;gap:8px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#2e1a0f;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:calc(100vw - 32px)}
 .toast.on{opacity:1;transform:translateX(-50%)}
+.toast.bad{background:#b3261e}
 footer{color:var(--soft);font-size:14px;text-align:center;padding:24px 18px 40px}
 /* Signing in, the account */
 .auth{max-width:480px;margin:0 auto}
@@ -77,18 +78,14 @@ footer{color:var(--soft);font-size:14px;text-align:center;padding:24px 18px 40px
 .link{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline;font-weight:700;font-size:14px}
 .dev{background:var(--tint);border-radius:10px;padding:8px 12px}
 .notice{background:color-mix(in srgb,var(--gold) 22%,var(--card));border:1px solid var(--gold);border-radius:14px;padding:12px 16px;font-weight:600}
-.emails{list-style:none;padding:0;margin:12px 0 0}
-.emails li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.emails li:first-child{border-top:0}
-.emails .addr{font-weight:700;margin-right:auto;overflow-wrap:anywhere}
-.emails form{display:flex;gap:8px;flex-basis:100%}
-.emails form input{max-width:160px}
 /* The account menu of the top bar, and the other apps of descaps.ca */
 details.menu{position:relative}
 .top:has(details.menu[open]){overflow:visible;z-index:30}
 details.menu summary{list-style:none;cursor:pointer}
 details.menu summary::-webkit-details-marker{display:none}
 details.menu summary::after{content:" ▾";font-size:12px}
+details.menu summary.has-face{display:inline-flex;align-items:center;gap:8px}
+details.menu .face{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 2px rgb(255 255 255/.6)}
 .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:min(300px,calc(100vw - 36px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 12px 32px rgba(60,30,10,.25)}
 .pop .who{margin:2px 8px 8px;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
 .pop .mi{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 8px;border-radius:10px;font-weight:800;color:var(--ink);text-decoration:none;font-size:15px}

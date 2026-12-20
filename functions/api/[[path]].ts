@@ -13,7 +13,7 @@ import { pickLang, Refusal } from 'descaps-common';
 import { t } from '../../server/i18n.ts';
 import type { ErrorResponse } from '../../shared/api.ts';
 import { sessionView, saveLang, needAccount } from '../../server/account.ts';
-import { authStart, authCode, authPassword, authReset, authResetFinish, authSignOut, accountView, addEmail, confirmEmail, dropEmail, primaryEmail, changePassword } from '../../server/auth.ts';
+import { authRoute, accountRoute } from '../../server/auth.ts';
 import { shareOptions } from '../../server/sharing.ts';
 import { homeView, listView } from '../../server/lists.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
@@ -31,18 +31,12 @@ const on = (method: string, pattern: string, fn: Handler, raw = false): void => 
 
 on('GET', '/session', (env, req, b, p, lang) => sessionView(env, req, lang));
 on('PUT', '/lang', (env, req, b) => saveLang(env, req, b));
-on('POST', '/auth/start', (env, req, b, p, lang) => authStart(env, req, b, lang));
-on('POST', '/auth/code', (env, req, b) => authCode(env, req, b));
-on('POST', '/auth/password', (env, req, b) => authPassword(env, req, b));
-on('POST', '/auth/reset', (env, req, b, p, lang) => authReset(env, req, b, lang));
-on('POST', '/auth/reset/finish', (env, req, b) => authResetFinish(env, req, b));
-on('POST', '/auth/signout', (env, req) => authSignOut(env, req));
-on('GET', '/account', (env, req) => accountView(env, req));
-on('POST', '/account/emails', (env, req, b, p, lang) => addEmail(env, req, b, lang));
-on('POST', '/account/emails/confirm', (env, req, b) => confirmEmail(env, req, b));
-on('DELETE', '/account/emails/:email', (env, req, b, { email }) => dropEmail(env, req, email));
-on('PUT', '/account/emails/:email/primary', (env, req, b, { email }) => primaryEmail(env, req, email));
-on('PUT', '/account/password', (env, req, b) => changePassword(env, req, b));
+// Signing up, in and out (descaps-common): any path under /auth, its handler answers its own routes (404 otherwise).
+const auth: Handler = (env, req, b, p, lang) => authRoute(env, req, new URL(req.url).pathname.replace(/^\/api\/auth/, ''), b, lang);
+on('POST', '/auth(?:/.*)?', auth);
+// « My account » (descaps-common): any path under /account, its handler answers its own routes (404 otherwise).
+const myAccount: Handler = (env, req, b, p, lang) => accountRoute(env, req, new URL(req.url).pathname.replace(/^\/api\/account/, ''), b, lang);
+for (const m of ['GET', 'POST', 'PUT']) on(m, '/account(?:/.*)?', myAccount);
 
 on('GET', '/home', (env, req, b, p, lang) => homeView(env, req, lang));
 on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
