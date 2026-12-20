@@ -3,6 +3,7 @@
 //   #explore[&q=…] public recipes
 //   #r=… a recipe · #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
+//   #manage=<group> « Manage the group »
 import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
@@ -16,6 +17,7 @@ import { viewEdit } from './edit.ts';
 import { viewImport } from './keeper.ts';
 import { viewSignIn } from './signin.ts';
 import { viewAccount } from './account.ts';
+import { viewManage } from './group.ts';
 
 function route(): void {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -27,6 +29,8 @@ function route(): void {
   if (h.has('import')) { viewImport(); return; }
   if (h.has('signin')) { viewSignIn(); return; }
   if (h.has('account')) { viewAccount(); return; }
+  const manage = h.get('manage');
+  if (manage) { viewManage(manage); return; }
   if (h.has('explore')) { viewExplore(h.get('q') || ''); return; }
   viewRecipes(placeFrom(h));
 }

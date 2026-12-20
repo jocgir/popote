@@ -6,7 +6,8 @@ export interface Ok { ok: true }
 export interface ErrorResponse { error: string; code: string }
 
 /** A group (a family) of the signed-in account. */
-export interface MyGroup { id: string; name: string }
+/** A group of the account; `admin`: it manages it (« Manage the group »). */
+export interface MyGroup { id: string; name: string; admin: boolean }
 
 /** GET /api/session: who is signed in, and where to sign in. */
 export interface SessionView {

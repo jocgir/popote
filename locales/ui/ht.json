@@ -188,6 +188,7 @@
   "share.people": "Moun",
   "apps.others": "Lòt aplikasyon descaps yo",
   "nav.account": "Kont mwen",
+  "nav.manageGroup": "Jere gwoup {name}",
   "nav.accountMenu": "Meni kont lan",
   "nav.signOut": "Dekonekte"
 }

@@ -188,6 +188,7 @@
   "share.people": "Personas",
   "apps.others": "Otras apps de descaps",
   "nav.account": "Mi cuenta",
+  "nav.manageGroup": "Gestionar el grupo {name}",
   "nav.accountMenu": "Menú de la cuenta",
   "nav.signOut": "Cerrar sesión"
 }

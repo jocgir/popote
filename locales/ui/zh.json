@@ -188,6 +188,7 @@
   "share.people": "成员",
   "apps.others": "descaps 的其他应用",
   "nav.account": "我的账号",
+  "nav.manageGroup": "管理群组 {name}",
   "nav.accountMenu": "账号菜单",
   "nav.signOut": "退出登录"
 }
