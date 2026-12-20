@@ -20,5 +20,6 @@
   "import.unreachable": "ページを読み込めませんでした{status, select, 0 {} other {（エラー {status}）}}。",
   "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。",
   "list.badFilter": "このフィルターは存在しないか、あなたのものではありません。",
-  "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。"
+  "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。",
+  "mail.appName": "Pie"
 }

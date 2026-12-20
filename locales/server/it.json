@@ -20,5 +20,6 @@
   "import.unreachable": "Non è stato possibile leggere la pagina{status, select, 0 {} other { (errore {status})}}.",
   "import.noRecipe": "Nessuna ricetta trovata in questa pagina. Puoi copiarla a mano.",
   "list.badFilter": "Questo filtro non esiste o non è tuo.",
-  "list.badCursor": "Questa pagina dell'elenco non è più valida. Ricarica l'elenco."
+  "list.badCursor": "Questa pagina dell'elenco non è più valida. Ricarica l'elenco.",
+  "mail.appName": "Pie"
 }

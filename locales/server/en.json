@@ -20,5 +20,6 @@
   "import.unreachable": "The page could not be read{status, select, 0 {} other { (error {status})}}.",
   "import.noRecipe": "No recipe was found on this page. You can copy it by hand.",
   "list.badFilter": "This filter does not exist, or it is not yours.",
-  "list.badCursor": "This page of the list is no longer valid. Reload the list."
+  "list.badCursor": "This page of the list is no longer valid. Reload the list.",
+  "mail.appName": "Pie"
 }

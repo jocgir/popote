@@ -1,53 +1,35 @@
-// One login for every app of the domain: Popote reads Potluck's session (cookie pl_session, set for the whole
-// domain) in Potluck's database (binding PL). A recipe belongs to an account; a group (a family) is a Potluck
-// group, and its active members read the recipes shared with it. Popote writes nothing in Potluck's database but
-// the account's chosen language (descaps-common's setAccountLang).
+// Who is signed in, and their families. The accounts are descaps.ca's shared accounts (descaps-common), kept in the
+// shared database (Potluck's, binding PL); the session cookie (pl_session) is for the whole domain, so one sign-in is
+// valid in every app. Popote serves sign-up and sign-in itself (server/auth.ts). A recipe belongs to an account; a
+// group (a family) is a descaps group, and its active members read the recipes shared with it. An account belongs to
+// a group only through a confirmed address that is an active member's email (descaps-common's accountMembers).
+// Popote never changes the shared database's schema: descaps-common's migrations do, applied from Potluck.
 import type { MyGroup, SessionView } from '../shared/api.ts';
-import { accountLang, isLang, locale, setAccountLang, type Lang } from 'descaps-common';
+import { accountGroupIds, accountMembers, isLang, locale, needsEmail, sessionAccount, sessionCookies, setAccountLang, type Lang, type SessionAccount } from 'descaps-common';
 import { json, fail, placeholders } from './util.ts';
 import type { Body, Env } from './types.ts';
 
-const COOKIE = 'pl_session', SESSION_DAYS = 180;
-
-async function sha256(s: string): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-/** Every pl_session value of the request (a browser may send two, one per domain level). */
-function sessionTokens(req: Request): string[] {
-  return (req.headers.get('cookie') || '').split(';').map(p => p.trim()).filter(p => p.startsWith(COOKIE + '='))
-    .map(p => { try { return decodeURIComponent(p.slice(COOKIE.length + 1)); } catch { return ''; } }).filter(Boolean);
-}
-
 export interface Account { id: string; email: string | null }
-/** The Potluck account of this browser, or null. */
-export async function account(env: Env, req: Request): Promise<Account | null> {
+
+/** The session of this browser, with what sign-in and the account page need (its token's hash, its password), or null. */
+export async function signedIn(env: Env, req: Request): Promise<SessionAccount | null> {
   if (!env.PL) return null;
-  try {
-    for (const t of sessionTokens(req)) {
-      const s = await env.PL.prepare('SELECT account_id, seen FROM sessions WHERE hash=?').bind(await sha256(t)).first<{ account_id: string; seen: string }>();
-      if (!s || Date.parse(s.seen) < Date.now() - SESSION_DAYS * 86400000) continue;
-      const a = await env.PL.prepare('SELECT id, email FROM accounts WHERE id=?').bind(s.account_id).first<Account>();
-      if (a) return a;
-    }
-  } catch (e) { console.log('Potluck:', (e as Error).message); }
-  return null;
+  try { return await sessionAccount(env.PL, req); }
+  catch (e) { console.log('Accounts:', (e as Error).message); return null; }
 }
-/** The logged-in account, or 401. */
+/** The account of this browser, or null. */
+export async function account(env: Env, req: Request): Promise<Account | null> {
+  const s = await signedIn(env, req);
+  return s && { id: s.id, email: s.email };
+}
+/** The signed-in account, or 401. */
 export async function needAccount(env: Env, req: Request): Promise<Account> {
   return await account(env, req) || fail(401, 'account.loginRequired');
 }
 
-interface Membership { group_id: string; name: string }
-/** The account's active memberships: by its link (account_id) or its confirmed email, like Potluck does. */
-async function memberships(env: Env, a: Account): Promise<Membership[]> {
-  if (!env.PL) return [];
-  return (await env.PL.prepare('SELECT group_id, name FROM members WHERE active=1 AND (account_id=?1 OR (email IS NOT NULL AND email=?2))')
-    .bind(a.id, a.email).all<Membership>()).results;
-}
 /** The ids of the account's groups. */
 export async function groupIds(env: Env, a: Account | null): Promise<string[]> {
-  return a ? [...new Set((await memberships(env, a)).map(m => m.group_id))] : [];
+  return a && env.PL ? accountGroupIds(env.PL, a.id) : [];
 }
 /** The account's groups with their names, sorted. */
 export async function myGroups(env: Env, a: Account, lang: Lang): Promise<MyGroup[]> {
@@ -65,21 +47,31 @@ export async function groupNames(env: Env, ids: string[]): Promise<Record<string
 /** The name new recipes are signed with: the account's name in its groups (the most used), else its email's start. */
 export async function displayName(env: Env, a: Account): Promise<string> {
   const counts = new Map<string, number>();
-  for (const m of await memberships(env, a)) if (m.name?.trim()) counts.set(m.name.trim(), (counts.get(m.name.trim()) || 0) + 1);
+  for (const m of env.PL ? await accountMembers(env.PL, a.id) : []) if (m.name?.trim()) counts.set(m.name.trim(), (counts.get(m.name.trim()) || 0) + 1);
   const best = [...counts].sort((x, y) => y[1] - x[1])[0]?.[0];
   return best || (a.email ? a.email.split('@')[0] : '') || '?';
 }
 
+/** Sign-up and sign-in are offered: the shared database is bound and the accounts' secret is set. */
+export const accountsOn = (env: Env): boolean => !!(env.PL && env.ACCOUNTS_SECRET);
+
 /** GET /api/session */
 export async function sessionView(env: Env, req: Request, lang: Lang): Promise<Response> {
-  const out: SessionView = { enabled: !!env.PL, login: env.POTLUCK_URL || null, site: env.POPOTE_URL || null, email: null, name: null, lang: null, groups: [] };
-  const a = await account(env, req);
+  const out: SessionView = { enabled: accountsOn(env), login: accountsOn(env) ? '#signin' : null, site: env.POPOTE_URL || null,
+    signedIn: false, email: null, name: null, lang: null, password: false, needsEmail: false, groups: [] };
+  const a = await signedIn(env, req);
   if (!a || !env.PL) return json(out);
+  out.signedIn = true;
   out.email = a.email;
   out.name = await displayName(env, a);
-  out.lang = await accountLang(env.PL, a.id).catch(() => null);
+  out.lang = a.lang;
+  out.password = a.password;
+  out.needsEmail = await needsEmail(env.PL, a.id);
   out.groups = await myGroups(env, a, lang);
-  return json(out);
+  const r = json(out);
+  // The session was just extended (once a day): its cookie is set again for as long.
+  if (a.refresh) for (const c of sessionCookies(req, a.token, env.COOKIE_DOMAIN)) r.headers.append('set-cookie', c);
+  return r;
 }
 /** PUT /api/lang: keeps the language chosen on the account, so it follows the person to their other devices and apps. */
 export async function saveLang(env: Env, req: Request, b: Body): Promise<Response> {

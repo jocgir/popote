@@ -2,6 +2,7 @@
 //   (empty) the recipes' home page · #c=<tag> a category · #q=… a search · #all every recipe (each with &f=<filter>)
 //   #explore[&q=…] public recipes
 //   #r=… a recipe · #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
+//   #signin[&back=…] signing in or up · #account the account's addresses and password
 import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
 import { isLang } from 'descaps-common/i18n';
@@ -12,6 +13,8 @@ import { viewRecipes, viewExplore, placeFrom } from './home.ts';
 import { viewRecipe } from './recipe.ts';
 import { viewEdit } from './edit.ts';
 import { viewImport } from './keeper.ts';
+import { viewSignIn } from './signin.ts';
+import { viewAccount } from './account.ts';
 
 function route(): void {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -21,6 +24,8 @@ function route(): void {
   if (edit) { viewEdit(edit); return; }
   if (h.has('new')) { viewEdit(null); return; }
   if (h.has('import')) { viewImport(); return; }
+  if (h.has('signin')) { viewSignIn(); return; }
+  if (h.has('account')) { viewAccount(); return; }
   if (h.has('explore')) { viewExplore(h.get('q') || ''); return; }
   viewRecipes(placeFrom(h));
 }
@@ -33,7 +38,7 @@ app.addEventListener('change', async e => {
   const menu = (e.target as Element).closest<HTMLSelectElement>('select[data-lang]');
   if (!menu || !isLang(menu.value)) return;
   await setLang(menu.value);
-  if (known()?.email) api('PUT', '/lang', { lang: menu.value }).catch(() => {});
+  if (known()?.signedIn) api('PUT', '/lang', { lang: menu.value }).catch(() => {});
   describe();
   redraw();
 });

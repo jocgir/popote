@@ -20,5 +20,6 @@
   "import.unreachable": "Nou pa t ka li paj la{status, select, 0 {} other { (erè {status})}}.",
   "import.noRecipe": "Nou pa jwenn okenn resèt sou paj sa a. Ou ka kopye l ak men w.",
   "list.badFilter": "Filt sa a pa egziste, oswa li pa pou ou.",
-  "list.badCursor": "Paj lis sa a pa valab ankò. Rechaje lis la."
+  "list.badCursor": "Paj lis sa a pa valab ankò. Rechaje lis la.",
+  "mail.appName": "Pie"
 }

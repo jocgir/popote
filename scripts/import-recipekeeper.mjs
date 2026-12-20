@@ -3,7 +3,7 @@
 // Usage:
 //   node scripts/import-recipekeeper.mjs <export.zip> --email you@example.com [--remote] [--share private|groups|public] [--dry-run]
 //
-// --email   the Potluck account the recipes go to (found by its email in Potluck's database, binding PL)
+// --email   the account the recipes go to (found by one of its confirmed addresses in the shared database, binding PL)
 // --remote  write to the online databases; without it, the local ones (npm run dev)
 // --share   private (the default), groups (every group of the account), or public
 // --dry-run read and check everything, write the SQL file and say what would be imported, change nothing
@@ -22,7 +22,7 @@ import { keeperRecipes } from '../server/recipekeeper.ts';
 import { imageType } from '../server/photos.ts';
 import { LIMITS, cleanIngredients } from '../shared/recipe.ts';
 import { guessLang } from '../shared/units.ts';
-import { isLang } from 'descaps-common';
+import { isLang, MINE } from 'descaps-common';
 
 const { values: o, positionals } = parseArgs({ allowPositionals: true, options: {
   email: { type: 'string' }, remote: { type: 'boolean', default: false }, share: { type: 'string', default: 'private' }, 'dry-run': { type: 'boolean', default: false }
@@ -38,11 +38,11 @@ const MAX_PHOTO = 45_000;
 const q = s => s == null ? 'NULL' : `'${String(s).replace(/'/g, "''")}'`;
 const d1 = (db, sql) => JSON.parse(execFileSync('npx', ['wrangler', 'd1', 'execute', db, where, '--json', '--command', sql], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }))[0].results;
 
-// The account and its groups, in Potluck's database.
+// The account and its groups, in the shared database: membership through a confirmed address, as in the app.
 const email = o.email.trim().toLowerCase();
-const account = d1('PL', `SELECT id, lang FROM accounts WHERE lower(email)=${q(email)}`)[0];
-if (!account) { console.error(`No Potluck account with the email ${email} (${o.remote ? 'online' : 'local'} database).`); process.exit(1); }
-const members = d1('PL', `SELECT group_id, name FROM members WHERE active=1 AND (account_id=${q(account.id)} OR email=${q(email)})`);
+const account = d1('PL', `SELECT a.id, a.lang FROM account_emails e JOIN accounts a ON a.id=e.account_id WHERE e.email=${q(email)}`)[0];
+if (!account) { console.error(`No account with the confirmed address ${email} (${o.remote ? 'online' : 'local'} database).`); process.exit(1); }
+const members = d1('PL', `SELECT m.group_id, m.name FROM members m WHERE m.active=1 AND ${MINE.replaceAll('?1', q(account.id))}`);
 const groups = [...new Set(members.map(m => m.group_id))];
 const names = new Map(); for (const m of members) names.set(m.name, (names.get(m.name) || 0) + 1);
 const author = [...names].sort((a, b) => b[1] - a[1])[0]?.[0] || email.split('@')[0];

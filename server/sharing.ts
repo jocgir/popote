@@ -34,8 +34,8 @@ const inJson = 'IN (SELECT value FROM json_each(?))';
 
 export async function reach(env: Env, me: Account | null): Promise<Reach> {
   if (!me || !env.PL) return NOBODY;
-  // The same membership as account.ts (by personal link or confirmed email), with the member rows' ids.
-  const ms = (await env.PL.prepare(`SELECT m.id, m.group_id FROM members m WHERE m.active=1 AND ${MINE}`).bind(me.id, me.email)
+  // The same membership as account.ts (by personal link or confirmed address, descaps-common), with the member rows' ids.
+  const ms = (await env.PL.prepare(`SELECT m.id, m.group_id FROM members m WHERE m.active=1 AND ${MINE}`).bind(me.id)
     .all<{ id: string; group_id: string }>()).results;
   if (!ms.length) return NOBODY;
   const members = ms.map(m => m.id), groups = uniq(ms.map(m => m.group_id));

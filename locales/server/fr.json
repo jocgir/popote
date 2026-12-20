@@ -20,5 +20,6 @@
   "import.unreachable": "La page n'a pas pu être lue{status, select, 0 {} other { (erreur {status})}}.",
   "import.noRecipe": "Aucune recette n'a été trouvée sur cette page. Vous pouvez la copier à la main.",
   "list.badFilter": "Ce filtre n'existe pas, ou il n'est pas à vous.",
-  "list.badCursor": "Cette page de la liste n'est plus valide. Rechargez la liste."
+  "list.badCursor": "Cette page de la liste n'est plus valide. Rechargez la liste.",
+  "mail.appName": "Popote"
 }

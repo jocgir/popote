@@ -20,5 +20,6 @@
   "import.unreachable": "无法读取该网页{status, select, 0 {} other {（错误 {status}）}}。",
   "import.noRecipe": "这个网页上没有找到食谱。你可以手动复制过来。",
   "list.badFilter": "此筛选不存在，或不属于你。",
-  "list.badCursor": "列表的这一页已失效。请重新加载列表。"
+  "list.badCursor": "列表的这一页已失效。请重新加载列表。",
+  "mail.appName": "Pie"
 }
