@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { request } from 'node:http';
 
 const PORT = 8991 + Math.floor(Math.random() * 100);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -248,13 +249,32 @@ test('an imported recipe remembers its origin: importing it again finds it inste
 
 // ---------- shared accounts, served by Popote ----------
 
-/** A request that also returns the session token it sets (Set-Cookie), '' when it signs out, undefined when none. */
-async function signIn(path, body, who) {
-  const headers = { 'content-type': 'application/json', 'accept-language': 'fr' };
+/** A POST for another host name (fetch may not set Host): as if on popote.descaps.ca. Returns a fetch-like Response. */
+function hostPost(path, headers, body) {
+  return new Promise((done, failed) => {
+    const req = request(BASE + '/api' + path, { method: 'POST', headers }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const h = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) for (const x of [].concat(v)) h.append(k, x);
+        done(new Response(Buffer.concat(chunks), { status: res.statusCode, headers: h }));
+      });
+    });
+    req.on('error', failed);
+    req.end(body);
+  });
+}
+/** A request that also returns the session token it sets (Set-Cookie), '' when it signs out, undefined when none.
+ *  `host`: the address the request is for (the session cookie is for the whole domain on descaps.ca). */
+async function signIn(path, body, who, host) {
+  const headers = { 'content-type': 'application/json', 'accept-language': 'fr', ...(host ? { host } : {}) };
   if (who) headers.cookie = `pl_session=${who}`;
-  const r = await fetch(BASE + '/api' + path, { method: 'POST', headers, body: JSON.stringify(body) });
-  const cookie = r.headers.getSetCookie().find(c => c.startsWith('pl_session='));
-  return { status: r.status, body: await r.json().catch(() => null), token: cookie === undefined ? undefined : decodeURIComponent(cookie.split(';')[0].slice('pl_session='.length)) };
+  const r = host ? await hostPost(path, headers, JSON.stringify(body)) : await fetch(BASE + '/api' + path, { method: 'POST', headers, body: JSON.stringify(body) });
+  const cookies = r.headers.getSetCookie().filter(c => c.startsWith('pl_session='));
+  // On descaps.ca, signing in sets the domain's cookie and removes the host's: the token is the one with a value.
+  const cookie = cookies.find(c => !c.startsWith('pl_session=;')) ?? cookies[0];
+  return { status: r.status, cookies, body: await r.json().catch(() => null), token: cookie === undefined ? undefined : decodeURIComponent(cookie.split(';')[0].slice('pl_session='.length)) };
 }
 /** Signs up a new address by its emailed code (shown locally as devCode); returns the session token. */
 async function signUp(email, password) {
@@ -371,4 +391,28 @@ test('membership: only through a confirmed address of an active member (or an ol
   assert.equal(max.needsEmail, false);
   assert.equal((await api('GET', '/account')).status, 401);
   assert.equal((await api('PUT', '/account/password', { password: 'abcdefghij' })).status, 401);
+});
+
+test('signing out: the session row is gone and the cookie removed for descaps.ca and this host; another account then signs in', async () => {
+  const first = await signIn('/auth/password', { email: 'mdp@exemple.test', password: 'pouding chômeur' }, null, 'popote.descaps.ca');
+  assert.ok(first.token);
+  assert.ok(first.cookies.some(c => /Domain=descaps\.ca/.test(c)), 'on descaps.ca, the session cookie is for the whole domain');
+  const rows = () => JSON.parse(wrangler('d1', 'execute', 'PL', '--json', '--command', `SELECT count(*) n FROM sessions WHERE hash='${hash(first.token)}'`).toString())[0].results[0].n;
+  assert.equal(rows(), 1);
+  const out = await signIn('/auth/signout', {}, first.token, 'popote.descaps.ca');
+  assert.equal(out.status, 200);
+  assert.deepEqual(out.body, { ok: true });
+  const domain = out.cookies.find(c => /Domain=descaps\.ca/.test(c)), host = out.cookies.find(c => !/Domain=/.test(c));
+  assert.match(domain, /^pl_session=;.*Max-Age=0/, 'removed for the whole domain: every app of descaps.ca');
+  assert.match(host, /^pl_session=;.*Max-Age=0/, 'and for this host');
+  assert.equal(rows(), 0, 'the session row is deleted');
+  assert.equal((await ok('GET', '/session', null, first.token)).signedIn, false);
+  // Signing out with no session still answers ok and removes the cookie.
+  assert.equal((await signIn('/auth/signout', {})).token, '');
+  // Another account signs in on the same browser.
+  const start = await ok('POST', '/auth/start', { email: 'nouveau@exemple.test' });
+  assert.deepEqual(start, { method: 'password' });
+  const other = await signIn('/auth/password', { email: 'nouveau@exemple.test', password: 'une soupe aux pois' }, null, 'popote.descaps.ca');
+  assert.equal(other.status, 200);
+  assert.equal((await ok('GET', '/session', null, other.token)).email, 'nouveau@exemple.test');
 });

@@ -4,6 +4,9 @@
 // descaps.ca is valid here too.
 import type { SessionView } from '../../shared/api.ts';
 import { api } from './api.ts';
+import { app, esc } from './dom.ts';
+import { go } from './nav.ts';
+import { appList } from './apps.ts';
 import { h, lang, choose, useLang } from './lang.ts';
 
 let session: SessionView | null = null;
@@ -43,11 +46,35 @@ export const known = (): SessionView | null => session;
 /** Forgets the session read: the next getSession() asks again (after signing in or out, or a change on the account). */
 export const forget = (): void => { session = null; };
 
-/** The top bar's links: the book, the family's recipes, Explore, a new recipe and the account; or Explore and signing in. */
+/** Signs out of every app of descaps.ca (the server removes the cookie for the whole domain and this host), then home. */
+export async function signOutNow(): Promise<void> {
+  await api('POST', '/auth/signout').catch(() => {});
+  session = null;
+  go('');
+}
+// Every « Sign out » (the account menu's, the account page's): one handler.
+// The account menu closes on a click elsewhere.
+app.addEventListener('click', e => {
+  const t = e.target as Element;
+  for (const m of document.querySelectorAll<HTMLDetailsElement>('details.menu[open]')) if (!m.contains(t)) m.open = false;
+  if (!t.closest('[data-signout]')) return;
+  e.preventDefault();
+  signOutNow();
+});
+
+/** The account menu of the top bar: who is signed in, My account, Sign out, and the other apps of descaps.ca. */
+function accountMenu(s: SessionView, on: boolean): string {
+  return `<details class="menu"><summary class="l${on ? ' on' : ''}" aria-label="${h('nav.accountMenu')}">${h('nav.account')}</summary>
+    <div class="pop">${s.email ? `<p class="who">${esc(s.email)}</p>` : ''}
+    <a class="mi" href="#account"${on ? ' aria-current="page"' : ''}>${h('nav.account')}</a>
+    <button class="mi" type="button" data-signout>${h('nav.signOut')}</button>${appList(true)}</div></details>`;
+}
+
+/** The top bar's links: the book, the family's recipes, Explore, a new recipe and the account menu; or Explore and signing in. */
 export function navLinks(s: SessionView | null, here: 'mine' | 'family' | 'explore' | 'account' | '' = ''): string {
   const a = (href: string, key: Parameters<typeof h>[0], on: boolean) => `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;
   if (s?.email) return a('#', 'nav.mine', here === 'mine') + (s.groups.length ? a('#family', 'nav.family', here === 'family') : '')
-    + a('#explore', 'nav.explore', here === 'explore') + a('#account', 'nav.account', here === 'account') + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>`;
-  if (s?.signedIn) return a('#explore', 'nav.explore', here === 'explore') + a('#account', 'nav.account', here === 'account');
+    + a('#explore', 'nav.explore', here === 'explore') + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>` + accountMenu(s, here === 'account');
+  if (s?.signedIn) return a('#explore', 'nav.explore', here === 'explore') + accountMenu(s, here === 'account');
   return a('#explore', 'nav.explore', here === 'explore') + (s?.enabled ? `<a class="btn sm gold" href="${loginUrl(s)}">${h('nav.login')}</a>` : '');
 }

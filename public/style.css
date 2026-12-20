@@ -82,6 +82,30 @@ footer{color:var(--soft);font-size:14px;text-align:center;padding:24px 18px 40px
 .emails .addr{font-weight:700;margin-right:auto;overflow-wrap:anywhere}
 .emails form{display:flex;gap:8px;flex-basis:100%}
 .emails form input{max-width:160px}
+/* The account menu of the top bar, and the other apps of descaps.ca */
+details.menu{position:relative}
+.top:has(details.menu[open]){overflow:visible;z-index:30}
+details.menu summary{list-style:none;cursor:pointer}
+details.menu summary::-webkit-details-marker{display:none}
+details.menu summary::after{content:" ▾";font-size:12px}
+.pop{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:min(300px,calc(100vw - 36px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 12px 32px rgba(60,30,10,.25)}
+.pop .who{margin:2px 8px 8px;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+.pop .mi{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 8px;border-radius:10px;font-weight:800;color:var(--ink);text-decoration:none;font-size:15px}
+.pop .mi:hover{background:var(--tint)}
+.apps-h{margin:10px 8px 4px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--soft)}
+.apps ul{list-style:none;margin:0;padding:0}
+.apps a{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:10px;text-decoration:none;color:var(--ink)}
+.apps a:hover{background:var(--tint)}
+.apps a svg{flex:none;color:var(--acc);margin-top:2px}
+.apps a span{display:flex;flex-direction:column}
+.apps small{color:var(--soft);font-size:13px;line-height:1.35}
+.pop .apps{border-top:1px solid var(--line);margin-top:6px}
+.apps.foot{margin-top:14px}
+.apps.foot .apps-h{margin:0 0 4px;text-transform:none;letter-spacing:0;font-weight:600}
+.apps.foot ul{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px}
+.apps.foot a{padding:2px 4px;color:var(--soft);align-items:center;gap:6px}
+.apps.foot a svg{width:18px;height:18px;margin:0;color:var(--soft)}
+.apps.foot b{font-weight:700}
 details.danger{border-top:1px solid var(--line);padding-top:12px}
 details.danger summary{cursor:pointer;font-weight:700;color:light-dark(#b3261e,#ff8a80)}
 /* Lists of recipes */

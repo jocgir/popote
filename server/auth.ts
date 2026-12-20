@@ -7,8 +7,8 @@
 // - The account page: addresses (added, confirmed by a code, removed, made primary) and the password.
 // Locally (DEV=1) without a saved mail key, nothing is emailed: the code comes back as `devCode`, shown on the page.
 import {
-  accountsConfig, accountEmails, accountMail, closeSession, finishAddEmail, finishReset, finishSignIn, makePrimary, needsEmail,
-  openSession, passwordSignIn, removeEmail, sendAccountMail, sessionCookies, setPassword, startAddEmail, startReset, startSignIn,
+  accountsConfig, accountEmails, accountMail, finishAddEmail, finishReset, finishSignIn, makePrimary, needsEmail,
+  openSession, passwordSignIn, removeEmail, sendAccountMail, sessionCookies, setPassword, signOut, startAddEmail, startReset, startSignIn,
   type AccountsConfig, type CodePurpose, type Lang
 } from 'descaps-common';
 import type { AccountView, CodeSent, SignedIn, SignInStart } from '../shared/api.ts';
@@ -75,10 +75,10 @@ export async function authResetFinish(env: Env, req: Request, b: Body): Promise<
   await finishReset(config(env), { email: b.email, code: b.code, password: b.password });
   return json({ ok: true });
 }
-/** POST /api/auth/signout */
-export async function authSignOut(env: Env, req: Request): Promise<Response> {
-  if (env.PL) await closeSession(env.PL, req);
-  return withCookies(json({ ok: true }), sessionCookies(req, '', env.COOKIE_DOMAIN));
+/** POST /api/auth/signout: descaps-common's handler. It deletes this browser's sessions and removes the cookie for the
+ *  whole domain and for this host, so the person is signed out of every app of descaps.ca. */
+export function authSignOut(env: Env, req: Request): Promise<Response> {
+  return signOut(env.PL, req, env.COOKIE_DOMAIN);
 }
 
 /** The signed-in account, with its session (its hash keeps this session when the password changes), or 401. */

@@ -3,6 +3,8 @@
 import { app, esc } from './dom.ts';
 import { LANGS, LANG_NAMES, locale } from 'descaps-common/i18n';
 import { h, lang } from './lang.ts';
+import { known } from './session.ts';
+import { appList } from './apps.ts';
 
 /** The big drawing: a pot simmering, a wooden spoon, steam. */
 export const potArt = (): string => `<svg viewBox="0 0 280 230" role="img" aria-label="${h('layout.potArt')}">
@@ -28,7 +30,8 @@ const langMenu = (): string => `<select class="lang" data-lang aria-label="${h('
 /** The top bar, with links or buttons on the right and, on the welcome page, the hero below it. */
 export const top = (inner = '', hero = ''): string =>
   `<header class="top"><nav class="nav"><a class="brand" href="#">${LOGO}${h('layout.appName')}</a>${inner}${langMenu()}</nav>${hero}</header>`;
-export const footer = (): string => `<footer>${h('layout.footer')}</footer>`;
+/** The footer; signed out, it also lists the other apps of descaps.ca, discreetly (signed in, the account menu does). */
+export const footer = (): string => `<footer>${h('layout.footer')}${known()?.signedIn ? '' : appList(false)}</footer>`;
 export function fatal(msg: string, inner = ''): void {
   app.innerHTML = top(inner) + `<main class="wrap narrow"><div class="card center"><div style="max-width:220px;margin:0 auto">${potArt()}</div><h2>${h('layout.oops')}</h2><p>${esc(msg)}</p><a class="btn mt" href="#">${h('layout.backHome')}</a></div></main>`;
 }

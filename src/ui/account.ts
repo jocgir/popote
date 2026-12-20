@@ -46,7 +46,7 @@ export async function viewAccount(): Promise<void> {
         <label class="f" for="newPw">${h('account.newPassword')}</label><input id="newPw" type="password" autocomplete="new-password" minlength="8" maxlength="200">
         <p class="hint">${h('account.passwordHint')}</p>
         <button class="btn mt" type="submit">${h(v.password ? 'account.changePassword' : 'account.setPassword')}</button><p class="err" role="alert"></p></form></section>
-    <p class="mt center"><button class="btn ghost" type="button" id="signout">${h('account.signOut')}</button></p></main>${footer()}`;
+    <p class="mt center"><button class="btn ghost" type="button" data-signout>${h('account.signOut')}</button></p></main>${footer()}`;
 
   onSubmit($<HTMLFormElement>('#add'), async () => {
     const email = val('#newEmail').trim().toLowerCase();
@@ -74,9 +74,4 @@ export async function viewAccount(): Promise<void> {
     toast(tx('account.passwordSaved'), 4000);
     refresh();
   });
-  $('#signout').onclick = async () => {
-    await api('POST', '/auth/signout').catch(() => {});
-    forget();
-    go('');
-  };
 }
