@@ -1,7 +1,8 @@
 // Popote: the API (Cloudflare Pages Functions + D1)
 //
 // No passwords of its own: Popote uses the Potluck account of the browser (its session cookie, for the whole domain),
-// and Potluck's groups as the families recipes are shared with. Public recipes are read without an account.
+// and Potluck's groups, their families and their people as whom recipes are shared with (server/sharing.ts). Public
+// recipes are read without an account.
 //
 // The code lives in server/ (one module per area) and shared/ (rules shared with the page). This file only routes requests.
 // Errors are { error, code }: `error` in the request's language (server/i18n.ts, locales/server/), `code` the message key.
@@ -10,7 +11,8 @@ import { json, fail, HttpError } from '../../server/util.ts';
 import { pickLang } from 'descaps-common';
 import { t } from '../../server/i18n.ts';
 import type { ErrorResponse } from '../../shared/api.ts';
-import { sessionView, saveLang } from '../../server/account.ts';
+import { sessionView, saveLang, needAccount } from '../../server/account.ts';
+import { shareOptions } from '../../server/sharing.ts';
 import { bookView, exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe } from '../../server/importer.ts';
@@ -29,8 +31,9 @@ on('PUT', '/lang', (env, req, b) => saveLang(env, req, b));
 
 on('GET', '/recipes', (env, req) => bookView(env, req));
 on('GET', '/explore', (env, req) => exploreView(env, req));
+on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOptions(env, await needAccount(env, req), lang)));
 on('POST', '/recipes', (env, req, b, p, lang) => createRecipe(env, req, b, lang));
-on('GET', '/recipes/:id', (env, req, b, { id }) => recipeView(env, req, id));
+on('GET', '/recipes/:id', (env, req, b, { id }, lang) => recipeView(env, req, id, lang));
 on('PUT', '/recipes/:id', (env, req, b, { id }, lang) => updateRecipe(env, req, id, b, lang));
 on('DELETE', '/recipes/:id', (env, req, b, { id }) => deleteRecipe(env, req, id));
 on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id));

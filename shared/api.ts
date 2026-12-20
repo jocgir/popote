@@ -23,6 +23,28 @@ export interface SessionView {
   groups: MyGroup[];
 }
 
+/** Whom a recipe is shared with, or who may edit it: a whole group, a family of a group, or a person of a group. */
+export type ShareKind = 'group' | 'family' | 'member';
+/** One of them, by its Potluck id (a group's, a family's or a member's). */
+export interface ShareTarget { kind: ShareKind; id: string }
+/** One of them as the recipe page shows it. */
+export interface ShareView {
+  kind: ShareKind;
+  /** The group's, the family's or the person's name. */
+  name: string;
+  /** The name of the group it belongs to (the group itself for a whole group). */
+  group: string;
+  /** Its id: for the owner only, who edits the sharing. */
+  id?: string;
+}
+/** GET /api/share-options: one of my groups, with its families and its people (me apart), for the sharing picker. */
+export interface ShareGroup {
+  id: string;
+  name: string;
+  families: { id: string; name: string }[];
+  members: { id: string; name: string }[];
+}
+
 /** A recipe in a list. */
 export interface RecipeCard {
   id: string;
@@ -35,7 +57,7 @@ export interface RecipeCard {
   /** Total time in minutes (preparation and cooking), or null. */
   time: number | null;
   public: boolean;
-  /** Shared with at least one group. */
+  /** Shared with someone (a group, a family or a person). */
   shared: boolean;
   mine: boolean;
   updated: string;
@@ -58,9 +80,11 @@ export interface Recipe extends RecipeCard {
   notes: string | null;
   source: string | null;
   sourceUrl: string | null;
-  /** The groups it is shared with: their ids (the owner only) and the names the reader may see. */
-  groups: string[];
-  groupNames: string[];
+  /** Who reads it (shared with) and who may also edit it: all of them for the owner, else those of the reader's groups. */
+  readers: ShareView[];
+  editors: ShareView[];
+  /** The reader may edit its content (the owner, or one of its editors). Only the owner deletes it or changes its sharing. */
+  canEdit: boolean;
   parent: RecipeLink | null;
   /** Variants of this recipe the reader may see. */
   variants: RecipeLink[];
@@ -71,6 +95,7 @@ export interface Recipe extends RecipeCard {
 export interface RecipeInput {
   title: string;
   summary?: string | null;
+  /** The name it is signed with: the owner's choice, kept when an editor saves. */
   author?: string | null;
   servings?: number | string | null;
   yield?: string | null;
@@ -85,15 +110,19 @@ export interface RecipeInput {
   source?: string | null;
   sourceUrl?: string | null;
   tags?: string[] | string;
+  /** Owner only, like readers and editors; ignored when an editor saves. */
   public?: boolean;
-  groups?: string[];
+  /** Whom it is shared with (read only). When missing, the sharing stays as it is. */
+  readers?: ShareTarget[];
+  /** Who may also edit its content. When missing, they stay as they are. */
+  editors?: ShareTarget[];
   /** A photo to fetch from the web (from an import), when there is none yet. */
   photoUrl?: string | null;
   /** Where an imported recipe comes from (« recipekeeper:<id> »): set on creation only, never shown. */
   origin?: string | null;
 }
 
-/** GET /api/recipes: the logged-in account's book, and what its groups share. */
+/** GET /api/recipes: the logged-in account's book, and what is shared with it. */
 export interface BookView { mine: RecipeCard[]; family: RecipeCard[] }
 /** GET /api/explore?q=…: public recipes. */
 export interface ExploreView { recipes: RecipeCard[] }

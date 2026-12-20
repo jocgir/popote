@@ -94,7 +94,7 @@ try {
     lines.push(`INSERT INTO recipes (id, owner, ${keys.join(', ')}, public, photo, origin, created, updated) SELECT ${q(id(r))}, ${q(account.id)}, ${keys.map(v).join(', ')}, ${o.share === 'public' ? 1 : 0}, ${p ? 1 : 0}, ${q(origin)}, ${q(now)}, ${q(now)}
       WHERE NOT EXISTS (SELECT 1 FROM recipes WHERE ${mine});`);
     // Shared with the groups only when new (its created is this run's).
-    if (o.share === 'groups') for (const g of groups) lines.push(`INSERT OR IGNORE INTO recipe_groups (recipe_id, group_id) SELECT id, ${q(g)} FROM recipes WHERE ${mine} AND created=${q(now)};`);
+    if (o.share === 'groups') for (const g of groups) lines.push(`INSERT OR IGNORE INTO recipe_shares (recipe_id, role, kind, target, group_id) SELECT id, 'read', 'group', ${q(g)}, ${q(g)} FROM recipes WHERE ${mine} AND created=${q(now)};`);
     if (p) { lines.push(`INSERT INTO photos (recipe_id, type, data) SELECT id, ${q(p.type)}, X'${p.bytes.toString('hex')}' FROM recipes WHERE ${mine} ON CONFLICT(recipe_id) DO UPDATE SET type=excluded.type, data=excluded.data;`); report.photos++; }
     else if (r.photos.length) report.noPhoto.push(r.title);
   }

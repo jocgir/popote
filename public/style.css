@@ -143,6 +143,16 @@ body.cook .steps li::before{top:12px}
 .phedit>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
 fieldset.share{border:1px solid var(--line);border-radius:14px;padding:6px 16px 12px;margin:20px 0 0}
 fieldset.share legend{font-weight:800;padding:0 6px}
+/* The sharing pickers: per group, the whole group, then its families and its people as small boxes. */
+.sgroup{border-top:1px solid var(--line);padding:4px 0}
+.sgroup summary{cursor:pointer;font-weight:800;padding:8px 0}
+.sparts{border:0;margin:0;padding:0 0 6px;min-width:0}
+.sparts:disabled{opacity:.45}
+.slab{font-size:13px;font-weight:800;color:var(--soft);margin:6px 0 4px}
+.picks{display:flex;flex-wrap:wrap;gap:6px}
+.pick{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:99px;padding:4px 12px 4px 8px;font-size:14px;font-weight:700;cursor:pointer;background:var(--card)}
+.pick input{width:18px;height:18px;accent-color:var(--acc);margin:0}
+.pick:has(input:checked){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
 .imp{background:var(--tint);border-color:transparent}
 @media(max-width:760px){.hero{grid-template-columns:1fr;padding-bottom:50px}.hero .art{order:-1;max-width:260px;margin:0 auto}
   .cols,.rhead,.rbody{grid-template-columns:1fr}.card{padding:18px;border-radius:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
