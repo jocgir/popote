@@ -32,6 +32,8 @@ export interface RecipeRow {
   /** Where an imported recipe comes from (« recipekeeper:<id> »), or null. */
   origin: string | null;
   photo: number;
+  /** The language it is written in (a descaps-common Lang), or null for older recipes. */
+  lang: string | null;
   created: string;
   updated: string;
 }

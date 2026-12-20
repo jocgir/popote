@@ -29,9 +29,9 @@ on('PUT', '/lang', (env, req, b) => saveLang(env, req, b));
 
 on('GET', '/recipes', (env, req) => bookView(env, req));
 on('GET', '/explore', (env, req) => exploreView(env, req));
-on('POST', '/recipes', (env, req, b) => createRecipe(env, req, b));
+on('POST', '/recipes', (env, req, b, p, lang) => createRecipe(env, req, b, lang));
 on('GET', '/recipes/:id', (env, req, b, { id }) => recipeView(env, req, id));
-on('PUT', '/recipes/:id', (env, req, b, { id }) => updateRecipe(env, req, id, b));
+on('PUT', '/recipes/:id', (env, req, b, { id }, lang) => updateRecipe(env, req, id, b, lang));
 on('DELETE', '/recipes/:id', (env, req, b, { id }) => deleteRecipe(env, req, id));
 on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id));
 on('GET', '/recipes/:id/photo', (env, req, b, { id }) => getPhoto(env, req, id));

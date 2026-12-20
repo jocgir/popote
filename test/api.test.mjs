@@ -78,7 +78,7 @@ test('writing a recipe needs an account and a title; the fields are cleaned', as
   assert.equal(v.servings, 8);
   assert.equal(v.cook, 45);
   assert.equal(v.time, 65);
-  assert.deepEqual(v.ingredients, ['1 abaisse', '', '1 tasse de cassonade', 'Garniture :', '1/2 tasse de crème']);
+  assert.deepEqual(v.ingredients, [{ q: 1, t: 'abaisse' }, '', { q: 1, u: 'cup', t: 'cassonade' }, 'Garniture :', { q: 0.5, u: 'cup', t: 'crème' }]);
   assert.deepEqual(v.tags, ['dessert', 'noël']);
   assert.equal(v.sourceUrl, null);
   assert.equal(v.mine, true);
@@ -134,7 +134,7 @@ test('my version: a private copy that links to the original, shown on it to thos
   assert.equal(v.source, 'Jules', 'the original author is its source');
   assert.equal(v.public, false);
   assert.deepEqual(v.parent, { id: R.tarte, title: 'Tarte au sucre', author: 'Jules' });
-  assert.deepEqual(v.ingredients, ['1 abaisse', '', '1 tasse de cassonade', 'Garniture :', '1/2 tasse de crème']);
+  assert.deepEqual(v.ingredients, [{ q: 1, t: 'abaisse' }, '', { q: 1, u: 'cup', t: 'cassonade' }, 'Garniture :', { q: 0.5, u: 'cup', t: 'crème' }]);
   assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).variants, [], 'a private variant stays private');
   await ok('PUT', '/recipes/' + c.id, { ...v, title: 'Tarte au sucre de Fanny', groups: ['PG'] }, FANNY);
   assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).variants, [{ id: c.id, title: 'Tarte au sucre de Fanny', author: 'Fanny' }]);
@@ -173,6 +173,25 @@ test('deleting a recipe: its owner only; the variants stay, without their link',
   assert.equal(v.title, 'Tarte au sucre de Fanny');
 });
 
+test('a recipe has a language: chosen, else guessed from an import, else the account’s; its text lines are read in it', async () => {
+  const en = await ok('POST', '/recipes', { title: 'Pancakes', lang: 'en', public: true, ingredients: ['2 cups flour', { q: 2, t: 'egg', p: 'eggs' }, 'Salt'] }, JULES);
+  let v = await ok('GET', '/recipes/' + en.id, null, JULES);
+  assert.equal(v.lang, 'en');
+  assert.deepEqual(v.ingredients, [{ q: 2, u: 'cup', t: 'flour' }, { q: 2, t: 'egg', p: 'eggs' }, 'Salt']);
+  await ok('PUT', '/recipes/' + en.id, { ...v, lang: undefined, ingredients: [...v.ingredients, '1 tbsp sugar'] }, JULES);
+  v = await ok('GET', '/recipes/' + en.id, null, JULES);
+  assert.equal(v.lang, 'en', 'kept when not sent');
+  assert.deepEqual(v.ingredients.at(-1), { q: 1, u: 'tbsp', t: 'sugar' });
+  const copy = await ok('POST', `/recipes/${en.id}/copy`, null, FANNY);
+  assert.equal((await ok('GET', '/recipes/' + copy.id, null, FANNY)).lang, 'en');
+  // An import without a language: its text says English.
+  const imp = await ok('POST', '/recipes', { title: 'Bread', ingredients: ['3 cups of flour', '1 tsp salt'], steps: ['Mix the flour and the salt.'], origin: 'recipekeeper:bread-1' }, JULES);
+  assert.equal((await ok('GET', '/recipes/' + imp.id, null, JULES)).lang, 'en');
+  // A bad measured line is cleaned, not refused.
+  const odd = await ok('POST', '/recipes', { title: 'Odd', lang: 'fr', ingredients: [{ q: 'two', u: 'spoonful', t: ' sel ' }, { q: 3 }] }, JULES);
+  assert.deepEqual((await ok('GET', '/recipes/' + odd.id, null, JULES)).ingredients, [{ t: 'sel' }]);
+});
+
 test('the language chosen is kept on the account; errors follow the language', async () => {
   assert.equal((await api('PUT', '/lang', { lang: 'xx' }, FANNY)).status, 400);
   await ok('PUT', '/lang', { lang: 'de' }, FANNY);
@@ -195,7 +214,7 @@ test('an imported recipe remembers its origin: importing it again finds it inste
   const again = await ok('POST', '/recipes', { ...body, ingredients: ['1 tasse de sirop', '', 'ou', '1 tasse de fruits'], public: true }, JULES);
   assert.deepEqual(again, { id: first.id, existing: true, refreshed: true });
   const fresh = await ok('GET', `/recipes/${first.id}`, null, JULES);
-  assert.deepEqual(fresh.ingredients, ['1 tasse de sirop', '', 'ou', '1 tasse de fruits']);
+  assert.deepEqual(fresh.ingredients, [{ q: 1, u: 'cup', t: 'sirop' }, '', 'ou', { q: 1, u: 'cup', t: 'fruits' }]);
   assert.equal(fresh.public, false);
   assert.deepEqual(await ok('POST', '/recipes', { ...body, ingredients: fresh.ingredients }, JULES), { id: first.id, existing: true, refreshed: false });
   // Edited here: left as it was.

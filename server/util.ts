@@ -1,5 +1,6 @@
 // Small helpers: responses, errors, ids and validation.
 import type { MessageKey, Params } from './i18n.ts';
+import { isMeasure, type Ingredient } from '../shared/units.ts';
 
 export const now = (): string => new Date().toISOString();
 export const rid = (n = 12): string => {
@@ -34,3 +35,5 @@ export const num = (raw: unknown, max: number, integer = false): number | null =
 /** `?,?,?` for an IN (…) list of n values. */
 export const placeholders = (n: number): string => Array(n).fill('?').join(',');
 export const parseList = (s: string | null): string[] => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+/** Stored ingredients: text lines and measured lines ({ q, u, t, … }), as written. */
+export const parseIngredients = (s: string | null): Ingredient[] => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.map(x => isMeasure(x) ? x : String(x)) : []; } catch { return []; } };

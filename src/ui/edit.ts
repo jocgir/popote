@@ -8,7 +8,9 @@ import { api, upload } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
-import { h, tx } from './lang.ts';
+import { h, tx, lang as uiLang } from './lang.ts';
+import { ingredientEditor } from './ingredients.ts';
+import { LANGS, LANG_NAMES, isLang, locale, type Lang } from 'descaps-common';
 
 const field = (id: string, label: string, input: string, hint = ''): string =>
   `<label class="f" for="${id}">${label}</label>${input}${hint ? `<p class="hint">${hint}</p>` : ''}`;
@@ -34,6 +36,7 @@ export async function viewEdit(id: string | null): Promise<void> {
 }
 
 function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
+  const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : uiLang());
   let photo: Blob | null = null, photoUrl: string | null = null, removePhoto = false;
   const groups = s.groups.map(g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" ${r.groups?.includes(g.id) ? 'checked' : ''}>
     <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`).join('');
@@ -54,7 +57,16 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
         <div>${field('prep', h('edit.prep'), `<input type="text" inputmode="numeric" id="prep" value="${esc(r.prep ?? '')}">`)}</div>
         <div>${field('cook', h('edit.cook'), `<input type="text" inputmode="numeric" id="cook" value="${esc(r.cook ?? '')}">`)}</div>
       </div>
-      ${field('ingredients', h('edit.ingredients'), `<textarea id="ingredients" rows="10">${esc((r.ingredients || []).join('\n'))}</textarea>`, h('edit.ingredientsHint'))}
+      ${field('lang', h('edit.lang'), `<select id="lang">${LANGS.map(l => `<option value="${l}" lang="${locale(l)}" ${l === recipeLang ? 'selected' : ''}>${esc(LANG_NAMES[l])}</option>`).join('')}</select>`, h('edit.langHint'))}
+      <label class="f">${h('edit.ingredients')}</label>
+      <div class="ied" id="ingredients"></div>
+      <div class="iadd"><button type="button" class="btn ghost sm" data-add="item">${h('edit.addIngredient')}</button>
+        <button type="button" class="btn ghost sm" data-add="heading">${h('edit.addHeading')}</button>
+        <button type="button" class="btn ghost sm" data-add="gap">${h('edit.addGroup')}</button>
+        <button type="button" class="btn ghost sm" data-add="or">${h('edit.addOr')}</button></div>
+      <details class="ipaste"><summary>${h('edit.paste')}</summary><p class="hint">${h('edit.pasteHint')}</p>
+        <textarea id="pasteText" rows="6"></textarea><button type="button" class="btn sm" id="pasteAdd">${h('edit.pasteAdd')}</button></details>
+      <p class="hint">${h('edit.ingredientsHint')}</p>
       ${field('steps', h('edit.steps'), `<textarea id="steps" rows="12">${esc((r.steps || []).join('\n'))}</textarea>`, h('edit.stepsHint'))}
       ${field('notes', h('edit.notes'), `<textarea id="notes" maxlength="${LIMITS.notes}" rows="4">${esc(r.notes ?? '')}</textarea>`, h('edit.notesHint'))}
       ${field('tags', h('edit.tags'), text('tags', (r.tags || []).join(', '), 400), h('edit.tagsHint'))}
@@ -72,6 +84,15 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
       <div class="row mt"><button class="btn big" id="save">${h('edit.save')}</button><a class="btn ghost" href="${id ? '#r=' + encodeURIComponent(id) : '#'}">${h('edit.cancel')}</a></div>
     </form></main>${footer()}`;
 
+  const ing = ingredientEditor($('#ingredients'), r.ingredients || [], recipeLang);
+  const langBox = $<HTMLSelectElement>('#lang');
+  langBox.onchange = () => ing.setLang(langBox.value as Lang);
+  $('#pasteAdd').onclick = () => {
+    const box = $<HTMLTextAreaElement>('#pasteText');
+    ing.add(box.value.split(/\r?\n/).map(l => l.trim()));
+    box.value = '';
+    $<HTMLDetailsElement>('.ipaste').open = false;
+  };
   const preview = (src: string | null): void => { $('#phPrev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : ''; $('#phDel').hidden = !src; };
   $<HTMLInputElement>('#phFile').onchange = async e => {
     const f = (e.target as HTMLInputElement).files?.[0];
@@ -89,7 +110,9 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
     try {
       const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') });
       const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join(k === 'tags' ? ', ' : '\n') : String(v); };
-      for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'ingredients', 'steps', 'tags', 'source', 'sourceUrl'] as const) set(k, d[k]);
+      if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
+      for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'tags', 'source', 'sourceUrl'] as const) set(k, d[k]);
+      if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
       if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
       toast(tx('edit.imported'));
       $('#title').focus();
@@ -100,9 +123,11 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
   $<HTMLFormElement>('#form').onsubmit = async e => {
     e.preventDefault();
     if (!val('#title').trim()) { $('#err').textContent = tx('edit.titleRequired'); $('#title').focus(); return; }
+    const lines = ing.value();
+    if ('error' in lines) { $('#err').textContent = lines.error; lines.field.focus(); return; }
     const body: RecipeInput = {
       title: val('#title'), summary: val('#summary'), author: val('#author'), servings: val('#servings'), yield: val('#yield'),
-      prep: val('#prep'), cook: val('#cook'), ingredients: val('#ingredients'), steps: val('#steps'), notes: val('#notes'),
+      prep: val('#prep'), cook: val('#cook'), ingredients: lines.lines, lang: langBox.value as Lang, steps: val('#steps'), notes: val('#notes'),
       tags: val('#tags'), source: val('#source'), sourceUrl: val('#sourceUrl'),
       public: $<HTMLInputElement>('#public').checked,
       groups: $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => c.dataset.group as string),
