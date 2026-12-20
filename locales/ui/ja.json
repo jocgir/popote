@@ -136,11 +136,12 @@
   "keeper.empty": "このエクスポートにはレシピがありません。",
   "keeper.found": "{n, plural, other {# 件のレシピ}}（写真付き {photos, number} 件）",
   "keeper.list": "タイトルを見る",
-  "keeper.again": "Recipe Keeper から取り込み済みのレシピは認識され、そのまま残ります。新しいエクスポートを取り込んでも重複しません。",
+  "keeper.again": "Recipe Keeper から取り込み済みのレシピは認識されます。Pie で編集していないものは更新され、それ以外はそのまま残ります。新しいエクスポートを取り込んでも重複しません。",
   "keeper.start": "{n, plural, other {# 件のレシピを取り込む}}",
   "keeper.progress": "取り込み中… {done, number} / {n, number}",
   "keeper.keepOpen": "終わるまでこのページを開いたままにしてください。",
   "keeper.done": "{added, plural, =0 {新しいレシピはありません} other {# 件のレシピを取り込みました}}{skipped, plural, =0 {} other {（# 件はすでにレシピ帳にあります）}}。",
+  "keeper.refreshed": "{n, plural, other {既存のレシピ # 件を更新しました。}}",
   "keeper.failed": "取り込めなかったレシピ：{titles}",
   "keeper.photosFailed": "送信できなかった写真：{titles}",
   "keeper.toBook": "レシピ帳を見る"

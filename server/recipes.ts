@@ -130,10 +130,22 @@ async function roomFor(env: Env, me: Account): Promise<void> {
 /** POST /api/recipes: a new recipe in my book. With photoUrl (an import), its photo is fetched from the web. */
 export async function createRecipe(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
-  // An import: a recipe already brought in from the same place stays as it is (importing again adds only the new ones).
+  // An import: a recipe already brought in from the same place is not created again (importing again adds only the new
+  // ones). Untouched since then (updated is still its creation time), its contents follow the import, which may read
+  // the source better than before; its author, sharing and photo stay. Edited here, it stays as it is.
   const origin = typeof b.origin === 'string' && /^[a-z]+:[\w.-]{1,100}$/.test(b.origin) ? b.origin : null;
   if (origin) {
-    const known = await env.DB.prepare('SELECT id FROM recipes WHERE owner=? AND origin=?').bind(me.id, origin).first<{ id: string }>();
+    const known = await env.DB.prepare('SELECT id, created, updated FROM recipes WHERE owner=? AND origin=?').bind(me.id, origin)
+      .first<{ id: string; created: string; updated: string }>();
+    if (known && known.updated === known.created) {
+      const f = fields(b);
+      const res = await env.DB.prepare(`UPDATE recipes SET title=?, summary=?, servings=?, yield=?, prep=?, cook=?, ingredients=?, steps=?, notes=?, source=?,
+        source_url=?, tags=? WHERE id=? AND (title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags)
+        IS NOT (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
+        f.source_url, f.tags, known.id, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes, f.source,
+        f.source_url, f.tags).run();
+      return json({ id: known.id, existing: true, refreshed: res.meta.changes > 0 } satisfies Created);
+    }
     if (known) return json({ id: known.id, existing: true } satisfies Created);
   }
   await roomFor(env, me);

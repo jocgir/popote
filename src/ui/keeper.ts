@@ -1,7 +1,7 @@
 // Importing a Recipe Keeper export (#import): the zip is read here, in the page (src/ui/unzip.ts, and
 // server/recipekeeper.ts for its recipes.html); nothing is sent before the person confirms. Then each recipe is created
 // through the API like one written by hand, with its origin (recipekeeper:<id>), so importing the same export again
-// skips the recipes already there; its main photo is made lighter here and sent after it.
+// skips the recipes already there (or updates those not edited since); its main photo is made lighter here and sent after it.
 import type { Created, RecipeInput, SessionView } from '../../shared/api.ts';
 import { keeperRecipes, type KeeperRecipe } from '../../server/recipekeeper.ts';
 import { $, $$, app, esc } from './dom.ts';
@@ -70,14 +70,14 @@ function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r
 async function run(file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecipe) => ZipEntry | undefined, share: { public: boolean; groups: string[] }): Promise<void> {
   const n = recipes.length;
   $('#step').innerHTML = `<h2 id="prog">${h('keeper.progress', { done: 0, n })}</h2><progress id="bar" max="${n}" value="0"></progress><p class="hint">${h('keeper.keepOpen')}</p>`;
-  let done = 0, added = 0, skipped = 0;
+  let done = 0, added = 0, skipped = 0, refreshed = 0;
   const failed: string[] = [], noPhoto: string[] = [];
   const one = async (r: KeeperRecipe): Promise<void> => {
     const { keeperId, photos: _photos, rating: _rating, ...fields } = r;
     const body: RecipeInput = { ...fields, ...share, origin: 'recipekeeper:' + keeperId };
     try {
       const c = await api<Created>('POST', '/recipes', body);
-      if (c.existing) { skipped++; return; }
+      if (c.existing) { skipped++; if (c.refreshed) refreshed++; return; }
       added++;
       const p = photoOf(r);
       if (p) {
@@ -94,6 +94,7 @@ async function run(file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecip
   const queue = [...recipes];
   await Promise.all(Array.from({ length: PARALLEL }, async () => { for (let r = queue.shift(); r; r = queue.shift()) await one(r); }));
   $('#step').innerHTML = `<h2>${h('keeper.done', { added, skipped })}</h2>
+    ${refreshed ? `<p class="hint">${h('keeper.refreshed', { n: refreshed })}</p>` : ''}
     ${failed.length ? `<p class="err">${h('keeper.failed', { titles: failed.join(', ') })}</p>` : ''}
     ${noPhoto.length ? `<p class="hint">${h('keeper.photosFailed', { titles: noPhoto.join(', ') })}</p>` : ''}
     <a class="btn big mt" href="#">${h('keeper.toBook')}</a>`;

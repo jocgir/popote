@@ -136,11 +136,12 @@
   "keeper.empty": "No hay recetas en esta exportación.",
   "keeper.found": "{n, plural, one {# receta} other {# recetas}}, {photos, number} con foto",
   "keeper.list": "Ver los títulos",
-  "keeper.again": "Las recetas ya importadas de Recipe Keeper se reconocen y se dejan como están: puedes importar una exportación más reciente sin crear duplicados.",
+  "keeper.again": "Las recetas ya importadas de Recipe Keeper se reconocen: las que no has modificado en Pie se actualizan y las demás se dejan como están. Puedes importar una exportación más reciente sin crear duplicados.",
   "keeper.start": "{n, plural, one {Importar la receta} other {Importar las # recetas}}",
   "keeper.progress": "Importando… {done, number} / {n, number}",
   "keeper.keepOpen": "Mantén esta página abierta hasta el final.",
   "keeper.done": "{added, plural, =0 {Ninguna receta nueva} one {# receta importada} other {# recetas importadas}}{skipped, plural, =0 {} other {, # ya en tu recetario}}.",
+  "keeper.refreshed": "{n, plural, one {# receta que ya estaba, actualizada.} other {# recetas que ya estaban, actualizadas.}}",
   "keeper.failed": "No importadas: {titles}",
   "keeper.photosFailed": "Fotos no enviadas: {titles}",
   "keeper.toBook": "Ver mi recetario"

@@ -191,9 +191,17 @@ test('an imported recipe remembers its origin: importing it again finds it inste
   const body = { title: 'Pouding chômeur', ingredients: ['1 tasse de sirop'], origin: 'recipekeeper:aaaa-1111' };
   const first = await ok('POST', '/recipes', body, JULES);
   assert.ok(!first.existing);
-  const again = await ok('POST', '/recipes', { ...body, title: 'Autre titre' }, JULES);
-  assert.deepEqual(again, { id: first.id, existing: true });
-  assert.equal((await ok('GET', `/recipes/${first.id}`, null, JULES)).title, 'Pouding chômeur', 'left as it was');
+  // Untouched since: it takes the contents of the new import (not its sharing), and says so only when they differ.
+  const again = await ok('POST', '/recipes', { ...body, ingredients: ['1 tasse de sirop', '', 'ou', '1 tasse de fruits'], public: true }, JULES);
+  assert.deepEqual(again, { id: first.id, existing: true, refreshed: true });
+  const fresh = await ok('GET', `/recipes/${first.id}`, null, JULES);
+  assert.deepEqual(fresh.ingredients, ['1 tasse de sirop', '', 'ou', '1 tasse de fruits']);
+  assert.equal(fresh.public, false);
+  assert.deepEqual(await ok('POST', '/recipes', { ...body, ingredients: fresh.ingredients }, JULES), { id: first.id, existing: true, refreshed: false });
+  // Edited here: left as it was.
+  await ok('PUT', `/recipes/${first.id}`, { ...fresh, title: 'Pouding chômeur de Jules' }, JULES);
+  assert.deepEqual(await ok('POST', '/recipes', { ...body, title: 'Autre titre' }, JULES), { id: first.id, existing: true });
+  assert.equal((await ok('GET', `/recipes/${first.id}`, null, JULES)).title, 'Pouding chômeur de Jules', 'left as it was');
   // Another account importing the same export gets its own copy; an origin that does not look like one is ignored.
   const other = await ok('POST', '/recipes', body, FANNY);
   assert.notEqual(other.id, first.id);
