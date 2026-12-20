@@ -4,7 +4,7 @@
 // people it is shared with; and those the owner lets edit it. Anyone who reads it may make their own version (a
 // variant): a private copy in their book, which keeps a link to the original (parent). A recipe the reader may not see
 // answers 404, as if it did not exist.
-import type { BookView, Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
+import type { Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
 import { LIMITS, cleanIngredients, cleanLines, cleanTags } from '../shared/recipe.ts';
 import { accountLang, isLang, type Lang } from 'descaps-common';
 import { guessLang } from '../shared/units.ts';
@@ -15,28 +15,16 @@ import { reach, readable, readRecipe, editableRecipe, ownRecipe, shareRows, chos
 import { fetchPhoto, photoAddress } from './photos.ts';
 import type { Body, Env, RecipeRow } from './types.ts';
 
-/** Recipes per account: plenty for a family book, a bound for the database. */
+/** Recipes per account: plenty for a family's recipes, a bound for the database. */
 export const MAX_RECIPES = 3000;
-const CARD_COLUMNS = 'r.id, r.owner, r.author, r.title, r.summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated';
-type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
+export const CARD_COLUMNS = 'r.id, r.owner, r.author, r.title, r.summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated';
+export type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
 
 const total = (r: Pick<RecipeRow, 'prep' | 'cook'>): number | null => (r.prep || r.cook ? (r.prep || 0) + (r.cook || 0) : null);
-const card = (r: CardRow, me: Account | null): RecipeCard => ({
+export const card = (r: CardRow, me: Account | null): RecipeCard => ({
   id: r.id, title: r.title, summary: r.summary, author: r.author, tags: parseList(r.tags), photo: photoAddress(r),
   time: total(r), public: !!r.public, shared: !!r.shared, mine: !!me && r.owner === me.id, updated: r.updated
 });
-
-/** GET /api/recipes: my book, and the recipes shared with me (others' only): with my groups, my families or me. */
-export async function bookView(env: Env, req: Request): Promise<Response> {
-  const me = await needAccount(env, req);
-  const at = await reach(env, me);
-  const shared = '(SELECT COUNT(*) FROM recipe_shares s WHERE s.recipe_id=r.id) shared';
-  const mine = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${shared} FROM recipes r WHERE r.owner=? ORDER BY r.title COLLATE NOCASE`).bind(me.id).all<CardRow>()).results;
-  const family = at.targets.length ? (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, 1 shared FROM recipes r
-    WHERE r.id IN (SELECT recipe_id FROM recipe_shares WHERE target IN (SELECT value FROM json_each(?))) AND r.owner<>? ORDER BY r.updated DESC LIMIT 1000`)
-    .bind(JSON.stringify(at.targets), me.id).all<CardRow>()).results : [];
-  return json({ mine: mine.map(r => card(r, me)), family: family.map(r => card(r, me)) } satisfies BookView);
-}
 
 /** GET /api/explore?q=…: the public recipes, the latest first, found by title, tag, author or ingredient. */
 export async function exploreView(env: Env, req: Request): Promise<Response> {

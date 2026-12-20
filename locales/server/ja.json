@@ -9,14 +9,16 @@
   "recipe.titleRequired": "レシピにタイトルをつけてください。",
   "recipe.ownerOnly": "このレシピを書いた人だけが、削除したり共有相手を選んだりできます。",
   "recipe.cannotEdit": "このレシピは変更できません。自分のバージョンを作って調整してください。",
-  "recipe.badGroup": "レシピを共有できるのは、自分のグループとその家族・メンバーだけです。",
+  "recipe.badGroup": "レシピを共有できるのは、自分のグループとそのサブグループ・メンバーだけです。",
   "recipe.badShare": "この共有の選択は無効です。",
-  "recipe.tooMany": "レシピ帳がいっぱいです（{max, number} 件）。",
+  "recipe.tooMany": "レシピの上限（{max, number} 件）に達しました。",
   "photo.empty": "写真が空です。",
   "photo.tooBig": "写真が大きすぎます。",
   "photo.badType": "このファイルは写真ではありません（JPEG、PNG、WebP、GIF）。",
   "photo.none": "このレシピには写真がありません。",
   "import.badUrl": "このウェブアドレスは正しくありません。",
   "import.unreachable": "ページを読み込めませんでした{status, select, 0 {} other {（エラー {status}）}}。",
-  "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。"
+  "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。",
+  "list.badFilter": "このフィルターは存在しないか、あなたのものではありません。",
+  "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。"
 }

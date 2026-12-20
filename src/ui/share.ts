@@ -1,9 +1,9 @@
 // Whom a recipe is shared with, and who may edit it: the picker of the edit page (the owner's only), and the names
-// as the recipe page says them. Both pick from the owner's Potluck groups: a whole group, some of its families, some
-// of its people, in any mix.
+// as the recipe page says them. Both pick from the owner's Potluck groups: a whole group, some of its sub-groups (what
+// Potluck calls families), some of its people, in any mix.
 import type { ShareGroup, ShareKind, ShareTarget, ShareView } from '../../shared/api.ts';
 import { $$, esc } from './dom.ts';
-import { h, tx, type MessageKey } from './lang.ts';
+import { h, type MessageKey } from './lang.ts';
 
 const key = (t: ShareTarget): string => t.kind + ':' + t.id;
 const box = (kind: ShareKind, id: string, on: boolean): string => `<input type="checkbox" data-share="${kind}" data-id="${esc(id)}" ${on ? 'checked' : ''}>`;
@@ -39,8 +39,5 @@ export function pickerValue(role: 'read' | 'edit', root: ParentNode = document):
     .map(c => ({ kind: c.dataset.share as ShareKind, id: c.dataset.id as string }));
 }
 
-/** One share as a sentence says it: « Famille Tremblay (whole group) », « Les Gagnon (Famille Tremblay) ». */
-export const shareLabel = (s: ShareView): string =>
-  s.kind === 'group' ? tx('share.wholeGroup', { group: s.name }) : tx('share.inGroup', { name: s.name, group: s.group });
-/** Shares as a list, for a sentence: plain text, to escape. */
-export const shareList = (list: ShareView[]): string => list.map(shareLabel).join(', ');
+/** Shares as a list, for a sentence: each by its own name, a group's, a sub-group's or a person's (« Les Giroux »). Plain text, to escape. */
+export const shareList = (list: ShareView[]): string => [...new Set(list.map(s => s.name))].join(', ');

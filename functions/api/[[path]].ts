@@ -13,7 +13,8 @@ import { t } from '../../server/i18n.ts';
 import type { ErrorResponse } from '../../shared/api.ts';
 import { sessionView, saveLang, needAccount } from '../../server/account.ts';
 import { shareOptions } from '../../server/sharing.ts';
-import { bookView, exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
+import { homeView, listView } from '../../server/lists.ts';
+import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe } from '../../server/importer.ts';
 import type { Env, Body } from '../../server/types.ts';
@@ -29,7 +30,8 @@ const on = (method: string, pattern: string, fn: Handler, raw = false): void => 
 on('GET', '/session', (env, req, b, p, lang) => sessionView(env, req, lang));
 on('PUT', '/lang', (env, req, b) => saveLang(env, req, b));
 
-on('GET', '/recipes', (env, req) => bookView(env, req));
+on('GET', '/home', (env, req, b, p, lang) => homeView(env, req, lang));
+on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
 on('GET', '/explore', (env, req) => exploreView(env, req));
 on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOptions(env, await needAccount(env, req), lang)));
 on('POST', '/recipes', (env, req, b, p, lang) => createRecipe(env, req, b, lang));

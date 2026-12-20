@@ -49,6 +49,8 @@ after(() => {
 const JULES = 't-jules', FANNY = 't-fan', SAM = 't-sam', LEA = 't-lea', MAX = 't-max', ZOE = 't-zoe';
 /** Changes Potluck's database while the app runs: someone joins or leaves a group or a family. */
 const potluck = sql => wrangler('d1', 'execute', 'PL', '--command', sql);
+/** One page of a list (GET /api/recipes), for someone, with a query string. */
+const list = async (who, qs = '') => (await ok('GET', '/recipes' + (qs ? '?' + qs : ''), null, who)).recipes;
 const group = id => ({ kind: 'group', id }), family = id => ({ kind: 'family', id }), person = id => ({ kind: 'member', id });
 async function api(method, path, body, who, extra = {}) {
   const headers = { 'content-type': 'application/json', 'accept-language': 'fr', ...extra };
@@ -96,16 +98,15 @@ test('writing a recipe needs an account and a title; the fields are cleaned', as
 
 test('a private recipe: only its owner sees it', async () => {
   for (const who of [undefined, FANNY, SAM]) assert.equal((await api('GET', '/recipes/' + R.tarte, null, who)).status, 404);
-  assert.deepEqual((await ok('GET', '/recipes', null, JULES)).mine.map(r => r.title), ['Tarte au sucre']);
-  assert.deepEqual((await ok('GET', '/recipes', null, FANNY)).family, []);
+  assert.deepEqual((await list(JULES, 'filter=mine')).map(r => r.title), ['Tarte au sucre']);
+  assert.deepEqual(await list(FANNY), []);
   assert.equal((await api('GET', '/recipes')).status, 401);
 });
 
 test('shared with a group: its active members read it, only the owner changes it', async () => {
   const v = await ok('GET', '/recipes/' + R.tarte, null, JULES);
   await ok('PUT', '/recipes/' + R.tarte, { ...v, readers: [group('PG')] }, JULES);
-  const f = await ok('GET', '/recipes', null, FANNY);
-  assert.deepEqual(f.family.map(r => [r.title, r.author, r.shared, r.mine]), [['Tarte au sucre', 'Jules', true, false]]);
+  assert.deepEqual((await list(FANNY)).map(r => [r.title, r.author, r.shared, r.mine]), [['Tarte au sucre', 'Jules', true, false]]);
   const seen = await ok('GET', '/recipes/' + R.tarte, null, FANNY);
   assert.deepEqual(seen.readers, [{ kind: 'group', name: 'Famille Tremblay', group: 'Famille Tremblay' }], 'the ids are the owner’s business');
   assert.deepEqual(seen.editors, []);
@@ -166,7 +167,7 @@ test('shared with a family: its members read it; a newcomer to the family gains 
   const id = (await ok('POST', '/recipes', { title: 'Pâté chinois', readers: [family('f-gagnon')] }, JULES)).id;
   const lea = await ok('GET', '/recipes/' + id, null, LEA);
   assert.deepEqual(lea.readers, [{ kind: 'family', name: 'Les Gagnon', group: 'Famille Tremblay' }]);
-  const inBook = async who => (await ok('GET', '/recipes', null, who)).family.some(r => r.id === id);
+  const inBook = async who => (await list(who)).some(r => r.id === id);
   assert.ok(await inBook(LEA), 'in her book, with what the family shares');
   for (const who of [FANNY, MAX, ZOE, SAM]) assert.equal((await api('GET', '/recipes/' + id, null, who)).status, 404, 'the rest of the group does not');
   potluck(`INSERT INTO member_families (member_id,family_id) VALUES ('m-zoe','f-gagnon')`);
@@ -226,7 +227,7 @@ test('editors: whom the owner lets edit, by group, family or person; they change
   assert.equal((await api('GET', '/recipes/' + id, null, FANNY)).status, 404, 'no longer an editor, and not a reader');
   assert.equal((await ok('GET', '/recipes/' + id, null, LEA)).canEdit, true);
   await ok('PUT', '/recipes/' + id, { ...after, title: 'Par Léa' }, LEA);
-  assert.ok((await ok('GET', '/recipes', null, LEA)).family.some(r => r.id === id && r.title === 'Par Léa'), 'in her book');
+  assert.ok((await list(LEA)).some(r => r.id === id && r.title === 'Par Léa'), 'in her recipes');
   await ok('PUT', '/recipes/' + id, { ...after, editors: [group('PG')] }, JULES);
   for (const who of [FANNY, MAX, ZOE]) await ok('PUT', '/recipes/' + id, { ...after, title: 'Par ' + who }, who);
   assert.equal((await api('PUT', '/recipes/' + id, { title: 'X' }, SAM)).status, 404, 'a former member, not even a reader');
@@ -247,6 +248,64 @@ test('the sharing picker: my groups, their families and their active people, me 
     ['PG', 'Famille Tremblay', ['Les Gagnon', 'Les Roy'], ['Fanny', 'Léa', 'Max', 'Zoé']]
   ]);
   assert.deepEqual(await ok('GET', '/share-options', null, SAM), []);
+});
+
+test('the home page and the lists: filters, categories with a count and a photo, pages', async () => {
+  // Zoé's recipes: three desserts (one with a photo), a soup, one without a tag; one public, one shared with her group,
+  // one with a sub-group she is not in.
+  const mk = body => ok('POST', '/recipes', body, ZOE).then(r => r.id);
+  const z = {
+    brownies: await mk({ title: 'Brownies', tags: 'dessert', readers: [group('PG')] }),
+    flan: await mk({ title: 'Flan', tags: 'dessert, été', public: true }),
+    crepes: await mk({ title: 'crêpes', tags: 'dessert', readers: [family('f-gagnon')] }),
+    soupe: await mk({ title: 'Soupe aux pois', tags: 'soupe' }),
+    pain: await mk({ title: 'Pain' })
+  };
+  assert.equal((await putPhoto(z.flan, ZOE, PNG)).status, 200);
+  const home = await ok('GET', '/home?filter=mine', null, ZOE);
+  assert.equal(home.total, 5);
+  assert.equal((await ok('GET', '/home', null, ZOE)).total, 7, 'all: hers and the two shared with her group');
+  assert.deepEqual(home.categories.map(c => [c.tag, c.count, c.photo && c.photo.split('?')[0]]), [
+    ['dessert', 3, `/api/recipes/${z.flan}/photo`], ['été', 1, `/api/recipes/${z.flan}/photo`], ['soupe', 1, null], ['', 1, null]]);
+  const latestFirst = list => list.every((r, i) => !i || list[i - 1].updated >= r.updated);
+  assert.equal(home.recent.length, 5);
+  assert.ok(latestFirst(home.recent), 'the latest changed first');
+  assert.deepEqual(home.filters, [{ id: 'PG', name: 'Famille Tremblay', subgroups: [{ id: 'f-gagnon', name: 'Les Gagnon' }] }]);
+
+  // A list: one category, by title, a page at a time.
+  const p1 = await ok('GET', '/recipes?filter=mine&tag=dessert&limit=2', null, ZOE);
+  assert.deepEqual(p1.recipes.map(r => r.title), ['Brownies', 'crêpes'], 'by title, case aside');
+  assert.ok(p1.filters, 'the first page has the filters');
+  const p2 = await ok('GET', `/recipes?filter=mine&tag=dessert&limit=2&cursor=${encodeURIComponent(p1.next)}`, null, ZOE);
+  assert.deepEqual([p2.recipes.map(r => r.title), p2.next, p2.filters], [['Flan'], null, undefined]);
+  assert.deepEqual((await list(ZOE, 'filter=mine&tag=')).map(r => r.title), ['Pain'], 'no tag');
+  assert.deepEqual((await list(ZOE, 'q=POIS')).map(r => r.title), ['Soupe aux pois']);
+  const r1 = await ok('GET', '/recipes?filter=mine&sort=recent&limit=3', null, ZOE);
+  const r2 = await ok('GET', `/recipes?filter=mine&sort=recent&limit=3&cursor=${encodeURIComponent(r1.next)}`, null, ZOE);
+  const all = [...r1.recipes, ...r2.recipes];
+  assert.deepEqual([all.length, new Set(all.map(r => r.id)).size, r2.next], [5, 5, null], 'every recipe once, across pages');
+  assert.ok(latestFirst(all));
+  assert.equal((await api('GET', '/recipes?cursor=nope', null, ZOE)).body.code, 'list.badCursor');
+
+  // Filters for others: a group shows what is shared in it; a sub-group, what is shared with it; others' public ones.
+  const titles = async (who, qs) => (await list(who, qs)).map(r => r.title);
+  assert.deepEqual(await titles(LEA, 'filter=s:f-gagnon'), ['crêpes']);
+  const inGroup = await titles(LEA, 'filter=g:PG');
+  assert.ok(inGroup.includes('Brownies') && inGroup.includes('crêpes') && !inGroup.includes('Flan'), inGroup.join());
+  const fanny = await titles(FANNY, 'filter=g:PG');
+  assert.ok(fanny.includes('Brownies') && !fanny.includes('crêpes'), 'not a sub-group she is not in');
+  assert.ok((await titles(FANNY, 'filter=public')).includes('Flan'));
+  assert.ok(!(await titles(FANNY)).includes('Flan'), 'all: hers and those shared with her, not every public recipe');
+  assert.deepEqual((await ok('GET', '/home?filter=s:f-gagnon', null, LEA)).categories.map(c => c.tag), ['dessert'], 'the filter narrows the categories');
+  for (const f of ['g:AUTRE', 's:f-bureau', 's:nope', 'everything']) assert.equal((await api('GET', '/recipes?filter=' + f, null, LEA)).body.code, 'list.badFilter', f);
+  assert.equal((await api('GET', '/home')).status, 401);
+  assert.ok((await ok('GET', '/recipes?filter=public')).recipes.some(r => r.id === z.flan), 'public needs no account');
+
+  // A recipe's tags change its categories.
+  await ok('PUT', '/recipes/' + z.soupe, { title: 'Soupe aux pois', tags: 'dessert' }, ZOE);
+  assert.deepEqual((await ok('GET', '/home?filter=mine', null, ZOE)).categories.map(c => [c.tag, c.count]), [['dessert', 4], ['été', 1], ['', 1]]);
+  for (const id of Object.values(z)) await ok('DELETE', '/recipes/' + id, null, ZOE);
+  assert.equal((await ok('GET', '/home?filter=mine', null, ZOE)).total, 0);
 });
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201e2b5b1a20000000049454e44ae426082', 'hex');
