@@ -3,7 +3,8 @@
 // and skipped when too big. The type is read from the bytes, never from what the sender says.
 import { LIMITS } from '../shared/recipe.ts';
 import { json, fail, safeUrl } from './util.ts';
-import { account, needAccount, groupIds } from './account.ts';
+import { account, needAccount } from './account.ts';
+import { editableRecipe, reach, readRecipe } from './sharing.ts';
 import type { Env, RecipeRow } from './types.ts';
 
 /** The photo's address (its version makes a new photo a new address), or null. */
@@ -28,15 +29,14 @@ async function store(env: Env, id: string, bytes: Uint8Array): Promise<void> {
     env.DB.prepare('UPDATE recipes SET photo=photo+1 WHERE id=?').bind(id)
   ]);
 }
-async function mine(env: Env, req: Request, id: string): Promise<void> {
-  const me = await needAccount(env, req);
-  const r = await env.DB.prepare('SELECT owner FROM recipes WHERE id=?').bind(id).first<{ owner: string }>() || fail(404, 'recipe.notFound');
-  if (r.owner !== me.id) fail(403, 'recipe.ownerOnly');
+/** The photo is part of the content: its owner and its editors change it. */
+async function editable(env: Env, req: Request, id: string): Promise<void> {
+  await editableRecipe(env, id, await needAccount(env, req));
 }
 
 /** PUT /api/recipes/:id/photo: the image's bytes as the body. */
 export async function putPhoto(env: Env, req: Request, id: string): Promise<Response> {
-  await mine(env, req, id);
+  await editable(env, req, id);
   const size = Number(req.headers.get('content-length') || 0);
   if (size > LIMITS.photoBytes) fail(413, 'photo.tooBig');
   await store(env, id, new Uint8Array(await req.arrayBuffer()));
@@ -44,7 +44,7 @@ export async function putPhoto(env: Env, req: Request, id: string): Promise<Resp
 }
 /** DELETE /api/recipes/:id/photo */
 export async function deletePhoto(env: Env, req: Request, id: string): Promise<Response> {
-  await mine(env, req, id);
+  await editable(env, req, id);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM photos WHERE recipe_id=?').bind(id),
     env.DB.prepare('UPDATE recipes SET photo=0 WHERE id=?').bind(id)
@@ -53,16 +53,8 @@ export async function deletePhoto(env: Env, req: Request, id: string): Promise<R
 }
 /** GET /api/recipes/:id/photo: for whoever may read the recipe. Its address changes with it, so it is cached long. */
 export async function getPhoto(env: Env, req: Request, id: string): Promise<Response> {
-  const r = await env.DB.prepare('SELECT id, owner, public FROM recipes WHERE id=?').bind(id).first<Pick<RecipeRow, 'id' | 'owner' | 'public'>>() || fail(404, 'recipe.notFound');
-  if (!r.public) {
-    const me = await account(env, req);
-    let ok = !!me && me.id === r.owner;
-    if (!ok && me) {
-      const groups = await groupIds(env, me);
-      ok = !!groups.length && !!await env.DB.prepare(`SELECT 1 FROM recipe_groups WHERE recipe_id=? AND group_id IN (${groups.map(() => '?').join(',')})`).bind(id, ...groups).first();
-    }
-    if (!ok) fail(404, 'recipe.notFound');
-  }
+  const r = await env.DB.prepare('SELECT public FROM recipes WHERE id=?').bind(id).first<Pick<RecipeRow, 'public'>>() || fail(404, 'recipe.notFound');
+  if (!r.public) { const me = await account(env, req); await readRecipe(env, id, me, await reach(env, me)); }
   const p = await env.DB.prepare('SELECT type, data FROM photos WHERE recipe_id=?').bind(id).first<{ type: string; data: ArrayBuffer | number[] }>() || fail(404, 'photo.none');
   const body = p.data instanceof ArrayBuffer ? p.data : new Uint8Array(p.data);
   return new Response(body, { headers: { 'content-type': p.type, 'cache-control': `${r.public ? 'public' : 'private'}, max-age=31536000, immutable`, 'x-content-type-options': 'nosniff' } });

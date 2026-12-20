@@ -1,0 +1,26 @@
+// Popote's migrations on an empty SQLite database, in order: the shares made before finer sharing are kept.
+// Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readdirSync, readFileSync } from 'node:fs';
+
+const DIR = new URL('../migrations/', import.meta.url);
+const files = readdirSync(DIR).filter(f => f.endsWith('.sql')).sort();
+const run = (db: DatabaseSync, f: string): void => { db.exec(readFileSync(new URL(f, DIR), 'utf8')); };
+
+test('0004: the groups a recipe was shared with become whole-group read shares', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const f of files.filter(f => f < '0004')) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}'), ('r2','a1','A','Deux','${t}','${t}');
+    INSERT INTO recipe_groups (recipe_id, group_id) VALUES ('r1','g1'), ('r1','g2'), ('r2','g1');`);
+  for (const f of files.filter(f => f >= '0004')) run(db, f);
+  assert.deepEqual(db.prepare('SELECT recipe_id, role, kind, target, group_id FROM recipe_shares ORDER BY recipe_id, target').all().map(r => ({ ...r })), [
+    { recipe_id: 'r1', role: 'read', kind: 'group', target: 'g1', group_id: 'g1' },
+    { recipe_id: 'r1', role: 'read', kind: 'group', target: 'g2', group_id: 'g2' },
+    { recipe_id: 'r2', role: 'read', kind: 'group', target: 'g1', group_id: 'g1' }
+  ]);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='recipe_groups'").get()?.n, 0, 'the old table is gone');
+  assert.throws(() => db.exec("INSERT INTO recipe_shares VALUES ('r1','own','group','g3','g3')"), /CHECK/);
+});

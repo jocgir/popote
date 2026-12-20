@@ -21,12 +21,18 @@ before(async () => {
   wrangler('d1', 'migrations', 'apply', 'DB');
   wrangler('d1', 'execute', 'PL', '--file', 'node_modules/descaps-common/schema.sql');
   // Made-up people: Jules and Fanny are in the Tremblay group; Jules is also in another group; Sam is in none.
+  // Léa, Max and Zoé are in the Tremblay group too: Léa in its Gagnon family, Max and Zoé in no family (yet).
+  const people = [['jules', 'jules'], ['fan', 'fan'], ['sam', 'sam'], ['lea', 'lea'], ['max', 'max'], ['zoe', 'zoe']];
   wrangler('d1', 'execute', 'PL', '--command', `INSERT INTO groups (id,name,created,created_by) VALUES ('PG','Famille Tremblay',${C},'acc-jules'), ('AUTRE','Bureau',${C},NULL);
-    INSERT INTO accounts (id,email,created) VALUES ('acc-jules','jules@exemple.test',${C}), ('acc-fan','fan@exemple.test',${C}), ('acc-sam','sam@exemple.test',${C});
-    INSERT INTO sessions (hash,account_id,created,seen,agent) VALUES ('${hash('t-jules')}','acc-jules',${C},${C},NULL), ('${hash('t-fan')}','acc-fan',${C},${C},NULL), ('${hash('t-sam')}','acc-sam',${C},${C},NULL);
+    INSERT INTO accounts (id,email,created) VALUES ${people.map(([a, e]) => `('acc-${a}','${e}@exemple.test',${C})`).join(', ')};
+    INSERT INTO sessions (hash,account_id,created,seen,agent) VALUES ${people.map(([a]) => `('${hash('t-' + a)}','acc-${a}',${C},${C},NULL)`).join(', ')};
     INSERT INTO members (id,group_id,name,email,account_id,is_admin,active,in_memory,created) VALUES
       ('m-jules','PG','Jules','jules@exemple.test','acc-jules',1,1,0,${C}), ('m-fan','PG','Fanny','fan@exemple.test',NULL,0,1,0,${C}),
-      ('m-ailleurs','AUTRE','Jules','jules@exemple.test',NULL,1,1,0,${C}), ('m-parti','PG','Sam','sam@exemple.test',NULL,0,0,0,${C});`);
+      ('m-ailleurs','AUTRE','Jules','jules@exemple.test',NULL,1,1,0,${C}), ('m-parti','PG','Sam','sam@exemple.test',NULL,0,0,0,${C}),
+      ('m-lea','PG','Léa','lea@exemple.test',NULL,0,1,0,${C}), ('m-max','PG','Max','max@exemple.test',NULL,0,1,0,${C}),
+      ('m-zoe','PG','Zoé','zoe@exemple.test',NULL,0,1,0,${C}), ('m-bob','AUTRE','Bob',NULL,NULL,0,1,0,${C});
+    INSERT INTO families (id,group_id,name,pos) VALUES ('f-gagnon','PG','Les Gagnon',1), ('f-roy','PG','Les Roy',2), ('f-bureau','AUTRE','Équipe',1);
+    INSERT INTO member_families (member_id,family_id) VALUES ('m-lea','f-gagnon'), ('m-jules','f-roy'), ('m-bob','f-bureau');`);
   server = spawn('npx', ['wrangler', 'pages', 'dev', 'public', '--ip', '127.0.0.1', '--port', String(PORT), '--persist-to', DIR,
     '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
   for (let i = 0; i < 120; i++) {
@@ -40,7 +46,10 @@ after(() => {
   rmSync(DIR, { recursive: true, force: true });
 });
 
-const JULES = 't-jules', FANNY = 't-fan', SAM = 't-sam';
+const JULES = 't-jules', FANNY = 't-fan', SAM = 't-sam', LEA = 't-lea', MAX = 't-max', ZOE = 't-zoe';
+/** Changes Potluck's database while the app runs: someone joins or leaves a group or a family. */
+const potluck = sql => wrangler('d1', 'execute', 'PL', '--command', sql);
+const group = id => ({ kind: 'group', id }), family = id => ({ kind: 'family', id }), person = id => ({ kind: 'member', id });
 async function api(method, path, body, who, extra = {}) {
   const headers = { 'content-type': 'application/json', 'accept-language': 'fr', ...extra };
   if (who) headers.cookie = `pl_session=${who}`;
@@ -94,13 +103,17 @@ test('a private recipe: only its owner sees it', async () => {
 
 test('shared with a group: its active members read it, only the owner changes it', async () => {
   const v = await ok('GET', '/recipes/' + R.tarte, null, JULES);
-  await ok('PUT', '/recipes/' + R.tarte, { ...v, groups: ['PG'] }, JULES);
+  await ok('PUT', '/recipes/' + R.tarte, { ...v, readers: [group('PG')] }, JULES);
   const f = await ok('GET', '/recipes', null, FANNY);
   assert.deepEqual(f.family.map(r => [r.title, r.author, r.shared, r.mine]), [['Tarte au sucre', 'Jules', true, false]]);
   const seen = await ok('GET', '/recipes/' + R.tarte, null, FANNY);
-  assert.deepEqual(seen.groupNames, ['Famille Tremblay']);
-  assert.deepEqual(seen.groups, [], 'the group ids are the owner’s business');
-  assert.equal((await api('PUT', '/recipes/' + R.tarte, { title: 'Volée' }, FANNY)).status, 403);
+  assert.deepEqual(seen.readers, [{ kind: 'group', name: 'Famille Tremblay', group: 'Famille Tremblay' }], 'the ids are the owner’s business');
+  assert.deepEqual(seen.editors, []);
+  assert.equal(seen.canEdit, false);
+  assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).readers, [{ kind: 'group', name: 'Famille Tremblay', group: 'Famille Tremblay', id: 'PG' }]);
+  const put = await api('PUT', '/recipes/' + R.tarte, { title: 'Volée' }, FANNY);
+  assert.equal(put.status, 403);
+  assert.equal(put.body.code, 'recipe.cannotEdit');
   assert.equal((await api('DELETE', '/recipes/' + R.tarte, null, FANNY)).status, 403);
   assert.equal((await api('GET', '/recipes/' + R.tarte, null, SAM)).status, 404, 'a former member no longer sees it');
   assert.equal((await api('PUT', '/recipes/' + R.tarte, { title: 'X' }, SAM)).status, 404, 'nor learns it exists');
@@ -108,10 +121,18 @@ test('shared with a group: its active members read it, only the owner changes it
 
 test('one shares only with one’s own groups', async () => {
   const id = (await ok('POST', '/recipes', { title: 'Soupe' }, FANNY)).id;
-  const r = await api('PUT', '/recipes/' + id, { title: 'Soupe', groups: ['AUTRE'] }, FANNY);
+  const r = await api('PUT', '/recipes/' + id, { title: 'Soupe', readers: [group('AUTRE')] }, FANNY);
   assert.equal(r.status, 403);
   assert.equal(r.body.code, 'recipe.badGroup');
-  assert.equal((await api('POST', '/recipes', { title: 'Soupe', groups: ['nope'] }, FANNY)).status, 403);
+  assert.equal((await api('POST', '/recipes', { title: 'Soupe', readers: [group('nope')] }, FANNY)).status, 403);
+  // Nor with a family or a person of a group one is not in, as a reader or as an editor.
+  assert.equal((await api('PUT', '/recipes/' + id, { title: 'Soupe', readers: [family('f-bureau')] }, FANNY)).body.code, 'recipe.badGroup');
+  assert.equal((await api('PUT', '/recipes/' + id, { title: 'Soupe', editors: [person('m-bob')] }, FANNY)).body.code, 'recipe.badGroup');
+  assert.equal((await api('PUT', '/recipes/' + id, { title: 'Soupe', readers: [{ kind: 'everyone', id: 'PG' }] }, FANNY)).body.code, 'recipe.badShare');
+  assert.equal((await api('PUT', '/recipes/' + id, { title: 'Soupe', readers: [{ kind: 'group' }] }, FANNY)).body.code, 'recipe.badShare');
+  // A family or a person no longer in Potluck (deleted, gone) is dropped, not refused.
+  await ok('PUT', '/recipes/' + id, { title: 'Soupe', readers: [family('f-gone'), person('m-parti'), person('m-lea')] }, FANNY);
+  assert.deepEqual((await ok('GET', '/recipes/' + id, null, FANNY)).readers.map(s => s.id), ['m-lea']);
   await ok('DELETE', '/recipes/' + id, null, FANNY);
 });
 
@@ -119,7 +140,7 @@ test('public: read by anyone, listed and searched in Explore', async () => {
   R.chili = (await ok('POST', '/recipes', { title: 'Chili du dimanche', public: true, ingredients: ['1 kg de bœuf haché', '2 boîtes de haricots'] }, SAM)).id;
   const anon = await ok('GET', '/recipes/' + R.chili);
   assert.equal(anon.mine, false);
-  assert.deepEqual(anon.groupNames, []);
+  assert.deepEqual([anon.readers, anon.editors, anon.canEdit], [[], [], false]);
   assert.deepEqual((await ok('GET', '/explore')).recipes.map(r => r.title), ['Chili du dimanche']);
   assert.deepEqual((await ok('GET', '/explore?q=HARICOTS')).recipes.map(r => r.id), [R.chili], 'found by an ingredient');
   assert.deepEqual((await ok('GET', '/explore?q=sucre')).recipes, [], 'a private or family recipe is never listed');
@@ -136,9 +157,96 @@ test('my version: a private copy that links to the original, shown on it to thos
   assert.deepEqual(v.parent, { id: R.tarte, title: 'Tarte au sucre', author: 'Jules' });
   assert.deepEqual(v.ingredients, [{ q: 1, t: 'abaisse' }, '', { q: 1, u: 'cup', t: 'cassonade' }, 'Garniture :', { q: 0.5, u: 'cup', t: 'crème' }]);
   assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).variants, [], 'a private variant stays private');
-  await ok('PUT', '/recipes/' + c.id, { ...v, title: 'Tarte au sucre de Fanny', groups: ['PG'] }, FANNY);
+  await ok('PUT', '/recipes/' + c.id, { ...v, title: 'Tarte au sucre de Fanny', readers: [group('PG')] }, FANNY);
   assert.deepEqual((await ok('GET', '/recipes/' + R.tarte, null, JULES)).variants, [{ id: c.id, title: 'Tarte au sucre de Fanny', author: 'Fanny' }]);
   assert.equal((await api('POST', `/recipes/${R.tarte}/copy`, null, SAM)).status, 404, 'only what one may see');
+});
+
+test('shared with a family: its members read it; a newcomer to the family gains access, one who leaves loses it', async () => {
+  const id = (await ok('POST', '/recipes', { title: 'Pâté chinois', readers: [family('f-gagnon')] }, JULES)).id;
+  const lea = await ok('GET', '/recipes/' + id, null, LEA);
+  assert.deepEqual(lea.readers, [{ kind: 'family', name: 'Les Gagnon', group: 'Famille Tremblay' }]);
+  const inBook = async who => (await ok('GET', '/recipes', null, who)).family.some(r => r.id === id);
+  assert.ok(await inBook(LEA), 'in her book, with what the family shares');
+  for (const who of [FANNY, MAX, ZOE, SAM]) assert.equal((await api('GET', '/recipes/' + id, null, who)).status, 404, 'the rest of the group does not');
+  potluck(`INSERT INTO member_families (member_id,family_id) VALUES ('m-zoe','f-gagnon')`);
+  assert.equal((await api('GET', '/recipes/' + id, null, ZOE)).status, 200, 'a newcomer to the family');
+  potluck(`DELETE FROM member_families WHERE member_id='m-lea'`);
+  assert.equal((await api('GET', '/recipes/' + id, null, LEA)).status, 404, 'one who left the family');
+  assert.ok(!await inBook(LEA));
+  potluck(`INSERT INTO member_families (member_id,family_id) VALUES ('m-lea','f-gagnon'); DELETE FROM member_families WHERE member_id='m-zoe'`);
+  // Inactive in the group: out of its families too.
+  potluck(`UPDATE members SET active=0 WHERE id='m-lea'`);
+  assert.equal((await api('GET', '/recipes/' + id, null, LEA)).status, 404, 'one who left the group');
+  potluck(`UPDATE members SET active=1 WHERE id='m-lea'`);
+  await ok('DELETE', '/recipes/' + id, null, JULES);
+});
+
+test('shared with people: they read it, the rest of their group does not; one who leaves the group loses it', async () => {
+  const id = (await ok('POST', '/recipes', { title: 'Galettes', readers: [person('m-max'), person('m-zoe')] }, JULES)).id;
+  for (const who of [MAX, ZOE]) assert.equal((await api('GET', '/recipes/' + id, null, who)).status, 200);
+  for (const who of [FANNY, LEA]) assert.equal((await api('GET', '/recipes/' + id, null, who)).status, 404);
+  assert.deepEqual((await ok('GET', '/recipes/' + id, null, MAX)).readers.map(s => [s.kind, s.name]), [['member', 'Max'], ['member', 'Zoé']]);
+  potluck(`UPDATE members SET active=0 WHERE id='m-max'`);
+  assert.equal((await api('GET', '/recipes/' + id, null, MAX)).status, 404);
+  assert.deepEqual((await ok('GET', '/recipes/' + id, null, JULES)).readers.map(s => s.id), ['m-zoe'], 'a former member is not listed');
+  potluck(`UPDATE members SET active=1 WHERE id='m-max'`);
+  // A mix: a group, a family of another group and a person; a reader sees only the names of their own groups.
+  await ok('PUT', '/recipes/' + id, { title: 'Galettes', readers: [group('AUTRE'), family('f-gagnon'), person('m-max')] }, JULES);
+  assert.deepEqual((await ok('GET', '/recipes/' + id, null, JULES)).readers.map(s => s.id), ['AUTRE', 'f-gagnon', 'm-max']);
+  assert.deepEqual((await ok('GET', '/recipes/' + id, null, LEA)).readers.map(s => s.name), ['Les Gagnon', 'Max'], 'not the Bureau, not her group');
+  assert.equal((await api('GET', '/recipes/' + id, null, ZOE)).status, 404);
+  await ok('DELETE', '/recipes/' + id, null, JULES);
+});
+
+test('editors: whom the owner lets edit, by group, family or person; they change the content only', async () => {
+  const id = (await ok('POST', '/recipes', { title: 'Sucre à la crème', readers: [group('PG')], editors: [person('m-fan')] }, JULES)).id;
+  const f = await ok('GET', '/recipes/' + id, null, FANNY);
+  assert.equal(f.canEdit, true);
+  assert.equal(f.mine, false);
+  assert.deepEqual(f.editors, [{ kind: 'member', name: 'Fanny', group: 'Famille Tremblay' }]);
+  assert.equal((await ok('GET', '/recipes/' + id, null, LEA)).canEdit, false, 'a reader only reads');
+  // Fanny edits the content; what she sends for its author, sharing, editors and public is ignored.
+  await ok('PUT', '/recipes/' + id, { ...f, title: 'Sucre à la crème de grand-maman', steps: ['Bouillir.'], author: 'Fanny', public: true, readers: [], editors: [person('m-lea')] }, FANNY);
+  const after = await ok('GET', '/recipes/' + id, null, JULES);
+  assert.equal(after.title, 'Sucre à la crème de grand-maman');
+  assert.deepEqual(after.steps, ['Bouillir.']);
+  assert.equal(after.author, 'Jules');
+  assert.equal(after.public, false);
+  assert.deepEqual(after.readers.map(s => s.id), ['PG']);
+  assert.deepEqual(after.editors.map(s => s.id), ['m-fan']);
+  assert.equal((await putPhoto(id, FANNY, PNG)).status, 200, 'an editor changes the photo');
+  assert.equal((await putPhoto(id, LEA, PNG)).status, 403);
+  const del = await api('DELETE', '/recipes/' + id, null, FANNY);
+  assert.equal(del.status, 403, 'only the owner deletes it');
+  assert.equal(del.body.code, 'recipe.ownerOnly');
+  for (const who of [LEA, MAX]) assert.equal((await api('PUT', '/recipes/' + id, { title: 'X' }, who)).body.code, 'recipe.cannotEdit');
+  // By family, then by the whole group; an editor reads it even when it is not shared with them.
+  await ok('PUT', '/recipes/' + id, { ...after, readers: [], editors: [family('f-gagnon')] }, JULES);
+  assert.equal((await api('GET', '/recipes/' + id, null, FANNY)).status, 404, 'no longer an editor, and not a reader');
+  assert.equal((await ok('GET', '/recipes/' + id, null, LEA)).canEdit, true);
+  await ok('PUT', '/recipes/' + id, { ...after, title: 'Par Léa' }, LEA);
+  assert.ok((await ok('GET', '/recipes', null, LEA)).family.some(r => r.id === id && r.title === 'Par Léa'), 'in her book');
+  await ok('PUT', '/recipes/' + id, { ...after, editors: [group('PG')] }, JULES);
+  for (const who of [FANNY, MAX, ZOE]) await ok('PUT', '/recipes/' + id, { ...after, title: 'Par ' + who }, who);
+  assert.equal((await api('PUT', '/recipes/' + id, { title: 'X' }, SAM)).status, 404, 'a former member, not even a reader');
+  // The owner leaves out readers and editors: they stay as they are.
+  await ok('PUT', '/recipes/' + id, { title: 'Sucre à la crème' }, JULES);
+  const kept = await ok('GET', '/recipes/' + id, null, JULES);
+  assert.deepEqual([kept.readers.map(s => s.id), kept.editors.map(s => s.id)], [['PG'], ['PG']]);
+  // Whoever reads it may still make their own version.
+  assert.equal((await api('POST', `/recipes/${id}/copy`, null, MAX)).status, 200);
+  await ok('DELETE', '/recipes/' + id, null, JULES);
+});
+
+test('the sharing picker: my groups, their families and their active people, me apart', async () => {
+  assert.equal((await api('GET', '/share-options')).status, 401);
+  const j = await ok('GET', '/share-options', null, JULES);
+  assert.deepEqual(j.map(g => [g.id, g.name, g.families.map(f => f.name), g.members.map(m => m.name)]), [
+    ['AUTRE', 'Bureau', ['Équipe'], ['Bob']],
+    ['PG', 'Famille Tremblay', ['Les Gagnon', 'Les Roy'], ['Fanny', 'Léa', 'Max', 'Zoé']]
+  ]);
+  assert.deepEqual(await ok('GET', '/share-options', null, SAM), []);
 });
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201e2b5b1a20000000049454e44ae426082', 'hex');
