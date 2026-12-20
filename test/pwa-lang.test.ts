@@ -27,12 +27,18 @@ test('a language without its own manifest falls back to the default one', async 
   assert.equal(manifestPath('fr'), '/manifest.fr.webmanifest');
 });
 
-test('language-dependent answers are private and revalidated; only the manifest varies', () => {
+test('the manifest is private, revalidated and varies by language; the page is revalidated and kept by the worker', () => {
   const m = byLanguage(new Response('{}'), 'application/manifest+json');
   assert.equal(m.headers.get('Cache-Control'), 'private, no-cache');
   assert.equal(m.headers.get('Vary'), 'Cookie, Accept-Language');
   assert.equal(m.headers.get('Content-Type'), 'application/manifest+json');
-  assert.equal(byLanguage(new Response('<p>'), undefined, false).headers.get('Vary'), null);
+  const page = byLanguage(new Response('<p>'), undefined, true);
+  assert.equal(page.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(page.headers.get('Vary'), null);
+  // The service worker's rule for a shell file (descaps-common's sw.js): a private answer would make every new
+  // version fail to install, and the installed app would never update.
+  const cc = page.headers.get('Cache-Control') || '';
+  assert.ok(!/\b(no-store|private)\b/.test(cc) && !/cookie/i.test(page.headers.get('Vary') || '') && !page.headers.has('Set-Cookie'));
 });
 
 test('the page gets the French manifest and the name « Popote »', async () => {

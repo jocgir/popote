@@ -12,5 +12,6 @@ export const onRequestGet: PagesFunction<PwaEnv> = async ({ request, env }) => {
     .on('title', { element: e => { if (name) e.setInnerContent(name); } })
     .on('html', { element: e => { e.setAttribute('lang', lang); } })
     .transform(page);
-  return byLanguage(rewritten, undefined, false);
+  // Kept by the service worker as the shell: revalidated, never private (server/pwa-lang.ts).
+  return byLanguage(rewritten, undefined, true);
 };

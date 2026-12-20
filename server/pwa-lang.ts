@@ -18,14 +18,16 @@ export async function langManifest(env: PwaEnv, req: Request): Promise<{ lang: L
 }
 
 /**
- * Headers for an answer that depends on the language: private and revalidated, so no shared cache mixes languages.
- * `vary` adds Vary: Cookie, Accept-Language, but not on the page: the service worker keeps it under '/' and looks it
- * up without those headers, which a Vary would make miss (and the app would stop opening offline).
+ * Headers for an answer that depends on the language: revalidated each time. The manifest is also private and varies
+ * on Cookie and Accept-Language, so no shared cache mixes languages. The page (`page`) is neither: the service worker
+ * keeps it as the app's shell, and it refuses a private answer (a new version would then never install), and it looks
+ * it up under '/' without those headers, which a Vary would make miss (the app would stop opening offline). Its
+ * language-dependent bits (title, manifest link) are set again by app.js in the page's language anyway.
  */
-export function byLanguage(res: Response, type?: string, vary = true): Response {
+export function byLanguage(res: Response, type?: string, page = false): Response {
   const out = new Response(res.body, res);
-  if (vary) out.headers.set('Vary', 'Cookie, Accept-Language');
-  out.headers.set('Cache-Control', 'private, no-cache');
+  if (!page) out.headers.set('Vary', 'Cookie, Accept-Language');
+  out.headers.set('Cache-Control', page ? 'no-cache' : 'private, no-cache');
   if (type) out.headers.set('Content-Type', type);
   return out;
 }
