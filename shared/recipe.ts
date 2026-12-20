@@ -62,6 +62,13 @@ export function cleanIngredients(raw: unknown, lang: Lang, max: number, each: nu
     out.push(item);
   }
   if (last() === '') out.pop();
+  // A short text line alone after a blank line, followed by measured lines, names the next group even without its
+  // colon (« Glace au citron » in a Recipe Keeper import): it becomes a heading, and the blank line goes.
+  for (let i = 1; i + 1 < out.length; i++) {
+    const l = out[i];
+    if (out[i - 1] === '' && typeof l === 'string' && l && !isHeading(l) && !isAlternative(l) && isMeasure(out[i + 1])
+      && l.length <= 40 && !/[\d,;.()]/.test(l)) { out.splice(i - 1, 2, l + ' :'); i--; }
+  }
   const kept = out.slice(0, max);
   if (kept[kept.length - 1] === '') kept.pop();
   return kept;

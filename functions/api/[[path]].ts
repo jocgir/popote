@@ -1,8 +1,8 @@
 // Popote: the API (Cloudflare Pages Functions + D1)
 //
 // Accounts are descaps.ca's shared accounts (descaps-common): Popote serves sign-up and sign-in itself (server/auth.ts),
-// with one session for every app of the domain, and the descaps groups are the families recipes are shared with.
-// Public recipes are read without an account.
+// with one session for every app of the domain. Recipes are shared with the descaps groups, their sub-groups and their
+// people (server/sharing.ts). Public recipes are read without an account.
 //
 // The code lives in server/ (one module per area) and shared/ (rules shared with the page). This file only routes requests.
 // Errors are { error, code }: `error` in the request's language (server/i18n.ts, locales/server/, or descaps-common's
@@ -12,9 +12,11 @@ import { json, fail, HttpError } from '../../server/util.ts';
 import { pickLang, Refusal } from 'descaps-common';
 import { t } from '../../server/i18n.ts';
 import type { ErrorResponse } from '../../shared/api.ts';
-import { sessionView, saveLang } from '../../server/account.ts';
+import { sessionView, saveLang, needAccount } from '../../server/account.ts';
 import { authStart, authCode, authPassword, authReset, authResetFinish, authSignOut, accountView, addEmail, confirmEmail, dropEmail, primaryEmail, changePassword } from '../../server/auth.ts';
-import { bookView, exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
+import { shareOptions } from '../../server/sharing.ts';
+import { homeView, listView } from '../../server/lists.ts';
+import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe } from '../../server/importer.ts';
 import type { Env, Body } from '../../server/types.ts';
@@ -42,10 +44,12 @@ on('DELETE', '/account/emails/:email', (env, req, b, { email }) => dropEmail(env
 on('PUT', '/account/emails/:email/primary', (env, req, b, { email }) => primaryEmail(env, req, email));
 on('PUT', '/account/password', (env, req, b) => changePassword(env, req, b));
 
-on('GET', '/recipes', (env, req) => bookView(env, req));
+on('GET', '/home', (env, req, b, p, lang) => homeView(env, req, lang));
+on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
 on('GET', '/explore', (env, req) => exploreView(env, req));
+on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOptions(env, await needAccount(env, req), lang)));
 on('POST', '/recipes', (env, req, b, p, lang) => createRecipe(env, req, b, lang));
-on('GET', '/recipes/:id', (env, req, b, { id }) => recipeView(env, req, id));
+on('GET', '/recipes/:id', (env, req, b, { id }, lang) => recipeView(env, req, id, lang));
 on('PUT', '/recipes/:id', (env, req, b, { id }, lang) => updateRecipe(env, req, id, b, lang));
 on('DELETE', '/recipes/:id', (env, req, b, { id }) => deleteRecipe(env, req, id));
 on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id));

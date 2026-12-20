@@ -1,5 +1,6 @@
 // Entry point: reads the address's hash and draws the matching view.
-//   (empty) my book · #family the recipes my groups share · #explore[&q=…] public recipes
+//   (empty) the recipes' home page · #c=<tag> a category · #q=… a search · #all every recipe (each with &f=<filter>)
+//   #explore[&q=…] public recipes
 //   #r=… a recipe · #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 import { app } from './dom.ts';
@@ -8,7 +9,7 @@ import { isLang } from 'descaps-common/i18n';
 import { lang, setLang, useLang, tx } from './lang.ts';
 import { api } from './api.ts';
 import { known } from './session.ts';
-import { viewList } from './home.ts';
+import { viewRecipes, viewExplore, placeFrom } from './home.ts';
 import { viewRecipe } from './recipe.ts';
 import { viewEdit } from './edit.ts';
 import { viewImport } from './keeper.ts';
@@ -25,9 +26,8 @@ function route(): void {
   if (h.has('import')) { viewImport(); return; }
   if (h.has('signin')) { viewSignIn(); return; }
   if (h.has('account')) { viewAccount(); return; }
-  if (h.has('family')) { viewList('family'); return; }
-  if (h.has('explore')) { viewList('explore', h.get('q') || ''); return; }
-  viewList('mine');
+  if (h.has('explore')) { viewExplore(h.get('q') || ''); return; }
+  viewRecipes(placeFrom(h));
 }
 setRouter(route);
 addEventListener('hashchange', route);

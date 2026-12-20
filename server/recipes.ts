@@ -1,64 +1,30 @@
 // The recipes: an account's book, what its groups share, public ones, and each recipe.
 //
-// Who reads a recipe: its owner; the active members of a group it is shared with (recipe_groups); anyone when it is
-// public. Only its owner changes or deletes it. Anyone who reads it may make their own version (a variant): a private
-// copy in their book, which keeps a link to the original (parent). A recipe the reader may not see answers 404, as if
-// it did not exist.
-import type { BookView, Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
+// Who reads and who edits a recipe is in sharing.ts: its owner; anyone when it is public; the groups, families and
+// people it is shared with; and those the owner lets edit it. Anyone who reads it may make their own version (a
+// variant): a private copy in their book, which keeps a link to the original (parent). A recipe the reader may not see
+// answers 404, as if it did not exist.
+import type { Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
 import { LIMITS, cleanIngredients, cleanLines, cleanTags } from '../shared/recipe.ts';
 import { accountLang, isLang, type Lang } from 'descaps-common';
 import { guessLang } from '../shared/units.ts';
 import { servingsOf } from '../shared/quantity.ts';
-import { json, fail, now, rid, clip, safeUrl, num, placeholders, parseList, parseIngredients } from './util.ts';
-import { account, needAccount, groupIds, groupNames, displayName, type Account } from './account.ts';
+import { json, fail, now, rid, clip, safeUrl, num, parseList, parseIngredients } from './util.ts';
+import { account, needAccount, displayName, type Account } from './account.ts';
+import { reach, readable, readRecipe, editableRecipe, ownRecipe, shareRows, chosenShares, shareStmts, shareViews, type ShareRow } from './sharing.ts';
 import { fetchPhoto, photoAddress } from './photos.ts';
 import type { Body, Env, RecipeRow } from './types.ts';
 
-/** Recipes per account: plenty for a family book, a bound for the database. */
+/** Recipes per account: plenty for a family's recipes, a bound for the database. */
 export const MAX_RECIPES = 3000;
-const CARD_COLUMNS = 'r.id, r.owner, r.author, r.title, r.summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated';
-type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
+export const CARD_COLUMNS = 'r.id, r.owner, r.author, r.title, r.summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated';
+export type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
 
 const total = (r: Pick<RecipeRow, 'prep' | 'cook'>): number | null => (r.prep || r.cook ? (r.prep || 0) + (r.cook || 0) : null);
-const card = (r: CardRow, me: Account | null): RecipeCard => ({
+export const card = (r: CardRow, me: Account | null): RecipeCard => ({
   id: r.id, title: r.title, summary: r.summary, author: r.author, tags: parseList(r.tags), photo: photoAddress(r),
   time: total(r), public: !!r.public, shared: !!r.shared, mine: !!me && r.owner === me.id, updated: r.updated
 });
-
-/** The SQL condition « the reader may see r », and its values: owner, public, or shared with one of their groups. */
-function readable(me: Account | null, groups: string[]): { where: string; binds: string[] } {
-  const parts = ['r.public=1'], binds: string[] = [];
-  if (me) { parts.push('r.owner=?'); binds.push(me.id); }
-  if (groups.length) { parts.push(`r.id IN (SELECT recipe_id FROM recipe_groups WHERE group_id IN (${placeholders(groups.length)}))`); binds.push(...groups); }
-  return { where: `(${parts.join(' OR ')})`, binds };
-}
-/** A recipe the reader may see, or 404. */
-async function readRecipe(env: Env, id: string, me: Account | null, groups: string[]): Promise<RecipeRow> {
-  const { where, binds } = readable(me, groups);
-  return await env.DB.prepare(`SELECT r.* FROM recipes r WHERE r.id=? AND ${where}`).bind(id, ...binds).first<RecipeRow>() || fail(404, 'recipe.notFound');
-}
-/** A recipe of mine, or 404 (someone else's, readable or not, answers 403). */
-async function ownRecipe(env: Env, id: string, me: Account): Promise<RecipeRow> {
-  const r = await env.DB.prepare('SELECT * FROM recipes WHERE id=?').bind(id).first<RecipeRow>() || fail(404, 'recipe.notFound');
-  if (r.owner !== me.id) {
-    await readRecipe(env, id, me, await groupIds(env, me)); // 404 if I may not even see it
-    fail(403, 'recipe.ownerOnly');
-  }
-  return r;
-}
-const sharedGroups = async (env: Env, id: string): Promise<string[]> =>
-  (await env.DB.prepare('SELECT group_id FROM recipe_groups WHERE recipe_id=?').bind(id).all<{ group_id: string }>()).results.map(x => x.group_id);
-
-/** GET /api/recipes: my book, and the recipes my groups share (others' only). */
-export async function bookView(env: Env, req: Request): Promise<Response> {
-  const me = await needAccount(env, req);
-  const groups = await groupIds(env, me);
-  const shared = '(SELECT COUNT(*) FROM recipe_groups g WHERE g.recipe_id=r.id) shared';
-  const mine = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${shared} FROM recipes r WHERE r.owner=? ORDER BY r.title COLLATE NOCASE`).bind(me.id).all<CardRow>()).results;
-  const family = groups.length ? (await env.DB.prepare(`SELECT DISTINCT ${CARD_COLUMNS}, 1 shared FROM recipes r JOIN recipe_groups g ON g.recipe_id=r.id
-    WHERE g.group_id IN (${placeholders(groups.length)}) AND r.owner<>? ORDER BY r.updated DESC LIMIT 1000`).bind(...groups, me.id).all<CardRow>()).results : [];
-  return json({ mine: mine.map(r => card(r, me)), family: family.map(r => card(r, me)) } satisfies BookView);
-}
 
 /** GET /api/explore?q=…: the public recipes, the latest first, found by title, tag, author or ingredient. */
 export async function exploreView(env: Env, req: Request): Promise<Response> {
@@ -74,25 +40,24 @@ export async function exploreView(env: Env, req: Request): Promise<Response> {
 const link = (r: Pick<RecipeRow, 'id' | 'title' | 'author'>): RecipeLink => ({ id: r.id, title: r.title, author: r.author });
 
 /** GET /api/recipes/:id */
-export async function recipeView(env: Env, req: Request, id: string): Promise<Response> {
+export async function recipeView(env: Env, req: Request, id: string, lang: Lang): Promise<Response> {
   const me = await account(env, req);
-  const groups = await groupIds(env, me);
-  const r = await readRecipe(env, id, me, groups);
+  const at = await reach(env, me);
+  const r = await readRecipe(env, id, me, at);
   const mine = !!me && r.owner === me.id;
-  const shared = await sharedGroups(env, r.id);
-  // The group names the reader may see: all of them for the owner, else the groups they share with the recipe.
-  const visible = mine ? shared : shared.filter(g => groups.includes(g));
-  const names = await groupNames(env, visible);
-  const { where, binds } = readable(me, groups);
+  const shares = await shareRows(env, r.id);
+  const canEdit = mine || (!!me && shares.some(s => s.role === 'edit' && at.targets.includes(s.target)));
+  const { readers, editors } = await shareViews(env, shares, mine, at.groups, lang);
+  const { where, binds } = readable(me, at);
   const parent = r.parent ? await env.DB.prepare(`SELECT r.id, r.title, r.author FROM recipes r WHERE r.id=? AND ${where}`).bind(r.parent, ...binds).first<RecipeLink>() : null;
   const variants = (await env.DB.prepare(`SELECT r.id, r.title, r.author FROM recipes r WHERE r.parent=? AND ${where} ORDER BY r.created LIMIT 50`)
     .bind(r.id, ...binds).all<RecipeLink>()).results;
   const out: Recipe = {
-    ...card({ ...r, shared: shared.length }, me),
+    ...card({ ...r, shared: shares.length }, me),
     servings: r.servings, yield: r.yield, prep: r.prep, cook: r.cook,
     ingredients: parseIngredients(r.ingredients), steps: parseList(r.steps), notes: r.notes, lang: isLang(r.lang) ? r.lang : null,
     source: r.source, sourceUrl: r.source_url,
-    groups: mine ? shared : [], groupNames: visible.map(g => names[g]).filter(Boolean),
+    readers, editors, canEdit,
     parent: parent ? link(parent) : null, variants: variants.map(link), created: r.created
   };
   return json(out);
@@ -112,18 +77,15 @@ function fields(b: Body & Partial<RecipeInput>, lang: Lang) {
     tags: JSON.stringify(cleanTags(b.tags)), public: b.public === true ? 1 : 0
   };
 }
-/** The groups to share with: only groups the owner belongs to. */
-async function chosenGroups(env: Env, me: Account, raw: unknown): Promise<string[]> {
-  if (!Array.isArray(raw)) return [];
-  const mine = await groupIds(env, me);
-  const wanted = [...new Set(raw.map(String))];
-  if (wanted.some(g => !mine.includes(g))) fail(403, 'recipe.badGroup');
-  return wanted;
+/** The sharing the owner sent, checked: readers and editors, each only when sent (else null: they stay as they are). */
+async function chosenSharing(env: Env, me: Account, b: Body): Promise<{ roles: ('read' | 'edit')[]; rows: ShareRow[] }> {
+  const roles: ('read' | 'edit')[] = [], rows: ShareRow[] = [];
+  if (!Array.isArray(b.readers) && !Array.isArray(b.editors)) return { roles, rows };
+  const mine = (await reach(env, me)).groups;
+  if (Array.isArray(b.readers)) { roles.push('read'); rows.push(...await chosenShares(env, mine, 'read', b.readers)); }
+  if (Array.isArray(b.editors)) { roles.push('edit'); rows.push(...await chosenShares(env, mine, 'edit', b.editors)); }
+  return { roles, rows };
 }
-const groupStmts = (env: Env, id: string, groups: string[]): D1PreparedStatement[] => [
-  env.DB.prepare('DELETE FROM recipe_groups WHERE recipe_id=?').bind(id),
-  ...groups.map(g => env.DB.prepare('INSERT INTO recipe_groups (recipe_id, group_id) VALUES (?,?)').bind(id, g))
-];
 async function roomFor(env: Env, me: Account): Promise<void> {
   const n = (await env.DB.prepare('SELECT COUNT(*) n FROM recipes WHERE owner=?').bind(me.id).first<{ n: number }>())?.n || 0;
   if (n >= MAX_RECIPES) fail(400, 'recipe.tooMany', { max: MAX_RECIPES });
@@ -157,41 +119,45 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
     if (known) return json({ id: known.id, existing: true } satisfies Created);
   }
   await roomFor(env, me);
-  const f = fields(b, await lang()), groups = await chosenGroups(env, me, b.groups);
+  const f = fields(b, await lang()), sharing = await chosenSharing(env, me, b);
   const id = rid(), t = now();
   const author = clip(b.author, LIMITS.author) || await displayName(env, me);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO recipes (id, owner, author, title, summary, servings, yield, prep, cook, ingredients, steps, notes, source, source_url, tags, public, origin, lang, created, updated)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, me.id, author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook,
       f.ingredients, f.steps, f.notes, f.source, f.source_url, f.tags, f.public, origin, f.lang, t, t),
-    ...groupStmts(env, id, groups)
+    ...shareStmts(env, id, sharing.roles, sharing.rows)
   ]);
   const out: Created = { id };
   if (b.photoUrl) out.photo = await fetchPhoto(env, id, b.photoUrl);
   return json(out);
 }
 
-/** PUT /api/recipes/:id */
+/**
+ * PUT /api/recipes/:id: by its owner or one of its editors. An editor changes its content only: what they send for its
+ * author, public, readers and editors is ignored. The owner's readers and editors are changed only when sent.
+ */
 export async function updateRecipe(env: Env, req: Request, id: string, b: Body, uiLang: Lang): Promise<Response> {
   const me = await needAccount(env, req);
-  const r = await ownRecipe(env, id, me);
-  const f = fields(b, isLang(b.lang) ? b.lang : isLang(r.lang) ? r.lang : uiLang), groups = await chosenGroups(env, me, b.groups);
-  const author = clip(b.author, LIMITS.author) || r.author;
+  const { r, owner } = await editableRecipe(env, id, me);
+  const f = fields(b, isLang(b.lang) ? b.lang : isLang(r.lang) ? r.lang : uiLang);
+  const sharing = owner ? await chosenSharing(env, me, b) : { roles: [], rows: [] };
+  const author = owner ? clip(b.author, LIMITS.author) || r.author : r.author;
   await env.DB.batch([
     env.DB.prepare(`UPDATE recipes SET author=?, title=?, summary=?, servings=?, yield=?, prep=?, cook=?, ingredients=?, steps=?, notes=?, source=?, source_url=?,
       tags=?, public=?, lang=?, updated=? WHERE id=?`).bind(author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes,
-      f.source, f.source_url, f.tags, f.public, f.lang, now(), id),
-    ...groupStmts(env, id, groups)
+      f.source, f.source_url, f.tags, owner ? f.public : r.public, f.lang, now(), id),
+    ...shareStmts(env, id, sharing.roles, sharing.rows)
   ]);
   return json({ ok: true });
 }
 
-/** DELETE /api/recipes/:id. Its variants stay, in their owners' books. */
+/** DELETE /api/recipes/:id: its owner only (not its editors). Its variants stay, in their owners' books. */
 export async function deleteRecipe(env: Env, req: Request, id: string): Promise<Response> {
   const me = await needAccount(env, req);
   await ownRecipe(env, id, me);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM recipe_groups WHERE recipe_id=?').bind(id),
+    env.DB.prepare('DELETE FROM recipe_shares WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM photos WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipes WHERE id=?').bind(id)
   ]);
@@ -201,7 +167,7 @@ export async function deleteRecipe(env: Env, req: Request, id: string): Promise<
 /** POST /api/recipes/:id/copy: my own version of a recipe I may see, private, in my book, signed with my name. */
 export async function copyRecipe(env: Env, req: Request, id: string): Promise<Response> {
   const me = await needAccount(env, req);
-  const r = await readRecipe(env, id, me, await groupIds(env, me));
+  const r = await readRecipe(env, id, me, await reach(env, me));
   await roomFor(env, me);
   const nid = rid(), t = now();
   await env.DB.batch([

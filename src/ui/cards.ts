@@ -1,11 +1,11 @@
-// A list of recipe cards, with a search box and tag filters. Searching filters the list already loaded (a book, a
-// family's recipes); Explore asks the server instead (search()).
+// A list of recipe cards, with a search box and tag filters. Searching filters the list already loaded; Explore and the
+// welcome page ask the server instead (search()). The signed-in lists are paged by the server (home.ts).
 import type { RecipeCard } from '../../shared/api.ts';
 import { $, $$, esc, duration } from './dom.ts';
 import { h, lang } from './lang.ts';
 import { locale } from 'descaps-common/i18n';
 
-const PLATE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="currentColor" opacity=".18"/><circle cx="32" cy="34" r="14" fill="currentColor" opacity=".22"/><path d="M10 12v14M14 12v14M18 12v14M10 26c0 3 8 3 8 0M14 26v28M50 12c-6 4-6 16 0 18v24" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/></svg>`;
+export const PLATE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="currentColor" opacity=".18"/><circle cx="32" cy="34" r="14" fill="currentColor" opacity=".22"/><path d="M10 12v14M14 12v14M18 12v14M10 26c0 3 8 3 8 0M14 26v28M50 12c-6 4-6 16 0 18v24" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/></svg>`;
 
 /** Where the recipe stands: private, shared with a group, public. */
 export const badge = (r: Pick<RecipeCard, 'public' | 'shared' | 'mine'>): string =>

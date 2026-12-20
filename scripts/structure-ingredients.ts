@@ -45,6 +45,9 @@ for (const r of rows) {
     const after = formatIngredient(m, 1, lang);
     if (after !== x.trim()) { rewritten++; lines.push(`  ~  ${x.trim()}\n     → ${after}   ${JSON.stringify(m)}`); }
   }
+  // Text lines that become headings (a group's name written without its colon).
+  const before = new Set(old.filter((x): x is string => typeof x === 'string' && isHeading(x)).map(x => x.trim()));
+  for (const x of next) if (typeof x === 'string' && isHeading(x) && !before.has(x.trim())) lines.push(`  #  ${x}   (heading)`);
   const json = JSON.stringify(next);
   if (json !== JSON.stringify(old) || r.lang !== lang) {
     changed++;
@@ -52,7 +55,7 @@ for (const r of rows) {
   }
   if (lines.length) report.push(`${r.title} (${lang})\n${lines.join('\n')}`);
 }
-report.unshift(`${rows.length} recipes, ${changed} to change. ${measured} lines measured (${rewritten} written differently, shown with ~), ${unread} lines with a number kept as text (?).\n`);
+report.unshift(`${rows.length} recipes, ${changed} to change. ${measured} lines measured (${rewritten} written differently, shown with ~), ${unread} lines with a number kept as text (?); new headings shown with #.\n`);
 writeFileSync(reportFile, report.join('\n\n') + '\n');
 console.log(report[0].trim(), `\nReport: ${reportFile}`);
 

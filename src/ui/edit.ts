@@ -1,15 +1,17 @@
 // Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photo (shrunk here before
-// it is sent), its fields, and whom it is shared with: some of one's groups, everyone (public), or nobody.
-import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView } from '../../shared/api.ts';
+// it is sent), its fields, and, for its owner, whom it is shared with (groups, families, people; everyone when public;
+// or nobody) and who may also edit it. One of its editors changes its content only.
+import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup, ShareTarget } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
 import { shrink } from './photo.ts';
-import { $, $$, app, esc, toast, val } from './dom.ts';
+import { $, app, esc, toast, val } from './dom.ts';
 import { api, upload } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
 import { ingredientEditor } from './ingredients.ts';
+import { sharePicker, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, locale, type Lang } from 'descaps-common';
 
 const field = (id: string, label: string, input: string, hint = ''): string =>
@@ -26,21 +28,45 @@ export async function viewEdit(id: string | null): Promise<void> {
       ${session?.enabled && session.login ? `<a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a>` : ''}</div></main>${footer()}`;
     return;
   }
-  let r: Partial<Recipe> = { groups: [], public: false, author: s.name || '' };
+  let r: Partial<Recipe> = { readers: [], editors: [], public: false, author: s.name || '', mine: true };
   if (id) {
     try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
-    if (!r.mine) { fatal(tx('edit.notYours'), navLinks(s)); return; }
+    if (!r.canEdit) { fatal(tx('edit.notYours'), navLinks(s)); return; }
+  }
+  // The owner's groups, with their families and people, for the sharing pickers; an editor does not choose them.
+  let options: ShareGroup[] = [];
+  if (r.mine && s.groups.length) {
+    try { options = await api<ShareGroup[]>('GET', '/share-options'); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
   }
   document.title = `${tx(id ? 'edit.titleEdit' : 'edit.titleNew')} · ${tx('layout.appName')}`;
-  draw(s, id, r);
+  draw(s, id, r, options);
 }
 
-function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
+/** The shares the recipe has, as the pickers take them (the owner gets their ids). */
+const targets = (list: Recipe['readers'] | undefined): ShareTarget[] =>
+  (list || []).filter(v => v.id).map(v => ({ kind: v.kind, id: v.id as string }));
+
+/** Whom it is shared with and who may edit it: the owner's part of the form. */
+function sharing(r: Partial<Recipe>, options: ShareGroup[]): string {
+  const none = `<p class="hint">${h('edit.noGroups')}</p>`;
+  return `<fieldset class="share"><legend>${h('edit.share')}</legend>
+      <label class="chk"><input type="checkbox" id="public" ${r.public ? 'checked' : ''}><span>${h('edit.public')}<small>${h('edit.publicHint')}</small></span></label>
+      <p class="hint">${h('edit.shareHint')}</p>
+      ${options.length ? sharePicker('read', options, targets(r.readers)) : none}
+      <p class="hint">${h('edit.privateHint')}</p>
+    </fieldset>
+    <fieldset class="share"><legend>${h('edit.editors')}</legend>
+      <p class="hint">${h('edit.editorsHint')}</p>
+      ${options.length ? sharePicker('edit', options, targets(r.editors)) : none}
+    </fieldset>`;
+}
+
+function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[]): void {
   const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : uiLang());
+  const owner = !!r.mine;
   let photo: Blob | null = null, photoUrl: string | null = null, removePhoto = false;
-  const groups = s.groups.map(g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" ${r.groups?.includes(g.id) ? 'checked' : ''}>
-    <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`).join('');
   app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow"><h1>${h(id ? 'edit.titleEdit' : 'edit.titleNew')}</h1>
+    ${owner ? '' : `<p class="hint">${h('edit.asEditor', { author: r.author || '' })}</p>`}
     ${id ? '' : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
       <form class="copy mt" id="impForm"><input type="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" required>
       <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p></div>`}
@@ -74,16 +100,12 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
         <div>${field('source', h('edit.source'), text('source', r.source, LIMITS.source), h('edit.sourceHint'))}</div>
         <div>${field('sourceUrl', h('edit.sourceUrl'), `<input type="url" id="sourceUrl" maxlength="${LIMITS.url}" value="${esc(r.sourceUrl ?? '')}" placeholder="https://…">`)}</div>
       </div>
-      ${field('author', h('edit.author'), text('author', r.author, LIMITS.author), h('edit.authorHint'))}
-      <fieldset class="share"><legend>${h('edit.share')}</legend>
-        ${groups || `<p class="hint">${h('edit.noGroups')}</p>`}
-        <label class="chk"><input type="checkbox" id="public" ${r.public ? 'checked' : ''}><span>${h('edit.public')}<small>${h('edit.publicHint')}</small></span></label>
-        <p class="hint">${h('edit.privateHint')}</p>
-      </fieldset>
+      ${owner ? field('author', h('edit.author'), text('author', r.author, LIMITS.author), h('edit.authorHint')) + sharing(r, options) : ''}
       <p class="err" id="err" role="alert"></p>
       <div class="row mt"><button class="btn big" id="save">${h('edit.save')}</button><a class="btn ghost" href="${id ? '#r=' + encodeURIComponent(id) : '#'}">${h('edit.cancel')}</a></div>
     </form></main>${footer()}`;
 
+  wirePickers();
   const ing = ingredientEditor($('#ingredients'), r.ingredients || [], recipeLang);
   const langBox = $<HTMLSelectElement>('#lang');
   langBox.onchange = () => ing.setLang(langBox.value as Lang);
@@ -126,11 +148,13 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>): void {
     const lines = ing.value();
     if ('error' in lines) { $('#err').textContent = lines.error; lines.field.focus(); return; }
     const body: RecipeInput = {
-      title: val('#title'), summary: val('#summary'), author: val('#author'), servings: val('#servings'), yield: val('#yield'),
+      title: val('#title'), summary: val('#summary'), servings: val('#servings'), yield: val('#yield'),
       prep: val('#prep'), cook: val('#cook'), ingredients: lines.lines, lang: langBox.value as Lang, steps: val('#steps'), notes: val('#notes'),
       tags: val('#tags'), source: val('#source'), sourceUrl: val('#sourceUrl'),
-      public: $<HTMLInputElement>('#public').checked,
-      groups: $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => c.dataset.group as string),
+      // The owner's choices; an editor sends none (the server would ignore them).
+      ...(owner ? { author: val('#author'), public: $<HTMLInputElement>('#public').checked } : {}),
+      // Without groups there is no picker: the sharing stays as it is.
+      ...(owner && options.length ? { readers: pickerValue('read'), editors: pickerValue('edit') } : {}),
       ...(photoUrl ? { photoUrl } : {})
     };
     const save = $<HTMLButtonElement>('#save'); save.disabled = true; $('#err').textContent = '';

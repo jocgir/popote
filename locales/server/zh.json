@@ -7,9 +7,11 @@
   "account.loginRequired": "请先登录再继续。",
   "recipe.notFound": "这道食谱不存在，或者没有分享给你。",
   "recipe.titleRequired": "请给食谱起个标题。",
-  "recipe.ownerOnly": "只有写这道食谱的人才能编辑它。做一个你自己的版本来改吧。",
-  "recipe.badGroup": "你只能把食谱分享给自己所在的群组。",
-  "recipe.tooMany": "你的食谱本已满（{max, number} 道食谱）。",
+  "recipe.ownerOnly": "只有写这份食谱的人才能删除它，或选择与谁分享。",
+  "recipe.cannotEdit": "你不能修改这份食谱。制作你自己的版本来调整它。",
+  "recipe.badGroup": "你只能与自己的群组、其子群组和成员分享食谱。",
+  "recipe.badShare": "这个分享选择无效。",
+  "recipe.tooMany": "你已达到 {max, number} 道食谱的上限。",
   "photo.empty": "照片是空的。",
   "photo.tooBig": "照片太大了。",
   "photo.badType": "这个文件不是照片（JPEG、PNG、WebP 或 GIF）。",
@@ -17,5 +19,7 @@
   "import.badUrl": "这个网址无效。",
   "import.unreachable": "无法读取该网页{status, select, 0 {} other {（错误 {status}）}}。",
   "import.noRecipe": "这个网页上没有找到食谱。你可以手动复制过来。",
+  "list.badFilter": "此筛选不存在，或不属于你。",
+  "list.badCursor": "列表的这一页已失效。请重新加载列表。",
   "mail.appName": "Pie"
 }

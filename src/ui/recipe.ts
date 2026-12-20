@@ -1,4 +1,5 @@
-// A recipe (#r=…): its photo, ingredients scaled to the servings chosen, steps, notes and source; where it is shared;
+// A recipe (#r=…): its photo, ingredients scaled to the servings chosen, steps, notes and source; who reads it and who
+// may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done.
 import type { Created, Recipe } from '../../shared/api.ts';
@@ -13,6 +14,7 @@ import { getSession, navLinks, loginUrl } from './session.ts';
 import { badge } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
+import { shareList } from './share.ts';
 
 /** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
 const ingredients = (lines: Ingredient[], factor: number, lang: Lang): string => {
@@ -76,13 +78,18 @@ export async function viewRecipe(id: string): Promise<void> {
   const by = [h('recipe.by', { author: r.author }), r.parent ? h('recipe.adaptedFrom', { title: r.parent.title, author: r.parent.author }).replace(/<b>(.*?)<\/b>/, `<a href="#r=${encodeURIComponent(r.parent.id)}">$1</a>`) : ''].filter(Boolean).join(' · ');
   const actions = [
     `<button class="btn" id="cook" aria-pressed="false">${h('recipe.cookMode')}</button>`,
-    r.mine ? `<a class="btn ghost" href="#edit=${encodeURIComponent(r.id)}">${h('recipe.edit')}</a>` : '',
+    r.canEdit ? `<a class="btn ghost" href="#edit=${encodeURIComponent(r.id)}">${h('recipe.edit')}</a>` : '',
     session?.email ? `<button class="btn ghost" id="copy">${h(r.mine ? 'recipe.duplicate' : 'recipe.myVersion')}</button>` : '',
     r.public ? `<button class="btn ghost" id="share">${h('recipe.share')}</button>` : '',
     `<button class="btn ghost" id="print">${h('recipe.print')}</button>`
   ].join('');
-  const sharedWith = r.mine ? (r.public ? h('recipe.whoPublic') : r.groupNames.length ? h('recipe.whoGroups', { groups: r.groupNames.join(', ') }) : h('recipe.whoPrivate'))
-    : r.groupNames.length ? h('recipe.whoGroups', { groups: r.groupNames.join(', ') }) : '';
+  // Who reads it and who may edit it: everything for the owner, else what the reader's own groups have.
+  const sharedWith = [
+    r.mine && r.public ? h('recipe.whoPublic') : '',
+    r.readers.length ? h('recipe.whoRead', { list: shareList(r.readers) }) : '',
+    r.editors.length ? h('recipe.whoEdit', { list: shareList(r.editors) }) : '',
+    r.mine && !r.public && !r.readers.length && !r.editors.length ? h('recipe.whoPrivate') : ''
+  ].filter(Boolean).map(p => `<p>${p}</p>`).join('');
 
   app.innerHTML = top(navLinks(session)) + `<main class="wrap recipe">
     <div class="rhead${r.photo ? '' : ' nophoto'}">
@@ -100,14 +107,14 @@ export async function viewRecipe(id: string): Promise<void> {
         ${r.servings ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
           <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(r.servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></label>
           <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>` : r.yield ? `<span class="hint">${esc(r.yield)}</span>` : ''}</div>
-        <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')}</p>
+        <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')} <button type="button" class="relink" id="srvReset">${h('recipe.servingsReset', { n: r.servings || 0, count: servingsText(r.servings || 0) })}</button></p>
         ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1, rlang)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
       <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
     </div>
     ${r.notes ? `<section class="card mt"><h2>${h('recipe.notes')}</h2><p>${rich(r.notes)}</p></section>` : ''}
     <section class="card mt meta">
       ${r.source || r.sourceUrl ? `<p>${h('recipe.source')} ${r.sourceUrl ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(r.source || new URL(r.sourceUrl).hostname)}</a>` : esc(r.source)}</p>` : ''}
-      ${sharedWith ? `<p>${sharedWith}</p>` : ''}
+      ${sharedWith}
       ${r.variants.length ? `<p>${h('recipe.variants')}</p><ul class="vars">${r.variants.map(v => `<li><a href="#r=${encodeURIComponent(v.id)}">${esc(v.title)}</a> · ${esc(v.author)}</li>`).join('')}</ul>` : ''}
       ${r.mine ? `<details class="danger mt"><summary>${h('recipe.delete')}</summary><p class="hint">${h('recipe.deleteHint')}</p><button class="btn danger" id="del">${h('recipe.deleteConfirm')}</button></details>` : ''}
     </section></main>${footer()}`;
@@ -124,6 +131,8 @@ export async function viewRecipe(id: string): Promise<void> {
     $('#srvUnit').textContent = tx('recipe.servingsUnit', { n: servings || 0 });
     $('#scaled').hidden = factor() === 1;
   };
+  const reset = $('#srvReset');
+  if (reset) reset.onclick = () => { servings = r.servings; const box = $<HTMLInputElement>('#srv'); if (box) box.value = servingsText(servings || 0); redrawIngredients(); };
   for (const b of $$<HTMLButtonElement>('[data-srv]')) b.onclick = () => {
     if (!servings || !r.servings) return;
     const step = servings < 2 || (servings <= 2 && b.dataset.srv === '-1') ? 0.5 : 1;

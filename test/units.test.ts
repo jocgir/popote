@@ -79,3 +79,13 @@ test('stored lines are checked; text lines read on saving; the language is guess
   assert.equal(guessLang(['2 tasses de farine', 'Mélanger le beurre et le sucre.']), 'fr');
   assert.equal(guessLang(['Punch']), null);
 });
+
+test('a lone short line after a blank line, before measured lines, is a heading', () => {
+  assert.deepEqual(cleanIngredients(['1 tasse de sucre', '', 'Glace au citron', '½ tasse de sucre en poudre', '', 'Sel, au goût'], 'fr', 50, 200), [
+    { q: 1, u: 'cup', t: 'sucre' }, 'Glace au citron :', { q: 0.5, u: 'cup', t: 'sucre en poudre' }, '', 'Sel, au goût'
+  ]);
+  // Not when no measured line follows, nor at the very start.
+  assert.deepEqual(cleanIngredients(['Beurre', '1 tasse de sucre', '', 'Sel', 'Poivre'], 'fr', 50, 200), [
+    'Beurre', { q: 1, u: 'cup', t: 'sucre' }, '', 'Sel', 'Poivre'
+  ]);
+});
