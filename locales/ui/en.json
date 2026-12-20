@@ -136,11 +136,12 @@
   "keeper.empty": "No recipes in this export.",
   "keeper.found": "{n, plural, one {# recipe} other {# recipes}}, {photos, number} with a photo",
   "keeper.list": "See the titles",
-  "keeper.again": "Recipes already imported from Recipe Keeper are recognized and left as they are: you can import a newer export without making duplicates.",
+  "keeper.again": "Recipes already imported from Recipe Keeper are recognized: those you haven't edited in Pie are updated, the others are left as they are. You can import a newer export without making duplicates.",
   "keeper.start": "{n, plural, one {Import the recipe} other {Import the # recipes}}",
   "keeper.progress": "Importing… {done, number} / {n, number}",
   "keeper.keepOpen": "Keep this page open until it is done.",
   "keeper.done": "{added, plural, =0 {No new recipes} one {# recipe imported} other {# recipes imported}}{skipped, plural, =0 {} other {, # already in your book}}.",
+  "keeper.refreshed": "{n, plural, one {# recipe already there updated.} other {# recipes already there updated.}}",
   "keeper.failed": "Not imported: {titles}",
   "keeper.photosFailed": "Photos not sent: {titles}",
   "keeper.toBook": "See my book"

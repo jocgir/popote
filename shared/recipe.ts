@@ -46,3 +46,54 @@ export function cleanTags(raw: unknown): string[] {
   }
   return out.slice(0, LIMITS.tags);
 }
+
+/** An ingredient list as it reads: lines, headings, gaps between groups, and choices between groups of lines. */
+export type IngredientItem =
+  | { kind: 'line' | 'heading'; text: string }
+  | { kind: 'gap' }
+  | { kind: 'choice'; or: string[]; options: IngredientItem[][] };
+
+const isBound = (l: string): boolean => !l || isHeading(l);
+
+/**
+ * The ingredients grouped for reading. « ou » chooses between whole groups: what comes before it back to the previous
+ * blank line or heading, and what comes after it up to the next one (« 4 cups lemonade / or / 3 cups water, ½ cup lemon
+ * juice, ⅓ cup sugar »). After a blank line, or before a heading, the choice is between whole sections (a sauce or
+ * fruits). A side that runs to the very start or end of the list, with nothing to close it, is a single line, since
+ * nothing says how far it reaches.
+ */
+export function ingredientItems(lines: string[]): IngredientItem[] {
+  const out: IngredientItem[] = [];
+  const item = (l: string): IngredientItem => !l ? { kind: 'gap' } : isHeading(l) ? { kind: 'heading', text: l } : { kind: 'line', text: l };
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    const prev = out[out.length - 1];
+    const next = lines[i + 1];
+    if (!isAlternative(l) || !prev || next === undefined || isAlternative(next) || !next) { out.push(isAlternative(l) ? { kind: 'line', text: l } : item(l)); i++; continue; }
+    // The side after: a whole section after a heading, else the lines up to the next blank line, heading or « ou ».
+    let end = i + 1;
+    if (isHeading(next)) { end++; while (end < lines.length && lines[end] && !isHeading(lines[end]) && !isAlternative(lines[end])) end++; }
+    else {
+      while (end < lines.length && !isBound(lines[end]) && !isAlternative(lines[end])) end++;
+      if (end === lines.length && end - i > 2) end = i + 2;
+    }
+    const after = lines.slice(i + 1, end).map(item);
+    if (prev.kind === 'choice') { prev.or.push(l); prev.options.push(after); i = end; continue; }
+    // The side before: taken back from what is already read.
+    let from = out.length;
+    if (prev.kind === 'gap') {
+      out.pop(); from = out.length;
+      while (from > 0 && out[from - 1].kind !== 'gap' && out[from - 1].kind !== 'heading') from--;
+      if (from > 0 && out[from - 1].kind === 'heading') from--;
+    } else {
+      while (from > 0 && out[from - 1].kind === 'line') from--;
+      if (from === 0 && out.length > 1) from = out.length - 1;
+    }
+    const before = out.splice(from);
+    out.push({ kind: 'choice', or: [l], options: [before, after] });
+    i = end;
+  }
+  // The choice's frame already sets it apart: no gap beside it.
+  return out.filter((it, k) => it.kind !== 'gap' || (out[k - 1]?.kind !== 'choice' && out[k + 1]?.kind !== 'choice'));
+}

@@ -100,4 +100,6 @@ export interface Created {
   photo?: boolean;
   /** A recipe with this origin was already in the book: nothing was created, id is that recipe. */
   existing?: boolean;
+  /** That recipe, untouched since its import, took the contents just sent (they differed). */
+  refreshed?: boolean;
 }

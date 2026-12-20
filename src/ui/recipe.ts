@@ -2,7 +2,7 @@
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done.
 import type { Created, Recipe } from '../../shared/api.ts';
-import { isAlternative, isHeading, headingText } from '../../shared/recipe.ts';
+import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
 import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
 import { api, ApiError } from './api.ts';
@@ -12,13 +12,16 @@ import { badge } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx } from './lang.ts';
 
-/** The ingredients, as a checklist; headings as such, a gap between groups, « ou » between two choices. */
+/** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
 const ingredients = (lines: string[], factor: number): string => {
   let n = 0;
-  return lines.map(l => !l ? '<li class="gap" aria-hidden="true"></li>'
-    : isAlternative(l) ? `<li class="or">${esc(l)}</li>`
-    : isHeading(l) ? `<li class="hd">${esc(headingText(l))}</li>`
-    : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(scaleLine(l, factor))}</span></label></li>`).join('');
+  const render = (items: IngredientItem[]): string => items.map(it =>
+    it.kind === 'gap' ? '<li class="gap" aria-hidden="true"></li>'
+    : it.kind === 'heading' ? `<li class="hd">${esc(headingText(it.text))}</li>`
+    : it.kind === 'choice' ? `<li class="choice"><ul>${it.options.map((o, k) =>
+        (k ? `<li class="or">${esc(it.or[k - 1])}</li>` : '') + render(o)).join('')}</ul></li>`
+    : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(scaleLine(it.text, factor))}</span></label></li>`).join('');
+  return render(ingredientItems(lines));
 };
 /** The steps, numbered; a heading starts a new section and its own numbering. */
 const steps = (lines: string[]): string => {

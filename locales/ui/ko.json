@@ -136,11 +136,12 @@
   "keeper.empty": "이 내보내기에 레시피가 없습니다.",
   "keeper.found": "{n, plural, other {레시피 #개}}, 사진 있는 레시피 {photos, number}개",
   "keeper.list": "제목 보기",
-  "keeper.again": "이미 Recipe Keeper에서 가져온 레시피는 인식되어 그대로 남습니다. 더 최근 내보내기를 가져와도 중복되지 않습니다.",
+  "keeper.again": "이미 Recipe Keeper에서 가져온 레시피는 인식됩니다. Pie에서 수정하지 않은 레시피는 업데이트되고, 나머지는 그대로 남습니다. 더 최근 내보내기를 가져와도 중복되지 않습니다.",
   "keeper.start": "{n, plural, other {레시피 #개 가져오기}}",
   "keeper.progress": "가져오는 중… {done, number} / {n, number}",
   "keeper.keepOpen": "끝날 때까지 이 페이지를 열어 두세요.",
   "keeper.done": "{added, plural, =0 {새 레시피가 없습니다} other {레시피 #개를 가져왔습니다}}{skipped, plural, =0 {} other {(#개는 이미 레시피 북에 있음)}}.",
+  "keeper.refreshed": "{n, plural, other {이미 있던 레시피 #개를 업데이트했습니다.}}",
   "keeper.failed": "가져오지 못함: {titles}",
   "keeper.photosFailed": "보내지 못한 사진: {titles}",
   "keeper.toBook": "내 레시피 북 보기"

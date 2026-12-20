@@ -136,11 +136,12 @@
   "keeper.empty": "Pa gen okenn resèt nan ekspòtasyon sa a.",
   "keeper.found": "{n, plural, one {# resèt} other {# resèt}}, {photos, number} ladan yo gen foto",
   "keeper.list": "Wè tit yo",
-  "keeper.again": "Resèt ou te deja enpòte soti nan Recipe Keeper yo rekonèt, epi yo rete jan yo ye: ou ka enpòte yon ekspòtasyon ki pi nouvo san w pa fè doub.",
+  "keeper.again": "Resèt ou te deja enpòte soti nan Recipe Keeper yo rekonèt: sa ou pa t modifye nan Pie yo mete ajou, lòt yo rete jan yo ye. Ou ka enpòte yon ekspòtasyon ki pi nouvo san w pa fè doub.",
   "keeper.start": "{n, plural, one {Enpòte resèt la} other {Enpòte # resèt yo}}",
   "keeper.progress": "N ap enpòte… {done, number} / {n, number}",
   "keeper.keepOpen": "Kite paj sa a louvri jiskaske sa fini.",
   "keeper.done": "{added, plural, =0 {Pa gen okenn nouvo resèt} one {# resèt enpòte} other {# resèt enpòte}}{skipped, plural, =0 {} other {, # te deja nan kaye ou}}.",
+  "keeper.refreshed": "{n, plural, one {# resèt ki te la deja mete ajou.} other {# resèt ki te la deja mete ajou.}}",
   "keeper.failed": "Pa enpòte: {titles}",
   "keeper.photosFailed": "Foto ki pa voye: {titles}",
   "keeper.toBook": "Wè kaye mwen"

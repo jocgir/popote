@@ -136,11 +136,12 @@
   "keeper.empty": "Keine Rezepte in diesem Export.",
   "keeper.found": "{n, plural, one {# Rezept} other {# Rezepte}}, {photos, number} mit Foto",
   "keeper.list": "Titel anzeigen",
-  "keeper.again": "Bereits aus Recipe Keeper importierte Rezepte werden erkannt und bleiben, wie sie sind: Du kannst einen neueren Export ohne Duplikate importieren.",
+  "keeper.again": "Bereits aus Recipe Keeper importierte Rezepte werden erkannt: Die, die du in Pie nicht geändert hast, werden aktualisiert, die anderen bleiben, wie sie sind. Du kannst einen neueren Export ohne Duplikate importieren.",
   "keeper.start": "{n, plural, one {Das Rezept importieren} other {Die # Rezepte importieren}}",
   "keeper.progress": "Import läuft… {done, number} / {n, number}",
   "keeper.keepOpen": "Lass diese Seite bis zum Ende offen.",
   "keeper.done": "{added, plural, =0 {Keine neuen Rezepte} one {# Rezept importiert} other {# Rezepte importiert}}{skipped, plural, =0 {} other {, # schon in deinem Rezeptbuch}}.",
+  "keeper.refreshed": "{n, plural, one {# vorhandenes Rezept aktualisiert.} other {# vorhandene Rezepte aktualisiert.}}",
   "keeper.failed": "Nicht importiert: {titles}",
   "keeper.photosFailed": "Fotos nicht gesendet: {titles}",
   "keeper.toBook": "Mein Rezeptbuch ansehen"

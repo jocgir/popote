@@ -110,7 +110,10 @@ details.danger summary{cursor:pointer;font-weight:700;color:light-dark(#b3261e,#
 .ings .hd{font:600 17px Fredoka;padding-top:14px;color:var(--acc);border-top:0}
 .ings .gap{padding:0;height:14px;border-top:0}
 .ings .gap+li{border-top:0}
-.ings .or{border-top:0;padding:0 0 0 30px;font-style:italic;color:var(--soft)}
+.ings .choice{padding:4px 0 4px 12px;margin:6px 0;border:0;border-left:3px solid var(--acc);border-radius:2px}
+.ings .choice ul{list-style:none;padding:0;margin:0}
+.ings .choice+li{border-top:0}
+.ings .or{border-top:0;padding:2px 0;font-style:italic;font-weight:600;color:var(--acc)}
 .ings .or+li{border-top:0}
 .how .sec{color:var(--acc);margin-top:18px}
 .steps{padding:0;margin:12px 0 0;list-style:none;counter-reset:s}

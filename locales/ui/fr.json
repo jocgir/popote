@@ -136,11 +136,12 @@
   "keeper.empty": "Aucune recette dans cet export.",
   "keeper.found": "{n, plural, one {# recette} other {# recettes}}, dont {photos, number} avec photo",
   "keeper.list": "Voir les titres",
-  "keeper.again": "Les recettes déjà importées depuis Recipe Keeper sont reconnues et laissées telles quelles : vous pouvez importer un nouvel export sans créer de doublons.",
+  "keeper.again": "Les recettes déjà importées depuis Recipe Keeper sont reconnues : celles que vous n'avez pas modifiées dans Popote sont mises à jour, les autres sont laissées telles quelles. Vous pouvez importer un nouvel export sans créer de doublons.",
   "keeper.start": "{n, plural, one {Importer la recette} other {Importer les # recettes}}",
   "keeper.progress": "Importation… {done, number} / {n, number}",
   "keeper.keepOpen": "Gardez cette page ouverte jusqu'à la fin.",
   "keeper.done": "{added, plural, =0 {Aucune nouvelle recette} one {# recette importée} other {# recettes importées}}{skipped, plural, =0 {} other {, # déjà dans votre carnet}}.",
+  "keeper.refreshed": "{n, plural, one {# recette déjà là mise à jour.} other {# recettes déjà là mises à jour.}}",
   "keeper.failed": "Pas importées : {titles}",
   "keeper.photosFailed": "Photos non envoyées : {titles}",
   "keeper.toBook": "Voir mon carnet"

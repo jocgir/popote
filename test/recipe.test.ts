@@ -2,7 +2,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLines, isAlternative, isHeading } from '../shared/recipe.ts';
+import { cleanLines, ingredientItems, isAlternative, isHeading } from '../shared/recipe.ts';
 
 test('empty lines are dropped unless gaps are kept', () => {
   assert.deepEqual(cleanLines('a\n\n b \n', 10, 50), ['a', 'b']);
@@ -21,4 +21,32 @@ test('« ou » alone on a line is a choice, in every language, and not a heading
     assert.ok(isAlternative(l), l);
   for (const l of ['ou bien du beurre', 'Orange', '1 oeuf', 'Glaçage :', '']) assert.ok(!isAlternative(l), l);
   assert.ok(isHeading('Ou :'));
+});
+
+const line = (text: string) => ({ kind: 'line', text });
+
+test('« ou » chooses between the groups around it, framed by blank lines', () => {
+  assert.deepEqual(ingredientItems(['2 tasses de jus', '', '4 tasses de limonade', 'ou', "3 tasses d'eau", '1/2 tasse de citron', '', '1 tasse de jus d\'orange', 'Optionnel:', 'Cerises']), [
+    line('2 tasses de jus'),
+    { kind: 'choice', or: ['ou'], options: [[line('4 tasses de limonade')], [line("3 tasses d'eau"), line('1/2 tasse de citron')]] },
+    line("1 tasse de jus d'orange"), { kind: 'heading', text: 'Optionnel:' }, line('Cerises')
+  ]);
+});
+
+test('after a blank line or before a heading, « ou » chooses between whole sections', () => {
+  assert.deepEqual(ingredientItems(['Sauce :', 'cassonade', 'eau', '', 'ou', 'Fruits :', 'fraises', 'Pâte :', 'farine']), [
+    { kind: 'choice', or: ['ou'], options: [[{ kind: 'heading', text: 'Sauce :' }, line('cassonade'), line('eau')], [{ kind: 'heading', text: 'Fruits :' }, line('fraises')]] },
+    { kind: 'heading', text: 'Pâte :' }, line('farine')
+  ]);
+});
+
+test('a side with nothing to close it is one line; choices chain; a stray « ou » stays a line', () => {
+  assert.deepEqual(ingredientItems(['farine', 'lait', 'ou', 'lait en poudre', 'eau']), [
+    line('farine'), { kind: 'choice', or: ['ou'], options: [[line('lait')], [line('lait en poudre')]] }, line('eau')
+  ]);
+  assert.deepEqual(ingredientItems(['beurre', 'ou', 'margarine', 'or', 'huile']), [
+    { kind: 'choice', or: ['ou', 'or'], options: [[line('beurre')], [line('margarine')], [line('huile')]] }
+  ]);
+  assert.deepEqual(ingredientItems(['ou', 'sel']), [line('ou'), line('sel')]);
+  assert.deepEqual(ingredientItems(['sel', 'ou']), [line('sel'), line('ou')]);
 });
