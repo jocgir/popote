@@ -121,13 +121,14 @@ const ALIASES: [string, string][] = (() => {
   const extra: Record<string, string[]> = {
     ml: ['millilitre', 'millilitres', 'milliliter', 'milliliters', 'mls', 'cc'],
     l: ['litre', 'litres', 'liter', 'liters', 'lt'],
-    tsp: ['c. à thé', 'c. a thé', 'c.à thé', 'c à thé', 'c.a.thé', 'c. à t.', 'c.à.t.', 'càt', 'c. à café', 'c. a café', 'c.à.c.', 'càc', 'c.c.', 'cuil. à thé', 'cuil à thé', 'cuill. à thé', 'cuillère à thé', 'cuillères à thé', 'cuillere à thé', 'cuillère à café', 'cuillères à café', 'cuil. à café', 'cui. à thé', 'cui à thé', 'cuillerée à thé', 'cuillerées à thé', 'cuillerée à café', 'cuillerées à café', 'teaspoon', 'teaspoons', 'tsps', 'cucharadita', 'cucharaditas', 'cdtas.', 'colher (chá)', 'teelöffel', 'tl.', 'cucchiaino', 'cucchiaini', 'ч.л.', 'ч. ложка'],
-    tbsp: ['c. à soupe', 'c. a soupe', 'c.à soupe', 'c à soupe', 'c. à s.', 'c.à.s.', 'càs', 'c.s.', 'c. à table', 'c. a table', 'c.à table', 'cuil. à soupe', 'cuil à soupe', 'cuill. à soupe', 'cuil. à table', 'cuil à table', 'cuill. à table', 'cuillère à soupe', 'cuillères à soupe', 'cuillere à soupe', 'cuillère à table', 'cuillères à table', 'cui. à soupe', 'cui. à table', 'cui à table', 'cuillerée à soupe', 'cuillerées à soupe', 'cuillerée à table', 'cuillerées à table', 'tablespoon', 'tablespoons', 'tbsps', 'tbs', 'cucharada', 'cucharadas', 'cdas.', 'colher (sopa)', 'esslöffel', 'el.', 'ст.л.', 'ст. ложка'],
-    cup: ['tasse', 'tasses', 'cup', 'cups', 'tza.'],
+    tsp: ['c. à thé', 'c. a thé', 'c.à thé', 'c à thé', 'c.a.thé', 'c. à t.', 'c.à.t.', 'càt', 'c. à café', 'c. a café', 'c.à.c.', 'càc', 'c.c.', 'cuil. à thé', 'cuil à thé', 'cuill. à thé', 'cuillère à thé', 'cuillères à thé', 'cuillere à thé', 'cuillère à café', 'cuillères à café', 'cuil. à café', 'cuil. a thé', 'cuil a thé', 'cil. à thé', 'cu à thé', 'cui. à thé', 'cui à thé', 'cuillerée à thé', 'cuillerées à thé', 'cuillerée à café', 'cuillerées à café', 'teaspoon', 'teaspoons', 'tsps', 'cucharadita', 'cucharaditas', 'cdtas.', 'colher (chá)', 'teelöffel', 'tl.', 'cucchiaino', 'cucchiaini', 'ч.л.', 'ч. ложка'],
+    tbsp: ['c. à soupe', 'c. a soupe', 'c.à soupe', 'c à soupe', 'c. à s.', 'c.à.s.', 'càs', 'c.s.', 'c. à table', 'c. a table', 'c.à table', 'cuil. à soupe', 'cuil à soupe', 'cuil. a soupe', 'cuil a soupe', 'cuil. a table', 'cuill. à soupe', 'cuil. à table', 'cuil à table', 'cuill. à table', 'cuillère à soupe', 'cuillères à soupe', 'cuillere à soupe', 'cuillère à table', 'cuillères à table', 'cui. à soupe', 'cui. à table', 'cui à table', 'cuillerée à soupe', 'cuillerées à soupe', 'cuillerée à table', 'cuillerées à table', 'tablespoon', 'tablespoons', 'tbsps', 'tbs', 'cucharada', 'cucharadas', 'cdas.', 'colher (sopa)', 'esslöffel', 'el.', 'ст.л.', 'ст. ложка'],
+    // « t. », « t » (Québec), and « demiard » (a carton of cream, about a cup: 250 ml) in older recipes.
+    cup: ['tasse', 'tasses', 'cup', 'cups', 'tza.', 't.', 't', 'demiard', 'demiards'],
     g: ['gr', 'gr.', 'gramme', 'grammes', 'gram', 'grams', 'gramos', 'grammi'],
     kg: ['kilo', 'kilos', 'kilogramme', 'kilogrammes', 'kilogram', 'kilograms'],
     lb: ['lbs', 'livre', 'livres', 'pound', 'pounds', 'libra', 'libras'],
-    oz: ['once', 'onces', 'ounce', 'ounces', 'onza', 'onzas'],
+    oz: ['once', 'onces', 'on.', 'ounce', 'ounces', 'onza', 'onzas'],
     can: ['boite', 'boites', 'conserve', 'conserves', 'canette', 'canettes', 'tin', 'tins'],
     package: ['pqt', 'pkg', 'pkgs', 'paquet', 'paquets'],
     packet: ['enveloppe', 'enveloppes', 'envelope', 'envelopes', 'sachet', 'sachets'],
@@ -186,6 +187,18 @@ export function guessLang(texts: string[]): Lang | null {
  * ingredient, its « de »/« of » dropped (it is written back as the language wants). A size in parentheses after the
  * unit goes after the name (« 1 boîte de tomates (796 ml) »). Null when the line does not start with a quantity.
  */
+/**
+ * A measured line read before its unit was known (« 4 » + « t. de cassonade », « 1 » + « demiard de crème »): the
+ * unit at the start of its text is taken out, as parseIngredient would have. Anything else is returned as it is.
+ */
+export function withUnit(m: Measure, lang: Lang): Measure {
+  if (m.u || !m.t) return m;
+  const p = parseIngredient('1 ' + m.t, lang);
+  if (!p?.u) return m;
+  const { p: _plural, ...rest } = m;
+  return { ...rest, u: p.u, t: p.t };
+}
+
 export function parseIngredient(line: string, lang: Lang): Measure | null {
   // A list bullet before the quantity (« • 2 œufs », « - 1 tasse ») is not part of the line.
   const lead = leadingAmount(line.trim().replace(/^[•·▪◦●‣*–—-]\s+/u, ''));
@@ -213,7 +226,8 @@ export function parseIngredient(line: string, lang: Lang): Measure | null {
       const ou = other && other.rest.trim().match(UNIT_RE);
       if (other && ou) rest = other.rest.trim().slice(ou[0].length).trim();
     }
-    rest = rest.replace(/^(?:de\s+|d['’]\s*|d\s+(?=\p{L})|di\s+|of\s+)/iu, '').trim();
+    // « 1 t - Eau »: a dash between the unit and the name, as some recipe sites write it.
+    rest = rest.replace(/^[-–—]\s+/u, '').replace(/^(?:de\s+|d['’]\s*|d\s+(?=\p{L})|di\s+|of\s+)/iu, '').trim();
     out.t = [rest, size].filter(Boolean).join(' ');
     if (!out.t) return null;
     return out;

@@ -2,7 +2,7 @@
 // the unit agreeing with the quantity once scaled. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanMeasure, formatIngredient, guessLang, parseIngredient, unitName } from '../shared/units.ts';
+import { cleanMeasure, formatIngredient, guessLang, parseIngredient, unitName, withUnit } from '../shared/units.ts';
 import { cleanIngredients } from '../shared/recipe.ts';
 
 test('a line is read into its quantity, unit and ingredient, whatever the spelling', () => {
@@ -88,4 +88,25 @@ test('a lone short line after a blank line, before measured lines, is a heading'
   assert.deepEqual(cleanIngredients(['Beurre', '1 tasse de sucre', '', 'Sel', 'Poivre'], 'fr', 50, 200), [
     'Beurre', { q: 1, u: 'cup', t: 'sucre' }, '', 'Sel', 'Poivre'
   ]);
+});
+
+test('older spellings: « t. », « demiard », « on. », « cuil. a soupe », « cil. à thé »', () => {
+  assert.deepEqual(parseIngredient('4 t. de cassonade', 'fr'), { q: 4, u: 'cup', t: 'cassonade' });
+  assert.deepEqual(parseIngredient('1 t de sucre', 'fr'), { q: 1, u: 'cup', t: 'sucre' });
+  assert.deepEqual(parseIngredient('1 1/4 t - Eau', 'fr'), { q: 1.25, u: 'cup', t: 'Eau' });
+  assert.deepEqual(parseIngredient('1 demiard de crème à fouetter', 'fr'), { q: 1, u: 'cup', t: 'crème à fouetter' });
+  assert.deepEqual(parseIngredient('10 on. de lait', 'fr'), { q: 10, u: 'oz', t: 'lait' });
+  assert.deepEqual(parseIngredient('2 cuil. a soupe de sucre glace', 'fr'), { q: 2, u: 'tbsp', t: 'sucre glace' });
+  assert.deepEqual(parseIngredient('1 cil. à thé de bicarbonate de soude', 'fr'), { q: 1, u: 'tsp', t: 'bicarbonate de soude' });
+  // A word starting with t is not « t »; a bare « cuil. » (which spoon?) stays in the name.
+  assert.deepEqual(parseIngredient('2 tomates', 'fr')?.u, undefined);
+  assert.deepEqual(parseIngredient("1 cuil. d'essence de ratafia", 'fr')?.u, undefined);
+});
+
+test('a measured line saved before its unit was known gets it', () => {
+  assert.deepEqual(withUnit({ q: 4, t: 't. de cassonade' }, 'fr'), { q: 4, u: 'cup', t: 'cassonade' });
+  assert.deepEqual(withUnit({ q: 1, t: 'demiard de crème à fouetter', p: 'demiards de crème à fouetter' }, 'fr'), { q: 1, u: 'cup', t: 'crème à fouetter' });
+  const egg = { q: 2, t: 'oeuf', p: 'oeufs' };
+  assert.equal(withUnit(egg, 'fr'), egg);
+  assert.deepEqual(cleanIngredients([{ q: 0.5, t: 't de sucre' }], 'fr', 50, 200), [{ q: 0.5, u: 'cup', t: 'sucre' }]);
 });
