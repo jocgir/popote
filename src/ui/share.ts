@@ -1,7 +1,7 @@
 // Whom a recipe is shared with, and who may edit it: the picker of the edit page (the owner's only), and the names
 // as the recipe page says them. Both pick from the owner's Potluck groups: a whole group, some of its sub-groups (what
 // Potluck calls families), some of its people, in any mix.
-import type { ShareGroup, ShareKind, ShareTarget, ShareView } from '../../shared/api.ts';
+import type { Recipe, ShareGroup, ShareKind, ShareTarget, ShareView } from '../../shared/api.ts';
 import { $$, esc } from './dom.ts';
 import { h, type MessageKey } from './lang.ts';
 
@@ -37,6 +37,25 @@ export function wirePickers(root: ParentNode = document): void {
 export function pickerValue(role: 'read' | 'edit', root: ParentNode = document): ShareTarget[] {
   return $$<HTMLInputElement>(`.spick[data-role=${role}] [data-share]`, root).filter(c => c.checked && !c.matches(':disabled'))
     .map(c => ({ kind: c.dataset.share as ShareKind, id: c.dataset.id as string }));
+}
+
+/** The shares the recipe has, as the pickers take them (the owner gets their ids). */
+const targets = (list: Recipe['readers'] | undefined): ShareTarget[] =>
+  (list || []).filter(v => v.id).map(v => ({ kind: v.kind, id: v.id as string }));
+
+/** Whom it is shared with and who may edit it: the owner's part of the editor, and the recipe page's « Share ». */
+export function shareFields(r: Partial<Recipe>, options: ShareGroup[]): string {
+  const none = `<p class="hint">${h('edit.noGroups')}</p>`;
+  return `<fieldset class="share"><legend>${h('edit.share')}</legend>
+      <label class="chk"><input type="checkbox" id="public" ${r.public ? 'checked' : ''}><span>${h('edit.public')}<small>${h('edit.publicHint')}</small></span></label>
+      <p class="hint">${h('edit.shareHint')}</p>
+      ${options.length ? sharePicker('read', options, targets(r.readers)) : none}
+      <p class="hint">${h('edit.privateHint')}</p>
+    </fieldset>
+    <fieldset class="share"><legend>${h('edit.editors')}</legend>
+      <p class="hint">${h('edit.editorsHint')}</p>
+      ${options.length ? sharePicker('edit', options, targets(r.editors)) : none}
+    </fieldset>`;
 }
 
 /** Shares as a list, for a sentence: each by its own name, a group's, a sub-group's or a person's (« Les Giroux »). Plain text, to escape. */

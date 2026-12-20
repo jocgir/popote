@@ -69,6 +69,8 @@
   "recipe.duplicate": "Duplicar",
   "recipe.copied": "La copia está en tus recetas. Adáptala a tu gusto.",
   "recipe.share": "Compartir el enlace",
+  "recipe.shareSettings": "Compartir",
+  "recipe.shareSaved": "Uso compartido guardado.",
   "recipe.print": "Imprimir",
   "recipe.ingredients": "Ingredientes",
   "recipe.servings": "Porciones",

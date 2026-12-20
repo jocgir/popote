@@ -69,6 +69,8 @@
   "recipe.duplicate": "Дублировать",
   "recipe.copied": "Копия в ваших рецептах. Измените её на свой вкус.",
   "recipe.share": "Поделиться ссылкой",
+  "recipe.shareSettings": "Поделиться",
+  "recipe.shareSaved": "Настройки доступа сохранены.",
   "recipe.print": "Печать",
   "recipe.ingredients": "Ингредиенты",
   "recipe.servings": "Порции",

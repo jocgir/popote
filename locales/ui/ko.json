@@ -69,6 +69,8 @@
   "recipe.duplicate": "복제",
   "recipe.copied": "복사본이 내 레시피에 있어요. 입맛에 맞게 바꿔 보세요.",
   "recipe.share": "링크 공유",
+  "recipe.shareSettings": "공유",
+  "recipe.shareSaved": "공유 설정을 저장했습니다.",
   "recipe.print": "인쇄",
   "recipe.ingredients": "재료",
   "recipe.servings": "인분",

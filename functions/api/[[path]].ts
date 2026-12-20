@@ -17,7 +17,7 @@ import { authRoute, accountRoute, manageRoute } from '../../server/auth.ts';
 import { shareOptions } from '../../server/sharing.ts';
 import { homeView, listView } from '../../server/lists.ts';
 import { tagLabels } from '../../server/tags.ts';
-import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
+import { exploreView, recipeView, createRecipe, updateRecipe, shareRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe } from '../../server/importer.ts';
 import { askTranslation, translationForm, saveCorrection, translateMine, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
@@ -53,6 +53,7 @@ on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOpti
 on('POST', '/recipes', (env, req, b, p, lang, ctx) => createRecipe(env, req, b, lang, ctx));
 on('GET', '/recipes/:id', (env, req, b, { id }, lang, ctx) => recipeView(env, req, id, lang, ctx));
 on('PUT', '/recipes/:id', (env, req, b, { id }, lang, ctx) => updateRecipe(env, req, id, b, lang, ctx));
+on('PUT', '/recipes/:id/sharing', (env, req, b, { id }) => shareRecipe(env, req, id, b));
 on('DELETE', '/recipes/:id', (env, req, b, { id }) => deleteRecipe(env, req, id));
 on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id));
 on('GET', '/recipes/:id/photo', (env, req, b, { id }) => getPhoto(env, req, id));

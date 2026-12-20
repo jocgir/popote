@@ -69,6 +69,8 @@
   "recipe.duplicate": "Duplicate",
   "recipe.copied": "The copy is in your recipes. Make it your own.",
   "recipe.share": "Share the link",
+  "recipe.shareSettings": "Share",
+  "recipe.shareSaved": "Sharing saved.",
   "recipe.print": "Print",
   "recipe.ingredients": "Ingredients",
   "recipe.servings": "Servings",

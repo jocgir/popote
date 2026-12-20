@@ -12,7 +12,7 @@ import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { ingredientEditor } from './ingredients.ts';
-import { sharePicker, wirePickers, pickerValue } from './share.ts';
+import { shareFields, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
 
 const field = (id: string, label: string, input: string, hint = ''): string =>
@@ -42,25 +42,6 @@ export async function viewEdit(id: string | null): Promise<void> {
   }
   document.title = `${tx(id ? 'edit.titleEdit' : 'edit.titleNew')} · ${tx('layout.appName')}`;
   draw(s, id, r, options);
-}
-
-/** The shares the recipe has, as the pickers take them (the owner gets their ids). */
-const targets = (list: Recipe['readers'] | undefined): ShareTarget[] =>
-  (list || []).filter(v => v.id).map(v => ({ kind: v.kind, id: v.id as string }));
-
-/** Whom it is shared with and who may edit it: the owner's part of the form. */
-function sharing(r: Partial<Recipe>, options: ShareGroup[]): string {
-  const none = `<p class="hint">${h('edit.noGroups')}</p>`;
-  return `<fieldset class="share"><legend>${h('edit.share')}</legend>
-      <label class="chk"><input type="checkbox" id="public" ${r.public ? 'checked' : ''}><span>${h('edit.public')}<small>${h('edit.publicHint')}</small></span></label>
-      <p class="hint">${h('edit.shareHint')}</p>
-      ${options.length ? sharePicker('read', options, targets(r.readers)) : none}
-      <p class="hint">${h('edit.privateHint')}</p>
-    </fieldset>
-    <fieldset class="share"><legend>${h('edit.editors')}</legend>
-      <p class="hint">${h('edit.editorsHint')}</p>
-      ${options.length ? sharePicker('edit', options, targets(r.editors)) : none}
-    </fieldset>`;
 }
 
 function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[]): void {
@@ -102,7 +83,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
         <div>${field('source', h('edit.source'), text('source', r.source, LIMITS.source), h('edit.sourceHint'))}</div>
         <div>${field('sourceUrl', h('edit.sourceUrl'), `<input type="url" id="sourceUrl" maxlength="${LIMITS.url}" value="${esc(r.sourceUrl ?? '')}" placeholder="https://…">`)}</div>
       </div>
-      ${owner ? field('author', h('edit.author'), text('author', r.author, LIMITS.author), h('edit.authorHint')) + sharing(r, options) : ''}
+      ${owner ? field('author', h('edit.author'), text('author', r.author, LIMITS.author), h('edit.authorHint')) + shareFields(r, options) : ''}
       <p class="err" id="err" role="alert"></p>
       <div class="row mt"><button class="btn big" id="save">${h('edit.save')}</button><a class="btn ghost" href="${id ? '#r=' + encodeURIComponent(id) : '#'}">${h('edit.cancel')}</a></div>
     </form></main>${footer()}`;

@@ -69,6 +69,8 @@
   "recipe.duplicate": "复制一份",
   "recipe.copied": "副本在你的食谱里。按你的口味调整吧。",
   "recipe.share": "分享链接",
+  "recipe.shareSettings": "分享",
+  "recipe.shareSaved": "共享设置已保存。",
   "recipe.print": "打印",
   "recipe.ingredients": "食材",
   "recipe.servings": "份数",
