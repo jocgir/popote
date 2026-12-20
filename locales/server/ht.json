@@ -16,5 +16,6 @@
   "photo.none": "Resèt sa a pa gen foto.",
   "import.badUrl": "Adrès entènèt sa a pa valid.",
   "import.unreachable": "Nou pa t ka li paj la{status, select, 0 {} other { (erè {status})}}.",
-  "import.noRecipe": "Nou pa jwenn okenn resèt sou paj sa a. Ou ka kopye l ak men w."
+  "import.noRecipe": "Nou pa jwenn okenn resèt sou paj sa a. Ou ka kopye l ak men w.",
+  "mail.appName": "Pie"
 }

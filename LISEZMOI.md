@@ -4,7 +4,7 @@
 
 Un carnet de recettes pour les familles, sans publicité, en douze langues. Son nom suit la langue : **Popote** en français, **Pie** dans toutes les autres langues. Les deux adresses (`popote.descaps.ca`, `pie.descaps.ca`) servent la même application.
 
-- **Chaque recette est à vous**, dans votre carnet, et vous décidez qui la voit : personne d'autre (privée), les membres d'un ou de plusieurs de vos groupes (votre famille, lue dans Potluck), ou tout le monde (publique : toute personne qui a son lien, et elle paraît dans Explorer).
+- **Chaque recette est à vous**, dans votre carnet, et vous décidez qui la voit : personne d'autre (privée), les membres d'un ou de plusieurs de vos groupes (votre famille, un groupe de descaps.ca), ou tout le monde (publique : toute personne qui a son lien, et elle paraît dans Explorer).
 - **Famille** : les recettes que les membres de vos groupes partagent avec vous, dans une seule liste.
 - **Faire ma version** : une copie privée d'une recette que vous pouvez voir, pour l'adapter ; elle garde un lien vers l'originale, et l'originale montre les variantes que ses lecteurs peuvent voir.
 - **Portions ajustables** : la quantité au début de chaque ligne d'ingrédient suit (`2 ½ tasses`, `1,5 kg`, `2-3 gousses`), dans le style de la ligne.
@@ -18,29 +18,38 @@ La langue vient du témoin `lang` (partagé par toutes les applications de desca
 
 Popote est un logiciel libre (licence [AGPL-3.0](LICENSE)) : vous pouvez l'installer chez vous ou proposer des améliorations. Si vous mettez en ligne une version modifiée, la licence vous demande d'en publier le code.
 
-## Comptes et familles : ceux de Potluck
+## Comptes et familles : partagés avec toutes les applications de descaps.ca
 
-Popote n'a pas de comptes à lui. Il utilise le compte Potluck du navigateur (son témoin de session, posé pour tout le domaine) et les groupes de Potluck comme familles avec qui partager, par [descaps-common](https://github.com/jocgir/descaps-common), comme [Pigeon](https://github.com/jocgir/pigeon). Un groupe se crée et se gère dans Potluck ou dans Pigeon ; ses membres actifs lisent ce qui est partagé avec lui. Une personne qui quitte un groupe (membre inactif) ne voit plus ses recettes.
+Popote utilise les comptes partagés de descaps.ca ([descaps-common](https://github.com/jocgir/descaps-common), sa section « Comptes »), comme [Potluck](https://github.com/jocgir/potluck) et [Pigeon](https://github.com/jocgir/pigeon) : un seul compte et une seule session pour toutes les applications, et les groupes de descaps comme familles avec qui partager. Popote sert lui-même l'inscription et la connexion, à son image (`#signin`, `server/auth.ts`) :
 
-- `wrangler.toml` relie la base de Potluck (`PL`) : Popote y lit les sessions, comptes, membres et groupes, et n'y écrit que la langue choisie sur le compte.
-- `POTLUCK_URL` dit où se connecter ; Potluck doit définir `COOKIE_DOMAIN` pour que son témoin atteigne Popote, et les deux doivent être sur ce domaine. Potluck accepte de revenir à toute adresse de son domaine : rien à changer de son côté.
-- Sur une autre adresse (`*.pages.dev`), la page va à `POPOTE_URL`, où la connexion fonctionne.
+- **Tout le monde peut s'inscrire** avec une adresse courriel, même sans avoir jamais utilisé Potluck : un code à 6 chiffres y est envoyé, et l'entrer crée le compte (l'adresse est confirmée). À cette étape, la personne peut choisir un mot de passe, ou continuer à se connecter par code reçu par courriel.
+- **Une fois qu'un compte a un mot de passe**, il se connecte avec, et aucun code de connexion ne lui est plus envoyé. « Mot de passe oublié? » envoie un code pour en choisir un nouveau ; il ne connecte jamais (la personne se connecte ensuite avec le nouveau mot de passe), et les sessions du compte prennent fin.
+- **Mon compte** (`#account`) : les adresses du compte (en ajouter une et la confirmer par son code, en rendre une principale, en retirer une), choisir ou changer le mot de passe, et se déconnecter. Un ancien compte créé par un lien personnel, sans adresse encore, y est d'abord envoyé pour en ajouter une.
+- **Familles** : s'inscrire ne rend membre d'aucun groupe. Un compte fait partie d'un groupe seulement si une de ses adresses **confirmées** est le courriel d'un membre actif de ce groupe (`accountMembers`, `accountGroupIds` de descaps-common). Un groupe se crée et se gère dans Potluck ou dans Pigeon ; ses membres actifs lisent ce qui est partagé avec lui. Une personne qui quitte un groupe (membre inactif) ne voit plus ses recettes.
+
+Ce qu'il faut :
+
+- `wrangler.toml` relie la base partagée (celle de Potluck, `PL`) : les comptes, sessions, adresses, codes, membres et groupes. Popote ne change jamais son schéma : ce sont les migrations de descaps-common, appliquées depuis Potluck.
+- Le **secret `ACCOUNTS_SECRET`**, le même dans toutes les applications de descaps.ca (`npx wrangler pages secret put ACCOUNTS_SECRET`) : il sert aux codes envoyés et déchiffre la clé d'envoi de courriels de descaps. Sans lui (ou sans `PL`), la page n'offre pas de connexion ; les sessions ouvertes ailleurs fonctionnent toujours.
+- **`COOKIE_DOMAIN = "descaps.ca"`** dans `wrangler.toml` : le témoin de session est posé pour tout le domaine, donc une connexion dans une application vaut pour toutes.
+- Les courriels (codes) partent avec la **clé Resend de descaps**, enregistrée une fois dans la base partagée avec `scripts/account-mail.ts` de descaps-common ; Popote les habille à son image et à son nom (Popote en français, Pie ailleurs).
+- Sur une autre adresse (`*.pages.dev`), la page va à `POPOTE_URL`, sur le domaine partagé, où la session est partagée.
 
 ## Structure
 
 | Fichier | Rôle |
 |---|---|
 | `public/index.html`, `public/style.css` | La page (le cadre seulement ; les vues sont dessinées par `app.js`) et ses styles |
-| `src/ui/*.ts` | Le code de l'interface (TypeScript), un module par vue : les listes (`home`, avec `cards`), une recette (`recipe`, avec le mode cuisine), l'éditeur (`edit`, avec l'import et la photo), l'import d'un export Recipe Keeper (`keeper`, avec `unzip`, qui lit le zip avec le `DecompressionStream` du navigateur) ; et les outils (`session`, `api`, `dom`, `lang`, `layout`, `nav`, `photo`). `main.ts` lit l'adresse (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`, `#import`) et affiche la bonne vue. `npm run build:ui` les assemble avec esbuild dans `public/app.js` (avec le français dedans) et un morceau par autre langue dans `public/chunks/`, chargé seulement quand la page montre cette langue ; tous sont générés et ne sont pas dans git |
+| `src/ui/*.ts` | Le code de l'interface (TypeScript), un module par vue : les listes (`home`, avec `cards`), une recette (`recipe`, avec le mode cuisine), l'éditeur (`edit`, avec l'import et la photo), l'import d'un export Recipe Keeper (`keeper`, avec `unzip`, qui lit le zip avec le `DecompressionStream` du navigateur), la connexion ou l'inscription (`signin`) et la page du compte (`account`) ; et les outils (`session`, `api`, `dom`, `lang`, `layout`, `nav`, `photo`). `main.ts` lit l'adresse (`#r=…`, `#edit=…`, `#new`, `#family`, `#explore`, `#import`, `#signin`, `#account`) et affiche la bonne vue. `npm run build:ui` les assemble avec esbuild dans `public/app.js` (avec le français dedans) et un morceau par autre langue dans `public/chunks/`, chargé seulement quand la page montre cette langue ; tous sont générés et ne sont pas dans git |
 | `functions/api/[[path]].ts` | Le routeur de l'API (Cloudflare Pages Functions) |
-| `server/*.ts` | Le code de l'API : session de Potluck, groupes et langue du compte (`account`), les recettes et qui peut les lire (`recipes`), les photos (`photos`), l'import (`importer`, qui va chercher la page, et `extract`, qui la lit sans réseau), un export Recipe Keeper (`recipekeeper`, sans accès aux fichiers ni au réseau : la page et le script d'import s'en servent tous deux). Les types des tables sont dans `server/types.ts` |
+| `server/*.ts` | Le code de l'API : la session, les groupes et la langue du compte (`account`), l'inscription et la connexion, les adresses et le mot de passe (`auth`), les recettes et qui peut les lire (`recipes`), les photos (`photos`), l'import (`importer`, qui va chercher la page, et `extract`, qui la lit sans réseau), un export Recipe Keeper (`recipekeeper`, sans accès aux fichiers ni au réseau : la page et le script d'import s'en servent tous deux). Les types des tables sont dans `server/types.ts` |
 | `shared/*.ts` | Partagé par le serveur et la page : les types de l'API (`api.ts`, pour que tsc vérifie que les deux s'accordent), ce qu'une recette peut contenir et comment se lisent ses lignes (`recipe.ts`), l'ajustement des quantités (`quantity.ts`), et les unités, dans chaque langue, avec la lecture et l'écriture des lignes mesurées (`units.ts`) |
-| `descaps-common` (dépendance) | Le moteur de langues de toutes les applications de descaps.ca (choix de la langue, messages ICU, dates et nombres par `Intl`), la langue du compte, et le schéma de la base de Potluck (`node_modules/descaps-common/schema.sql`, utilisé par les tests et pour créer une base locale). C'est le paquet npm du dépôt [descaps-common](https://github.com/jocgir/descaps-common), fixé à une étiquette de version dans `package.json` |
+| `descaps-common` (dépendance) | Le moteur de langues de toutes les applications de descaps.ca (choix de la langue, messages ICU, dates et nombres par `Intl`), les comptes partagés (sessions, inscription et connexion, adresses, appartenance par adresse confirmée, courriels des comptes), la langue du compte, et le schéma de la base partagée (`node_modules/descaps-common/schema.sql`, utilisé par les tests et pour créer une base locale). C'est le paquet npm du dépôt [descaps-common](https://github.com/jocgir/descaps-common), fixé à une étiquette de version dans `package.json` |
 | `locales/server/<langue>.json`, `locales/ui/<langue>.json` | Les catalogues, un fichier JSON par langue, clés plates à points, en ICU MessageFormat. `server/` contient les erreurs de l'API (`server/i18n.ts` donne `t()`), `ui/` les textes de la page (`src/ui/lang.ts` donne `tx()` et `h()`). Le français est la source : ses clés donnent les types des clés, et il comble tout manque. L'API répond aux erreurs par `{ error, code }` : `error` dans la langue de la personne, `code` la clé stable |
 | `migrations/*.sql` | Les tables de la base D1, une migration par changement, dans l'ordre, suivies dans la table `popote_migrations` |
 | `scripts/import-recipekeeper.mjs` | Importe un export Recipe Keeper dans le carnet d'un compte, en ligne de commande, en local ou en ligne (plus bas) |
 | `scripts/structure-ingredients.ts` | Convertit les recettes écrites avant les lignes mesurées, après un rapport (plus bas) |
-| `scripts/dev-account.mjs` | Crée un compte et une famille fictifs dans les bases locales, pour essayer Popote sans Potluck |
+| `scripts/dev-account.mjs` | Crée un compte tout prêt (avec une adresse confirmée) et une famille fictifs dans les bases locales |
 | `wrangler.example.toml` | Modèle de la configuration Cloudflare. Votre `wrangler.toml` (avec les identifiants de vos bases) n'est pas dans git |
 
 ### Comment une recette est gardée
@@ -58,12 +67,13 @@ Aucun compte Cloudflare n'est nécessaire.
 ```bash
 npm install
 cp wrangler.example.toml wrangler.toml
+printf 'ACCOUNTS_SECRET=local-secret\nDEV=1\n' > .dev.vars
 npm run db:local
 npm run dev:account
 npm run dev
 ```
 
-Ouvrez ensuite http://localhost:8790. `npm run dev:account` crée un compte local (avec un groupe, « Famille Test ») et indique le témoin à poser dans la console du navigateur pour l'utiliser. `npm run dev` assemble l'interface une fois au démarrage ; pour la réassembler à chaque changement dans `src/ui/`, lancez aussi `npm run build:ui -- --watch` dans un autre terminal.
+Ouvrez ensuite http://localhost:8790 et inscrivez-vous avec n'importe quelle adresse : avec `DEV=1` et sans clé d'envoi enregistrée, aucun courriel ne part et le code s'affiche sur la page. `npm run dev:account` crée plutôt un compte local tout prêt (`cook@example.test`, avec un groupe, « Famille Test ») et indique le témoin à poser dans la console du navigateur pour l'utiliser (ou connectez-vous avec son adresse). `npm run dev` assemble l'interface une fois au démarrage ; pour la réassembler à chaque changement dans `src/ui/`, lancez aussi `npm run build:ui -- --watch` dans un autre terminal.
 
 ## Tests
 
@@ -76,14 +86,14 @@ npm run typecheck
 - `test/extract.test.ts` vérifie l'import : recettes dans un `@graph`, sections d'étapes, durées, images, pages brisées.
 - `test/i18n.test.ts` vérifie les langues : `checkCatalogs` (descaps-common) ne trouve rien de manquant, de trop ou d'invalide, chaque message se formate dans chaque langue, et l'application s'appelle Popote en français et Pie ailleurs.
 - `test/recipekeeper.test.ts` et `test/unzip.test.ts` vérifient l'import d'un export Recipe Keeper : ses recettes (sections, étapes numérotées, sources, étiquettes fusionnées, photos) et la lecture d'un zip.
-- `test/api.test.mjs` démarre l'application sur des bases locales jetables (les migrations de Popote et le vrai schéma de Potluck) et s'en sert comme un navigateur : qui voit une recette privée, familiale ou publique, le partage avec ses seuls groupes, les variantes, les photos, la suppression, la langue du compte.
+- `test/api.test.mjs` démarre l'application sur des bases locales jetables (les migrations de Popote et le vrai schéma de la base partagée) en essai local (`DEV=1`, les codes rendus au lieu d'être envoyés), et s'en sert comme un navigateur : qui voit une recette privée, familiale ou publique, le partage avec ses seuls groupes, les variantes, les photos, la suppression, la langue du compte ; et les comptes partagés : une personne qui n'a jamais utilisé Potluck s'inscrit dans Popote par code et écrit une recette, la connexion par mot de passe (plus de code offert une fois qu'il existe), la réinitialisation qui ne connecte jamais, l'ajout et la confirmation d'une adresse, et l'appartenance à une famille seulement par une adresse confirmée d'un membre actif.
 - `npm run typecheck` vérifie l'API (`tsconfig.json`), les tests (`test/tsconfig.json`) et l'interface (`src/ui/tsconfig.json`).
 
 Les tests roulent aussi sur GitHub pour chaque PR.
 
 ## Importer un export Recipe Keeper
 
-Dans l'application : « Importer de Recipe Keeper », dans Mon carnet (`#import`). Ou en ligne de commande, pour un compte trouvé par son courriel dans la base de Potluck :
+Dans l'application : « Importer de Recipe Keeper », dans Mon carnet (`#import`). Ou en ligne de commande, pour un compte trouvé par son courriel dans la base partagée :
 
 ```bash
 node scripts/import-recipekeeper.mjs RecipeKeeper.zip --email vous@exemple.com --share groups --dry-run
@@ -108,7 +118,7 @@ node scripts/structure-ingredients.ts --remote --report /tmp/rapport.txt --apply
 ## L'installer sur votre propre compte Cloudflare (gratuit)
 
 1. Connectez-vous : `npx wrangler login`.
-2. `cp wrangler.example.toml wrangler.toml`, et mettez l'identifiant de la base de Potluck dans le bloc `PL`.
+2. `cp wrangler.example.toml wrangler.toml`, et mettez l'identifiant de la base partagée (celle de Potluck) dans le bloc `PL`. Gardez `COOKIE_DOMAIN`, et définissez le secret `ACCOUNTS_SECRET`, le même que celui de Potluck et de Pigeon : `npx wrangler pages secret put ACCOUNTS_SECRET`.
 3. `npx wrangler d1 create popote`, puis copiez le `database_id` affiché dans le bloc `DB`.
 4. `npm run db:remote` crée les tables (seulement les migrations pas encore faites).
 5. `npm run deploy` assemble l'interface, construit `dist/` (où `index.html` charge `app.js` et `style.css` avec une empreinte du contenu) et met le tout en ligne.

@@ -16,5 +16,6 @@
   "photo.none": "このレシピには写真がありません。",
   "import.badUrl": "このウェブアドレスは正しくありません。",
   "import.unreachable": "ページを読み込めませんでした{status, select, 0 {} other {（エラー {status}）}}。",
-  "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。"
+  "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。",
+  "mail.appName": "Pie"
 }

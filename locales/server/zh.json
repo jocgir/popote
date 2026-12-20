@@ -16,5 +16,6 @@
   "photo.none": "这道食谱没有照片。",
   "import.badUrl": "这个网址无效。",
   "import.unreachable": "无法读取该网页{status, select, 0 {} other {（错误 {status}）}}。",
-  "import.noRecipe": "这个网页上没有找到食谱。你可以手动复制过来。"
+  "import.noRecipe": "这个网页上没有找到食谱。你可以手动复制过来。",
+  "mail.appName": "Pie"
 }

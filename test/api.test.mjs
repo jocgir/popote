@@ -1,5 +1,6 @@
-// API tests: start the app with wrangler on throwaway local databases (Popote's migrations/, and Potluck's real
-// schema from descaps-common for the accounts, sessions and groups), then use it the way the browser does.
+// API tests: start the app with wrangler on throwaway local databases (Popote's migrations/, and the shared database's
+// real schema from descaps-common for the accounts, sessions and groups), then use it the way the browser does.
+// The app runs as a local run (DEV=1) with no mail key: codes are not emailed but returned as devCode.
 // Run: npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,14 +22,24 @@ before(async () => {
   wrangler('d1', 'migrations', 'apply', 'DB');
   wrangler('d1', 'execute', 'PL', '--file', 'node_modules/descaps-common/schema.sql');
   // Made-up people: Jules and Fanny are in the Tremblay group; Jules is also in another group; Sam is in none.
+  // Their addresses are confirmed (account_emails): membership goes through a confirmed address only.
+  // Léo's account is an old one made by a personal link: no address, tied to his member by account_id, which still
+  // counts. Max is tied by account_id to a member whose email is not his: that does not count.
+  // Camille's address (the Tremblays have her as a member) is on no account yet: someone confirms it in a test below.
   wrangler('d1', 'execute', 'PL', '--command', `INSERT INTO groups (id,name,created,created_by) VALUES ('PG','Famille Tremblay',${C},'acc-jules'), ('AUTRE','Bureau',${C},NULL);
-    INSERT INTO accounts (id,email,created) VALUES ('acc-jules','jules@exemple.test',${C}), ('acc-fan','fan@exemple.test',${C}), ('acc-sam','sam@exemple.test',${C});
-    INSERT INTO sessions (hash,account_id,created,seen,agent) VALUES ('${hash('t-jules')}','acc-jules',${C},${C},NULL), ('${hash('t-fan')}','acc-fan',${C},${C},NULL), ('${hash('t-sam')}','acc-sam',${C},${C},NULL);
+    INSERT INTO accounts (id,email,created) VALUES ('acc-jules','jules@exemple.test',${C}), ('acc-fan','fan@exemple.test',${C}), ('acc-sam','sam@exemple.test',${C}),
+      ('acc-leo',NULL,${C}), ('acc-max','max@exemple.test',${C});
+    INSERT INTO account_emails (email,account_id,confirmed) VALUES ('jules@exemple.test','acc-jules',${C}), ('fan@exemple.test','acc-fan',${C}),
+      ('sam@exemple.test','acc-sam',${C}), ('max@exemple.test','acc-max',${C});
+    INSERT INTO sessions (hash,account_id,created,seen,agent) VALUES ('${hash('t-jules')}','acc-jules',${C},${C},NULL), ('${hash('t-fan')}','acc-fan',${C},${C},NULL), ('${hash('t-sam')}','acc-sam',${C},${C},NULL),
+      ('${hash('t-leo')}','acc-leo',${C},${C},NULL), ('${hash('t-max')}','acc-max',${C},${C},NULL);
     INSERT INTO members (id,group_id,name,email,account_id,is_admin,active,in_memory,created) VALUES
       ('m-jules','PG','Jules','jules@exemple.test','acc-jules',1,1,0,${C}), ('m-fan','PG','Fanny','fan@exemple.test',NULL,0,1,0,${C}),
-      ('m-ailleurs','AUTRE','Jules','jules@exemple.test',NULL,1,1,0,${C}), ('m-parti','PG','Sam','sam@exemple.test',NULL,0,0,0,${C});`);
+      ('m-ailleurs','AUTRE','Jules','jules@exemple.test',NULL,1,1,0,${C}), ('m-parti','PG','Sam','sam@exemple.test',NULL,0,0,0,${C}),
+      ('m-leo','PG','Léo',NULL,'acc-leo',0,1,0,${C}), ('m-autre','PG','Max','pas-max@exemple.test','acc-max',0,1,0,${C}),
+      ('m-camille','PG','Camille','camille@exemple.test',NULL,0,1,0,${C});`);
   server = spawn('npx', ['wrangler', 'pages', 'dev', 'public', '--ip', '127.0.0.1', '--port', String(PORT), '--persist-to', DIR,
-    '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
+    '--binding', 'DEV=1', '--binding', 'ACCOUNTS_SECRET=test-secret', '--show-interactive-dev-session=false'], { stdio: 'ignore', detached: true });
   for (let i = 0; i < 120; i++) {
     try { if ((await fetch(BASE + '/')).ok) return; } catch {}
     await new Promise(r => setTimeout(r, 250));
@@ -53,11 +64,14 @@ const R = {};
 test('the session: nobody, then a logged-in account with its groups and its name', async () => {
   const none = await ok('GET', '/session');
   assert.equal(none.email, null);
+  assert.equal(none.signedIn, false);
   assert.equal(none.enabled, true);
-  assert.equal(none.login, 'https://potluck.descaps.ca');
+  assert.equal(none.login, '#signin', 'Popote serves sign-in itself');
   const j = await ok('GET', '/session', null, JULES);
   assert.equal(j.email, 'jules@exemple.test');
   assert.equal(j.name, 'Jules');
+  assert.equal(j.password, false);
+  assert.equal(j.needsEmail, false);
   assert.deepEqual(j.groups.map(g => g.id), ['AUTRE', 'PG']);
   const s = await ok('GET', '/session', null, SAM);
   assert.deepEqual(s.groups, [], 'an inactive member is in no group');
@@ -230,4 +244,131 @@ test('an imported recipe remembers its origin: importing it again finds it inste
   // A variant of an imported recipe is not an import: copying it twice makes two copies.
   const v1 = await ok('POST', `/recipes/${first.id}/copy`, null, JULES), v2 = await ok('POST', `/recipes/${first.id}/copy`, null, JULES);
   assert.notEqual(v1.id, v2.id);
+});
+
+// ---------- shared accounts, served by Popote ----------
+
+/** A request that also returns the session token it sets (Set-Cookie), '' when it signs out, undefined when none. */
+async function signIn(path, body, who) {
+  const headers = { 'content-type': 'application/json', 'accept-language': 'fr' };
+  if (who) headers.cookie = `pl_session=${who}`;
+  const r = await fetch(BASE + '/api' + path, { method: 'POST', headers, body: JSON.stringify(body) });
+  const cookie = r.headers.getSetCookie().find(c => c.startsWith('pl_session='));
+  return { status: r.status, body: await r.json().catch(() => null), token: cookie === undefined ? undefined : decodeURIComponent(cookie.split(';')[0].slice('pl_session='.length)) };
+}
+/** Signs up a new address by its emailed code (shown locally as devCode); returns the session token. */
+async function signUp(email, password) {
+  const start = await ok('POST', '/auth/start', { email });
+  assert.equal(start.method, 'code');
+  assert.equal(start.known, false);
+  assert.match(start.devCode, /^\d{6}$/, 'locally, without a mail key, the code is returned');
+  const r = await signIn('/auth/code', { email, code: start.devCode, ...(password ? { password } : {}) });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body, { ok: true, created: true });
+  assert.ok(r.token, 'a session cookie is set');
+  return r.token;
+}
+
+test('someone who never used Potluck signs up in Popote by code, and uses it', async () => {
+  const start = await ok('POST', '/auth/start', { email: '  Nouveau@Exemple.test ' });
+  assert.equal(start.method, 'code');
+  assert.equal(start.known, false);
+  const wrong = await api('POST', '/auth/code', { email: 'nouveau@exemple.test', code: start.devCode === '000000' ? '111111' : '000000' });
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.body.code, 'account.wrongCode');
+  assert.equal(wrong.body.error, 'Code incorrect', 'a refusal of the accounts code, in the request’s language');
+  const r = await signIn('/auth/code', { email: 'nouveau@exemple.test', code: start.devCode });
+  assert.deepEqual(r.body, { ok: true, created: true });
+  const s = await ok('GET', '/session', null, r.token);
+  assert.equal(s.email, 'nouveau@exemple.test');
+  assert.equal(s.name, 'nouveau');
+  assert.equal(s.password, false);
+  assert.deepEqual(s.groups, [], 'signing up makes nobody a member of a group');
+  const id = (await ok('POST', '/recipes', { title: 'Galettes' }, r.token)).id;
+  assert.deepEqual((await ok('GET', '/recipes', null, r.token)).mine.map(x => x.id), [id]);
+  assert.deepEqual((await ok('GET', '/recipes', null, r.token)).family, []);
+  // Choosing a password later: from then on no code is offered, and this session stays.
+  assert.equal((await api('PUT', '/account/password', { password: 'court' }, r.token)).body.code, 'account.passwordTooShort');
+  await ok('PUT', '/account/password', { password: 'une soupe aux pois' }, r.token);
+  assert.deepEqual(await ok('POST', '/auth/start', { email: 'nouveau@exemple.test' }), { method: 'password' });
+  assert.equal((await ok('GET', '/session', null, r.token)).password, true);
+  assert.equal((await api('PUT', '/account/password', { current: 'mauvais', password: 'autre chose encore' }, r.token)).body.code, 'account.wrongPassword');
+  // Signing out forgets the session and removes the cookie.
+  const out = await signIn('/auth/signout', {}, r.token);
+  assert.equal(out.token, '');
+  assert.equal((await ok('GET', '/session', null, r.token)).email, null);
+});
+
+test('a password chosen at sign-up: signing in with it, never with a code', async () => {
+  await signUp('mdp@exemple.test', 'tarte aux bleuets');
+  assert.deepEqual(await ok('POST', '/auth/start', { email: 'mdp@exemple.test' }), { method: 'password' }, 'no code is sent any more');
+  assert.equal((await api('POST', '/auth/code', { email: 'mdp@exemple.test', code: '123456' })).body.code, 'account.usePassword');
+  const bad = await signIn('/auth/password', { email: 'mdp@exemple.test', password: 'tarte aux fraises' });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.code, 'account.wrongPassword');
+  assert.equal(bad.token, undefined);
+  const good = await signIn('/auth/password', { email: 'MDP@exemple.test', password: 'tarte aux bleuets' });
+  assert.equal(good.status, 200);
+  assert.equal((await ok('GET', '/session', null, good.token)).email, 'mdp@exemple.test');
+  assert.equal((await api('POST', '/auth/password', { email: 'jules@exemple.test', password: 'nimporte quoi' })).body.code, 'account.useCode');
+});
+
+test('a forgotten password: a reset code and a new password, which never signs in', async () => {
+  const old = (await signIn('/auth/password', { email: 'mdp@exemple.test', password: 'tarte aux bleuets' })).token;
+  const sent = await ok('POST', '/auth/reset', { email: 'mdp@exemple.test' });
+  assert.match(sent.devCode, /^\d{6}$/);
+  assert.deepEqual(await ok('POST', '/auth/reset', { email: 'personne@exemple.test' }), { ok: true }, 'the same answer for an unknown address');
+  const r = await signIn('/auth/reset/finish', { email: 'mdp@exemple.test', code: sent.devCode, password: 'pouding chômeur' });
+  assert.equal(r.status, 200);
+  assert.equal(r.token, undefined, 'nobody is signed in');
+  assert.equal((await ok('GET', '/session', null, old)).email, null, 'the account’s sessions ended');
+  assert.equal((await api('POST', '/auth/password', { email: 'mdp@exemple.test', password: 'tarte aux bleuets' })).body.code, 'account.wrongPassword');
+  assert.ok((await signIn('/auth/password', { email: 'mdp@exemple.test', password: 'pouding chômeur' })).token);
+});
+
+test('another address: it counts once confirmed by its code; then its family’s recipes are shared with the account', async () => {
+  const token = await signUp('camille.perso@exemple.test');
+  const shared = (await ok('POST', '/recipes', { title: 'Cipaille', groups: ['PG'] }, JULES)).id;
+  // Camille is a member of the Tremblays by camille@exemple.test: not this account's address yet.
+  assert.deepEqual((await ok('GET', '/session', null, token)).groups, []);
+  const sent = await ok('POST', '/account/emails', { email: 'camille@exemple.test' }, token);
+  assert.equal((await api('POST', '/account/emails', { email: 'jules@exemple.test' }, token)).body.code, 'account.emailTaken');
+  let view = await ok('GET', '/account', null, token);
+  assert.deepEqual(view, { emails: [{ email: 'camille.perso@exemple.test', primary: true }], pending: ['camille@exemple.test'], password: false, needsEmail: false });
+  assert.deepEqual((await ok('GET', '/recipes', null, token)).family, [], 'an address waiting for its code does not count');
+  assert.equal((await api('GET', '/recipes/' + shared, null, token)).status, 404);
+  assert.equal((await api('POST', '/account/emails/confirm', { email: 'camille@exemple.test', code: '000000' === sent.devCode ? '111111' : '000000' }, token)).body.code, 'account.wrongCode');
+  await ok('POST', '/account/emails/confirm', { email: 'camille@exemple.test', code: sent.devCode }, token);
+  view = await ok('GET', '/account', null, token);
+  assert.deepEqual(view.emails, [{ email: 'camille.perso@exemple.test', primary: true }, { email: 'camille@exemple.test', primary: false }]);
+  assert.deepEqual(view.pending, []);
+  const s = await ok('GET', '/session', null, token);
+  assert.deepEqual(s.groups.map(g => g.id), ['PG']);
+  assert.equal(s.name, 'Camille', 'the name the family gave');
+  assert.ok((await ok('GET', '/recipes', null, token)).family.some(r => r.id === shared));
+  assert.equal((await ok('GET', '/recipes/' + shared, null, token)).title, 'Cipaille');
+  // The primary address stays; another one may be made primary, then the first one removed.
+  assert.equal((await api('DELETE', '/account/emails/camille.perso%40exemple.test', null, token)).body.code, 'account.primaryStays');
+  await ok('PUT', '/account/emails/camille%40exemple.test/primary', null, token);
+  await ok('DELETE', '/account/emails/camille.perso%40exemple.test', null, token);
+  assert.deepEqual((await ok('GET', '/account', null, token)).emails, [{ email: 'camille@exemple.test', primary: true }]);
+  assert.equal((await ok('GET', '/session', null, token)).email, 'camille@exemple.test');
+  // Signing in by code with the remaining address finds the same account.
+  const again = await ok('POST', '/auth/start', { email: 'camille@exemple.test' });
+  assert.equal(again.known, true);
+  assert.deepEqual((await signIn('/auth/code', { email: 'camille@exemple.test', code: again.devCode })).body, { ok: true, created: false });
+});
+
+test('membership: only through a confirmed address of an active member (or an old link, for an account with no address)', async () => {
+  const leo = await ok('GET', '/session', null, 't-leo');
+  assert.deepEqual(leo.groups.map(g => g.id), ['PG'], 'an old personal link still counts while the account has no address');
+  assert.equal(leo.signedIn, true);
+  assert.equal(leo.email, null);
+  assert.equal(leo.needsEmail, true, 'it is asked to add one');
+  assert.equal((await ok('GET', '/account', null, 't-leo')).needsEmail, true);
+  const max = await ok('GET', '/session', null, 't-max');
+  assert.deepEqual(max.groups, [], 'a tie by account_id to a member with another email does not count');
+  assert.equal(max.needsEmail, false);
+  assert.equal((await api('GET', '/account')).status, 401);
+  assert.equal((await api('PUT', '/account/password', { password: 'abcdefghij' })).status, 401);
 });

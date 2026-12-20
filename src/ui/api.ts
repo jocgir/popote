@@ -1,4 +1,4 @@
-// Calls to the API. The Potluck session cookie (for the whole domain) says who is logged in; the server answers in
+// Calls to the API. The session cookie (descaps.ca's shared accounts, for the whole domain) says who is signed in; the server answers in
 // the language of the `lang` cookie, which the browser sends. Response types are in shared/api.ts.
 import type { ErrorResponse, Ok } from '../../shared/api.ts';
 import { tx } from './lang.ts';

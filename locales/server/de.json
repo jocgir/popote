@@ -16,5 +16,6 @@
   "photo.none": "Dieses Rezept hat kein Foto.",
   "import.badUrl": "Diese Webadresse ist ungültig.",
   "import.unreachable": "Die Seite konnte nicht gelesen werden{status, select, 0 {} other { (Fehler {status})}}.",
-  "import.noRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben."
+  "import.noRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben.",
+  "mail.appName": "Pie"
 }

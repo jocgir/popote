@@ -5,22 +5,46 @@ import type { Ingredient } from './units.ts';
 export interface Ok { ok: true }
 export interface ErrorResponse { error: string; code: string }
 
-/** A Potluck group (a family) of the logged-in account. */
+/** A group (a family) of the signed-in account. */
 export interface MyGroup { id: string; name: string }
 
-/** GET /api/session: who is logged in, and where to log in. */
+/** GET /api/session: who is signed in, and where to sign in. */
 export interface SessionView {
-  /** Popote is linked to Potluck's accounts (the PL database is bound). */
+  /** Sign-up and sign-in are offered (the shared database and the accounts' secret are set). */
   enabled: boolean;
-  /** Potluck's address, where people log in. */
+  /** Where to sign in: Popote's own page (#signin), or null when accounts are not available. */
   login: string | null;
-  /** Popote's address on Potluck's domain (pages.dev sends people there). */
+  /** Popote's address on the shared domain (pages.dev sends people there, to share the session). */
   site: string | null;
+  /** Someone is signed in (an old account may have no address yet: see needsEmail). */
+  signedIn: boolean;
+  /** The account's primary address (null when signed out, or for an old account without a confirmed address). */
   email: string | null;
   /** The name Popote signs new recipes with: the account's name in its groups, else its email's start. */
   name: string | null;
   lang: string | null;
+  /** The account signs in with a password (else with emailed codes). */
+  password: boolean;
+  /** An old account with no confirmed address: it should add one to keep its families. */
+  needsEmail: boolean;
   groups: MyGroup[];
+}
+
+/** POST /api/auth/start: how this address signs in. `known`: an account has it (else the code creates one).
+ *  `devCode`: locally, without a mail key, the code that was not emailed. */
+export type SignInStart = { method: 'password' } | { method: 'code'; known: boolean; devCode?: string };
+/** A code was (or would be) emailed; locally, without a mail key, `devCode` is that code. */
+export interface CodeSent { ok: true; devCode?: string }
+/** POST /api/auth/code: signed in; `created` when the code made a new account. */
+export interface SignedIn { ok: true; created: boolean }
+/** GET /api/account: the account's addresses and password. */
+export interface AccountView {
+  /** Confirmed addresses, the primary one first. */
+  emails: { email: string; primary: boolean }[];
+  /** Addresses waiting for their code. */
+  pending: string[];
+  password: boolean;
+  needsEmail: boolean;
 }
 
 /** A recipe in a list. */

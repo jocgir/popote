@@ -2,9 +2,15 @@
 
 export interface Env {
   DB: D1Database;
-  /** Potluck's database: its sessions, accounts and groups. */
+  /** The shared database of descaps.ca (Potluck's): the accounts, their sessions and addresses, and the groups. */
   PL?: D1Database;
-  POTLUCK_URL?: string;
+  /** The secret every app of descaps.ca holds (a Pages secret): it keys the emailed codes and decrypts the mail key. */
+  ACCOUNTS_SECRET?: string;
+  /** The domain the session cookie is set for (descaps.ca), so that one sign-in is valid in every app. */
+  COOKIE_DOMAIN?: string;
+  /** '1' on a local run: without a mail key, the codes are not emailed but shown on the page. */
+  DEV?: string;
+  /** Popote's address on the shared domain: elsewhere (pages.dev), people are sent there, to share the session. */
   POPOTE_URL?: string;
 }
 

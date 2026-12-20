@@ -1,5 +1,5 @@
 // The page's language and its sentences, through descaps-common's i18n runtime. The language is the `lang` cookie
-// (shared by every app of descaps.ca), else the language chosen on the Potluck account (when logged in), else the
+// (shared by every app of descaps.ca), else the language chosen on the account (when signed in), else the
 // browser's languages, else English. The catalogs are JSON in
 // locales/ui/ (ICU MessageFormat): French is in app.js (the source, and the last fallback); any other language is a
 // separate file the build makes (a chunk), loaded only when the page uses it.

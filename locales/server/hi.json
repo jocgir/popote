@@ -16,5 +16,6 @@
   "photo.none": "इस रेसिपी की कोई फ़ोटो नहीं है।",
   "import.badUrl": "यह वेब पता मान्य नहीं है।",
   "import.unreachable": "पेज पढ़ा नहीं जा सका{status, select, 0 {} other { (त्रुटि {status})}}।",
-  "import.noRecipe": "इस पेज पर कोई रेसिपी नहीं मिली। आप इसे हाथ से कॉपी कर सकते हैं।"
+  "import.noRecipe": "इस पेज पर कोई रेसिपी नहीं मिली। आप इसे हाथ से कॉपी कर सकते हैं।",
+  "mail.appName": "Pie"
 }

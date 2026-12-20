@@ -11,15 +11,24 @@ database_id = "replace-with-your-database-id"  # npx wrangler d1 create popote
 migrations_dir = "migrations"
 migrations_table = "popote_migrations"
 
-# The accounts and groups (families) of Potluck (https://github.com/jocgir/potluck): Popote reads the sessions,
-# accounts and groups there. Required: a recipe belongs to an account, and is shared with groups.
+# The shared database of descaps.ca (Potluck's, https://github.com/jocgir/potluck): the accounts, their sessions and
+# addresses, and the groups (families). Popote signs people up and in there (descaps-common's shared accounts) and
+# reads the groups. Required: a recipe belongs to an account, and is shared with groups. Its schema is descaps-common's,
+# changed only from Potluck: Popote never migrates it.
 [[d1_databases]]
 binding = "PL"
 database_name = "potluck"
 database_id = "replace-with-the-potluck-database-id"
 
 [vars]
-POTLUCK_URL = "https://potluck.descaps.ca"
-# Popote's address on Potluck's domain: elsewhere (pages.dev), people are sent there to log in.
+# The session cookie is set for this domain, so that one sign-in is valid in every app of descaps.ca.
+COOKIE_DOMAIN = "descaps.ca"
+# Popote's address on the shared domain: elsewhere (pages.dev), people are sent there, where the session is shared.
 # Its other names (pie.descaps.ca…) are custom domains of the same project.
 POPOTE_URL = "https://popote.descaps.ca"
+# A secret, not a var: the same ACCOUNTS_SECRET in every app of descaps.ca (Potluck, Pigeon, Popote). It keys the
+# emailed codes and decrypts the descaps-wide mail key kept in the shared database. Never change it.
+#   npx wrangler pages secret put ACCOUNTS_SECRET
+# Locally, in .dev.vars (git-ignored):
+#   ACCOUNTS_SECRET=any-local-secret
+#   DEV=1        (without a saved mail key, codes are shown on the page instead of emailed)
