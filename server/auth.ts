@@ -7,7 +7,7 @@
 // - « My account » is descaps-common's page and handler, the same in every app: addresses, password, language,
 //   images and « Sign out of all my devices ». Popote only mounts it under /api/account and emails its codes.
 // Locally (DEV=1) without a saved mail key, nothing is emailed: the code comes back as `devCode`, shown on the page.
-import { accountApi, accountsConfig, accountMail, sendAccountMail, signInApi, type AccountsConfig, type CodePurpose, type Lang } from 'descaps-common';
+import { accountApi, manageApi, accountsConfig, accountMail, sendAccountMail, signInApi, type AccountsConfig, type CodePurpose, type Lang } from 'descaps-common';
 import { t } from './i18n.ts';
 import { fail } from './util.ts';
 import type { Body, Env } from './types.ts';
@@ -55,5 +55,14 @@ export async function accountRoute(env: Env, req: Request, path: string, body: B
     app: 'popote', path, body, domain: env.COOKIE_DOMAIN ?? null, imageBase: IMAGE_BASE, ip: ip(req),
     sendCode: (purpose, to, code) => mailCode(cfg, req, lang, purpose, to, code)
   });
+  return r ?? fail(404, 'request.notFound');
+}
+
+/** /api/groups/:gid/manage…: « Manage the group », descaps-common's handler, the same screen in every app (the group's
+ *  name, members, couples, responsible parents, sub-groups). Any active member reads it; only managers change it.
+ *  The members' images are the ones they chose for Popote. Popote adds nothing of its own. */
+export async function manageRoute(env: Env, req: Request, groupId: string, path: string, body: Body): Promise<Response> {
+  if (!env.PL) fail(404, 'request.notFound');
+  const r = await manageApi(env.PL, req, { app: 'popote', groupId, path, body, imageBase: IMAGE_BASE });
   return r ?? fail(404, 'request.notFound');
 }

@@ -188,6 +188,7 @@
   "share.people": "लोग",
   "apps.others": "descaps के दूसरे ऐप्स",
   "nav.account": "मेरा खाता",
+  "nav.manageGroup": "समूह {name} का प्रबंधन करें",
   "nav.accountMenu": "खाता मेनू",
   "nav.signOut": "साइन आउट करें"
 }

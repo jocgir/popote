@@ -574,6 +574,44 @@ test('membership: only through a confirmed address of an active member (or an ol
 /** A tiny image the server accepts: the bytes of a WebP (RIFF…WEBP), as the page sends it (a data: URL). */
 const WEBP = 'data:image/webp;base64,' + Buffer.concat([Buffer.from('RIFF'), Buffer.from([30, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(18, 1)]).toString('base64');
 
+test('« Manage the group »: the session says which groups one manages; any active member reads it, only managers change it', async () => {
+  const j = await ok('GET', '/session', null, JULES);
+  assert.deepEqual(j.groups.map(g => [g.id, g.admin]), [['AUTRE', true], ['PG', true]], 'Jules manages both his groups');
+  const f = await ok('GET', '/session', null, FANNY);
+  assert.deepEqual(f.groups.map(g => [g.id, g.admin]), [['PG', false]], 'Fanny is a member, not a manager');
+  const M = '/groups/PG/manage';
+  // Nobody signed in, a stranger (Sam left the group), a group one is not in: refused.
+  assert.equal((await api('GET', M)).status, 401);
+  const stranger = await api('GET', M, null, SAM);
+  assert.equal(stranger.status, 403);
+  assert.equal(stranger.body.code, 'group.notMember');
+  assert.equal(typeof stranger.body.error, 'string', 'answered like Popote’s other refusals: { error, code }');
+  assert.equal((await api('POST', M + '/name', { name: 'Volé' }, SAM)).status, 403);
+  assert.equal((await api('GET', '/groups/AUTRE/manage', null, FANNY)).status, 403);
+  // A member reads the view, but changes nothing.
+  const seen = await ok('GET', M, null, FANNY);
+  assert.equal(seen.name, 'Famille Tremblay');
+  assert.equal(seen.admin, false);
+  assert.ok(seen.members.every(m => m.email === undefined || m.email === null), 'a member sees no addresses');
+  for (const [path, body] of [['/name', { name: 'Volé' }], ['/members', { name: 'Intrus' }], ['/members/m-lea', { name: 'X' }],
+    ['/members/m-lea/remove', {}], ['/families', { families: [] }]]) {
+    const r = await api('POST', M + path, body, FANNY);
+    assert.equal(r.status, 403, path);
+    assert.equal(r.body.code, 'group.adminOnly', path);
+  }
+  // The manager renames the group, adds a member and removes them; then puts the name back.
+  await ok('POST', M + '/name', { name: 'Les Tremblay' }, JULES);
+  assert.deepEqual((await ok('GET', '/session', null, FANNY)).groups.map(g => g.name), ['Les Tremblay']);
+  const added = await ok('POST', M + '/members', { name: 'Gabriel' }, JULES);
+  assert.ok(added.added);
+  assert.ok(added.members.some(m => m.id === added.added && m.name === 'Gabriel'));
+  const gone = await ok('POST', M + '/members/' + added.added + '/remove', {}, JULES);
+  assert.ok(!gone.members.some(m => m.id === added.added && m.active));
+  await ok('POST', M + '/name', { name: 'Famille Tremblay' }, JULES);
+  // Not its routes: 404.
+  assert.equal((await api('GET', M + '/nope', null, JULES)).status, 404);
+});
+
 test('« My account »’s images: added, shown in the session (Popote’s top bar), served without a session', async () => {
   const token = await signUp('photo@exemple.test');
   assert.equal((await ok('GET', '/session', null, token)).image, null, 'no image yet');

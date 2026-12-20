@@ -5,7 +5,7 @@
 // a group only through a confirmed address that is an active member's email (descaps-common's accountMembers).
 // Popote never changes the shared database's schema: descaps-common's migrations do, applied from Potluck.
 import type { MyGroup, SessionView } from '../shared/api.ts';
-import { accountGroupIds, accountMembers, appImageIds, imageUrl, isLang, locale, needsEmail, sessionAccount, sessionCookies, setAccountLang, type Lang, type SessionAccount } from 'descaps-common';
+import { accountGroupIds, accountMembers, myGroups as memberGroups, appImageIds, imageUrl, isLang, locale, needsEmail, sessionAccount, sessionCookies, setAccountLang, type Lang, type SessionAccount } from 'descaps-common';
 import { json, fail, placeholders } from './util.ts';
 import { IMAGE_BASE } from './auth.ts';
 import type { Body, Env } from './types.ts';
@@ -32,11 +32,11 @@ export async function needAccount(env: Env, req: Request): Promise<Account> {
 export async function groupIds(env: Env, a: Account | null): Promise<string[]> {
   return a && env.PL ? accountGroupIds(env.PL, a.id) : [];
 }
-/** The account's groups with their names, sorted. */
+/** The account's groups (where one of its confirmed addresses is an active member) with their names, sorted, and
+ *  whether it manages each one (descaps-common's myGroups). */
 export async function myGroups(env: Env, a: Account, lang: Lang): Promise<MyGroup[]> {
-  const ids = await groupIds(env, a);
-  if (!ids.length || !env.PL) return [];
-  return (await env.PL.prepare(`SELECT id, name FROM groups WHERE id IN (${placeholders(ids.length)})`).bind(...ids).all<MyGroup>()).results
+  if (!env.PL) return [];
+  return (await memberGroups(env.PL, a)).map(g => ({ id: g.id, name: g.name, admin: g.admin }))
     .sort((x, y) => x.name.localeCompare(y.name, locale(lang)));
 }
 /** The names of some groups, by id. */

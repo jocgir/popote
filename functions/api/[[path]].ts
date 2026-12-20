@@ -13,7 +13,7 @@ import { pickLang, Refusal } from 'descaps-common';
 import { t } from '../../server/i18n.ts';
 import type { ErrorResponse } from '../../shared/api.ts';
 import { sessionView, saveLang, needAccount } from '../../server/account.ts';
-import { authRoute, accountRoute } from '../../server/auth.ts';
+import { authRoute, accountRoute, manageRoute } from '../../server/auth.ts';
 import { shareOptions } from '../../server/sharing.ts';
 import { homeView, listView } from '../../server/lists.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
@@ -37,6 +37,10 @@ on('POST', '/auth(?:/.*)?', auth);
 // « My account » (descaps-common): any path under /account, its handler answers its own routes (404 otherwise).
 const myAccount: Handler = (env, req, b, p, lang) => accountRoute(env, req, new URL(req.url).pathname.replace(/^\/api\/account/, ''), b, lang);
 for (const m of ['GET', 'POST', 'PUT']) on(m, '/account(?:/.*)?', myAccount);
+// « Manage the group » (descaps-common): the same route in every app; its handler answers its own routes (404 otherwise).
+const manage: Handler = (env, req, b, { gid }) =>
+  manageRoute(env, req, gid, new URL(req.url).pathname.replace(/^\/api\/groups\/[^/]+\/manage/, ''), b);
+for (const m of ['GET', 'POST']) on(m, '/groups/:gid/manage(?:/.*)?', manage);
 
 on('GET', '/home', (env, req, b, p, lang) => homeView(env, req, lang));
 on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
