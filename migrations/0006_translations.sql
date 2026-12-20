@@ -55,7 +55,7 @@ CREATE UNIQUE INDEX translation_requests_open ON translation_requests(recipe_id,
 CREATE INDEX translation_requests_next ON translation_requests(status, priority, id);
 
 -- Workers AI's neurons spent per day (UTC, as Cloudflare counts them). Translation stops for the day at a cap below the
--- free 10,000 (TRANSLATE_DAILY_NEURONS, 8,000 by default) and resumes the next day. A call reserves its estimate before it
+-- free 10,000 (TRANSLATE_DAILY_NEURONS, 2,000 by default) and resumes the next day. A call reserves its estimate before it
 -- runs, then the actual use replaces the estimate.
 CREATE TABLE translation_budget (
   day     TEXT PRIMARY KEY,

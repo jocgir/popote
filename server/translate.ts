@@ -6,7 +6,8 @@
 // translated only when someone asks. The queue is drained while people use the app (after a recipe is shown or a
 // translation asked for, in the request's waitUntil), the most urgent first: the recipe someone is reading, then the
 // French and English versions, then batches. Each call reserves its neurons in the day's budget first; past the cap
-// (TRANSLATE_DAILY_NEURONS, 8,000 of the free 10,000 by default) nothing more is translated until the next day (UTC).
+// (TRANSLATE_DAILY_NEURONS, 2,000 of the free 10,000 by default: a modest use, about 170 recipes a day) nothing more is
+// translated until the next day (UTC).
 // The tables are in migrations/0006_translations.sql; what is translated and how it is put back is shared/translation.ts.
 import { isLang, type Lang } from 'descaps-common';
 import { AUTO_LANGS, applySegments, chooseVersion, mergeIngredients, segments, sourceHash, type Segment, type Translatable } from '../shared/translation.ts';
@@ -28,9 +29,10 @@ export const MODELS: Record<string, { input: number; output: number; options?: R
 /** The request a model is sent. */
 export const request = (model: string, messages: { role: string; content: string }[]): Record<string, unknown> =>
   ({ messages, max_tokens: 8192, temperature: 0.2, ...MODELS[model]?.options });
+/** The model for now, a setting (TRANSLATE_MODEL): the models are to be tried further later. */
 export const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 /** Workers AI's free neurons per day; translation stops at DAILY_CAP of them unless TRANSLATE_DAILY_NEURONS says otherwise. */
-export const FREE_NEURONS = 10_000, DAILY_CAP = 8_000;
+export const FREE_NEURONS = 10_000, DAILY_CAP = 2_000;
 /** Attempts before a request is given up; a request taken longer ago than this is taken again (its worker died). */
 export const MAX_TRIES = 3, STUCK_MS = 5 * 60_000;
 /** Priorities: someone is reading it, the automatic French and English versions, a batch. */

@@ -101,19 +101,19 @@ How it works (`server/translate.ts`, `shared/translation.ts`, `migrations/0006_t
 - `recipe_translations` holds one row per recipe and language: the translated text, `origin` (`machine` or `human`), `review`, `source_hash` (the hash of the text it was made from: another hash means the recipe changed since), the `model`, and the dates. `recipes.lang` was null for the oldest recipes: the server fills it the first time one is read (its text's language, else French), and the backfill script does it for all of them.
 - `translation_requests` is the queue: recipe, language, who asked, `priority` (0 someone is reading it, 1 the automatic French or English version, 2 a batch), `status` (queued, working, done, failed after 3 tries) and dates. One open request per recipe and language; asking again only raises its priority.
 - **Workers AI** translates (the `AI` binding, model `@cf/google/gemma-4-26b-a4b-it` by default, `TRANSLATE_MODEL` to change it), the recipe's texts sent as one JSON list and read back in order; an answer that does not fit (another count, an empty text) is refused and tried again.
-- **The daily budget** (`translation_budget`): each call reserves its estimated neurons for the day (UTC) before it runs, then its actual use replaces the estimate. Past the cap (`TRANSLATE_DAILY_NEURONS`, 8,000 of the free 10,000 by default, never more than 10,000) nothing more is translated until the next day, and the page says « resumes tomorrow ». A recipe costs about 12 neurons with Gemma 4, so about 650 translations a day fit in the free quota.
-- **The queue drains as people use the app**: after a recipe is shown, the home page loaded, a recipe saved or a translation asked for, one translation is made in the request's `waitUntil`, the most urgent first. Pages has no cron, so a batch or what waits for tomorrow's budget waits for visits: `workers/translate-cron/` is an optional small Worker that drains the queue every 15 minutes with the same code and budget (deploy: its `wrangler.example.toml`). With a family's traffic, a batch of a few hundred recipes takes a few days through visits alone, or a few hours with the Worker.
+- **The daily budget** (`translation_budget`): each call reserves its estimated neurons for the day (UTC) before it runs, then its actual use replaces the estimate. Past the cap (`TRANSLATE_DAILY_NEURONS`, 2,000 of the free 10,000 by default to keep the use modest, never more than 10,000) nothing more is translated until the next day, and the page says « resumes tomorrow ». A recipe costs about 12 neurons with Gemma 4, so about 170 translations a day fit under the default cap.
+- **The queue drains as people use the app**: after a recipe is shown, the home page loaded, a recipe saved or a translation asked for, one translation is made in the request's `waitUntil`, the most urgent first. Pages has no cron, so a batch or what waits for tomorrow's budget waits for visits: `workers/translate-cron/` is an optional small Worker that drains a few requests once an hour with the same code and budget (deploy: its `wrangler.example.toml`). With a family's traffic, a batch of a few hundred recipes takes a few days through visits alone, or a day or two with the Worker.
 - A local run (`DEV=1`) translates with a fake model (« [en] Tarte au sucre »), unless `TRANSLATE_LIVE=1` asks for Workers AI (the account's neurons); either way, the `[ai]` binding needs `wrangler login`.
 
 ### Choosing the model
 
-Two Workers AI models, on a sample of 10 of the family's recipes (French to English), December 2026:
+A first look at two Workers AI models, on a sample of 10 of the family's recipes (French to English), December 2026. The model is a setting (`TRANSLATE_MODEL`): small models are to be tried further later, and this choice may change.
 
 | | Gemma 4 26B (`@cf/google/gemma-4-26b-a4b-it`) | Llama 3.3 70B (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) |
 |---|---|---|
 | Answers that fit | 10/10 | 10/10 |
 | Neurons per recipe | about 12 | about 62 |
-| Recipes per free day (8,000 neurons) | about 650 | about 130 |
+| Recipes per day under the default cap (2,000 neurons) | about 170 | about 30 |
 | Past the free quota | about $0.00013 per recipe | about $0.0007 per recipe |
 | Time | about 7 s | about 3.5 s |
 | Quality | natural, keeps Québec terms (35% cream, packed brown sugar) | more literal (« Cream Sugar », « flours », « in dice ») |

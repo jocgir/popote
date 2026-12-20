@@ -105,7 +105,7 @@ test('the budget: a call reserves its neurons, and nothing runs past the day’s
   assert.deepEqual(left(), [{ status: 'queued', tries: 0 }, { status: 'queued', tries: 0 }]);
   assert.equal(row(db, id, 'en'), undefined);
   assert.equal((await budget(env)).neurons, 99.5, 'nothing spent');
-  // The default cap: 80 % of the free 10,000 neurons, and never above them.
+  // The default cap: a fifth of the free 10,000 neurons, and never above them.
   assert.equal((await budget(setup().env)).cap, DAILY_CAP);
   assert.equal((await budget(setup({ TRANSLATE_DAILY_NEURONS: '50000' }).env)).cap, 10_000);
 });
