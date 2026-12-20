@@ -13,7 +13,8 @@ import { go } from './nav.ts';
 import { h, tx } from './lang.ts';
 
 type Step = { kind: 'email' } | { kind: 'password' } | { kind: 'code'; known: boolean; devCode?: string } | { kind: 'reset'; devCode?: string };
-/** The address being signed in, kept while the steps change (and across a change of language). */
+/** The address being signed in, kept while the steps change (and across a change of language): a new visit to the
+ *  page starts again at the address step (the address stays, editable), and signing in forgets it. */
 let email = '';
 let step: Step = { kind: 'email' };
 /** When the step was set: a code step left for longer than a code lives starts over. */
@@ -44,6 +45,7 @@ export function onSubmit(form: HTMLFormElement, fn: () => Promise<void>): void {
 /** Signed in: the session is read again, and the page goes back to where it was. */
 async function done(created: boolean): Promise<void> {
   forget();
+  email = ''; step = { kind: 'email' };
   if (created) toast(tx('signin.welcome'));
   go(back());
 }
@@ -119,6 +121,8 @@ export async function viewSignIn(): Promise<void> {
   if (s === 'down') { fatal(tx('common.serverDown')); return; }
   if (s.signedIn) { go(back()); return; }
   if (!s.enabled) { fatal(tx('home.noLogin'), navLinks(s)); return; }
-  if (Date.now() - stepAt > CODE_MS) step = { kind: 'email' };
+  // The steps go on only while the form is on screen (e.g. a change of language draws it again): coming back to the
+  // page, after signing out or leaving it, starts at the address, which can then be changed.
+  if (!document.getElementById('auth') || Date.now() - stepAt > CODE_MS) step = { kind: 'email' };
   draw(s);
 }
