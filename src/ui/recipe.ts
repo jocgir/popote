@@ -2,7 +2,7 @@
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done.
-import type { Created, Recipe, TranslationState } from '../../shared/api.ts';
+import type { Created, Recipe, ShareGroup, TranslationState } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
 import { formatIngredient, type Ingredient } from '../../shared/units.ts';
@@ -12,11 +12,57 @@ import { api, ApiError } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { badge } from './cards.ts';
-import { go } from './nav.ts';
+import { go, redraw } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
-import { shareList } from './share.ts';
+import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
+
+/**
+ * « Share », for the owner: whom the recipe is shared with, who may edit it, and whether it is public, the same choices
+ * as in the editor, saved alone (PUT /recipes/:id/sharing) so the recipe itself is not touched. A public recipe's link
+ * can be sent from here too.
+ */
+async function shareDialog(r: Recipe, from: HTMLButtonElement): Promise<void> {
+  from.disabled = true;
+  let options: ShareGroup[];
+  try { options = await api<ShareGroup[]>('GET', '/share-options'); } catch (e) { toast((e as Error).message); from.disabled = false; return; }
+  from.disabled = false;
+  const d = document.createElement('dialog');
+  d.className = 'sdlg';
+  d.setAttribute('aria-label', tx('recipe.shareSettings'));
+  d.innerHTML = `<form method="dialog">
+    <h2>${h('recipe.shareSettings')} <small>${esc(r.title)}</small></h2>
+    ${shareFields(r, options)}
+    <p class="err" role="alert"></p>
+    <div class="row mt"><button class="btn" value="save">${h('edit.save')}</button>
+      <button class="btn ghost" value="cancel" formnovalidate>${h('edit.cancel')}</button>
+      ${r.public ? `<button type="button" class="btn ghost" data-link>${h('recipe.share')}</button>` : ''}</div>
+  </form>`;
+  document.body.append(d);
+  wirePickers(d);
+  d.querySelector<HTMLButtonElement>('[data-link]')?.addEventListener('click', () => share(base() + '#r=' + encodeURIComponent(r.id), r.title));
+  d.addEventListener('close', () => d.remove());
+  d.querySelector('form')!.addEventListener('submit', async e => {
+    if ((e.submitter as HTMLButtonElement | null)?.value !== 'save') return;
+    e.preventDefault();
+    const save = d.querySelector<HTMLButtonElement>('button[value=save]')!;
+    save.disabled = true;
+    try {
+      await api('PUT', `/recipes/${encodeURIComponent(r.id)}/sharing`, {
+        public: d.querySelector<HTMLInputElement>('#public')!.checked,
+        ...(options.length ? { readers: pickerValue('read', d), editors: pickerValue('edit', d) } : {})
+      });
+      d.close();
+      toast(tx('recipe.shareSaved'));
+      redraw();
+    } catch (err) {
+      d.querySelector('.err')!.textContent = (err as Error).message;
+      save.disabled = false;
+    }
+  });
+  d.showModal();
+}
 
 /** How a version is marked, what is waiting, and what one may ask: « Translated automatically · See the original ». */
 function versionLine(r: Recipe, signedIn: boolean): string {
@@ -108,7 +154,10 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
     `<button class="btn" id="cook" aria-pressed="false">${h('recipe.cookMode')}</button>`,
     r.canEdit ? `<a class="btn ghost" href="#edit=${encodeURIComponent(r.id)}">${h('recipe.edit')}</a>` : '',
     session?.email ? `<button class="btn ghost" id="copy">${h(r.mine ? 'recipe.duplicate' : 'recipe.myVersion')}</button>` : '',
-    r.public ? `<button class="btn ghost" id="share">${h('recipe.share')}</button>` : '',
+    // The owner chooses whom it is shared with right here (the dialog also sends a public recipe's link); a reader
+    // of a public recipe sends its link.
+    r.mine ? `<button class="btn ghost" id="shareWith">${h('recipe.shareSettings')}</button>`
+      : r.public ? `<button class="btn ghost" id="share">${h('recipe.share')}</button>` : '',
     `<button class="btn ghost" id="print">${h('recipe.print')}</button>`
   ].join('');
   // Who reads it and who may edit it: everything for the owner, else what the reader's own groups have.
@@ -189,6 +238,7 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   $('#exit').onclick = () => cookMode(false);
   $('#print').onclick = () => print();
   const shareBtn = $('#share'); if (shareBtn) shareBtn.onclick = () => share(base() + '#r=' + encodeURIComponent(r.id), r.title);
+  const shareWith = $<HTMLButtonElement>('#shareWith'); if (shareWith) shareWith.onclick = () => shareDialog(r, shareWith);
   const copyBtn = $<HTMLButtonElement>('#copy');
   if (copyBtn) copyBtn.onclick = async () => {
     copyBtn.disabled = true;

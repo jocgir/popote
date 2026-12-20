@@ -133,6 +133,23 @@ test('shared with a group: its active members read it, only the owner changes it
   assert.equal((await api('PUT', '/recipes/' + R.tarte, { title: 'X' }, SAM)).status, 404, 'nor learns it exists');
 });
 
+test('« Share » from the recipe page: the owner changes only whom it is shared with', async () => {
+  const id = (await ok('POST', '/recipes', { title: 'Tire sainte-catherine', steps: 'Cuire.' }, JULES)).id;
+  const before = await ok('GET', '/recipes/' + id, null, JULES);
+  assert.equal((await api('PUT', `/recipes/${id}/sharing`, { public: true })).status, 401);
+  assert.equal((await api('PUT', `/recipes/${id}/sharing`, { public: true }, FANNY)).status, 404, 'not shared with Fanny');
+  await ok('PUT', `/recipes/${id}/sharing`, { readers: [group('PG')], editors: [person('m-fan')] }, JULES);
+  assert.equal((await api('PUT', `/recipes/${id}/sharing`, { public: true }, FANNY)).status, 403, 'an editor does not choose the sharing');
+  await ok('PUT', `/recipes/${id}/sharing`, { public: true }, JULES);
+  const after = await ok('GET', '/recipes/' + id, null, JULES);
+  assert.equal(after.public, true);
+  assert.deepEqual(after.readers.map(s => s.id), ['PG'], 'what is not sent stays');
+  assert.deepEqual(after.editors.map(s => s.id), ['m-fan']);
+  assert.deepEqual([after.title, after.steps, after.updated], [before.title, before.steps, before.updated], 'its content and date are not touched');
+  await ok('PUT', `/recipes/${id}/sharing`, {}, JULES);
+  await ok('DELETE', '/recipes/' + id, null, JULES);
+});
+
 test('one shares only with one’s own groups', async () => {
   const id = (await ok('POST', '/recipes', { title: 'Soupe' }, FANNY)).id;
   const r = await api('PUT', '/recipes/' + id, { title: 'Soupe', readers: [group('AUTRE')] }, FANNY);

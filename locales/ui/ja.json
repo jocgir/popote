@@ -69,6 +69,8 @@
   "recipe.duplicate": "複製",
   "recipe.copied": "コピーはあなたのレシピに入りました。好みに合わせてアレンジしてください。",
   "recipe.share": "リンクを共有",
+  "recipe.shareSettings": "共有",
+  "recipe.shareSaved": "共有設定を保存しました。",
   "recipe.print": "印刷",
   "recipe.ingredients": "材料",
   "recipe.servings": "人数",

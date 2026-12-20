@@ -189,6 +189,22 @@ export async function updateRecipe(env: Env, req: Request, id: string, b: Body, 
   return json({ ok: true });
 }
 
+/**
+ * PUT /api/recipes/:id/sharing { public?, readers?, editors? }: its owner changes whom it is shared with, from the
+ * recipe page, without touching its content (nor its date: it was not changed). What is not sent stays as it is.
+ */
+export async function shareRecipe(env: Env, req: Request, id: string, b: Body): Promise<Response> {
+  const me = await needAccount(env, req);
+  await ownRecipe(env, id, me);
+  const sharing = await chosenSharing(env, me, b);
+  const stmts = [
+    ...(typeof b.public === 'boolean' ? [env.DB.prepare('UPDATE recipes SET public=? WHERE id=?').bind(b.public ? 1 : 0, id)] : []),
+    ...shareStmts(env, id, sharing.roles, sharing.rows)
+  ];
+  if (stmts.length) await env.DB.batch(stmts);
+  return json({ ok: true });
+}
+
 /** DELETE /api/recipes/:id: its owner only (not its editors). Its variants stay, in their owners' books. */
 export async function deleteRecipe(env: Env, req: Request, id: string): Promise<Response> {
   const me = await needAccount(env, req);
