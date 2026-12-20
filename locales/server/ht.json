@@ -21,5 +21,7 @@
   "import.noRecipe": "Nou pa jwenn okenn resèt sou paj sa a. Ou ka kopye l ak men w.",
   "list.badFilter": "Filt sa a pa egziste, oswa li pa pou ou.",
   "list.badCursor": "Paj lis sa a pa valab ankò. Rechaje lis la.",
-  "mail.appName": "Pie"
+  "mail.appName": "Pie",
+  "translation.badTexts": "Tradiksyon an pa koresponn ak resèt la: rechaje paj la epi eseye ankò.",
+  "translation.sameLang": "Resèt la deja nan lang sa a."
 }

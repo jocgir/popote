@@ -21,5 +21,7 @@
   "import.noRecipe": "Aucune recette n'a été trouvée sur cette page. Vous pouvez la copier à la main.",
   "list.badFilter": "Ce filtre n'existe pas, ou il n'est pas à vous.",
   "list.badCursor": "Cette page de la liste n'est plus valide. Rechargez la liste.",
-  "mail.appName": "Popote"
+  "mail.appName": "Popote",
+  "translation.badTexts": "La traduction ne correspond pas à la recette : rechargez la page et réessayez.",
+  "translation.sameLang": "La recette est déjà dans cette langue."
 }

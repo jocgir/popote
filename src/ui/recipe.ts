@@ -2,11 +2,11 @@
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done.
-import type { Created, Recipe } from '../../shared/api.ts';
+import type { Created, Recipe, TranslationState } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
 import { formatIngredient, type Ingredient } from '../../shared/units.ts';
-import { langOf, type Lang } from 'descaps-common';
+import { LANGS, langOf, type Lang } from 'descaps-common';
 import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
 import { api, ApiError } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
@@ -15,6 +15,32 @@ import { badge } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
 import { shareList } from './share.ts';
+import { langName } from './translate.ts';
+
+/** How a version is marked, what is waiting, and what one may ask: « Translated automatically · See the original ». */
+function versionLine(r: Recipe, signedIn: boolean): string {
+  const v = r.version, id = encodeURIComponent(r.id);
+  const page = langOf(lang());
+  const parts: string[] = [];
+  if (v.origin === 'machine') parts.push(`${h('version.machine')}${v.stale ? ` (${h('version.updating')})` : ''}`);
+  if (v.origin === 'human') parts.push(v.review ? h('version.toReview') : h('version.reviewed'));
+  if (v.origin !== 'original') parts.push(`<a href="#r=${id}&v=original">${h('version.seeOriginal', { lang: langName(v.original) })}</a>`);
+  // Shown in the original on purpose (or by a reading language): the page's language, when there is one, is a click away.
+  else if (v.available.includes(page) && page !== v.original) parts.push(`<a href="#r=${id}&v=${page}">${h('version.seeIn', { lang: langName(page) })}</a>`);
+  if (v.origin !== 'original' && r.canEdit) parts.push(`<a href="#tr=${id}&l=${v.lang}">${h('version.correct')}</a>`);
+  const waiting = v.pending.map((p: TranslationState) => `<li>${h(`version.${p.status}`, { lang: langName(p.lang) })}</li>`).join('');
+  // Not in a language the reader reads, nor translated into theirs yet: the offer, in their language.
+  const offer = !v.readable && signedIn && !v.available.includes(page) && !v.pending.some(p => p.lang === page)
+    ? `<p class="notice tr-offer">${h('version.writtenIn', { lang: langName(v.original) })} <button class="btn sm" data-tr="${page}">${h('version.translateInto', { lang: langName(page) })}</button></p>` : '';
+  // « Translate into … »: the languages it is not in yet, for anyone signed in who reads it.
+  const others = LANGS.filter(l => !v.available.includes(l) && !v.pending.some(p => p.lang === l));
+  const menu = signedIn && others.length ? `<details class="tr-menu"><summary>${h('version.translateMenu')}</summary><div class="row">${
+    others.map(l => `<button class="btn sm ghost" data-tr="${l}" lang="${l}">${esc(langName(l))}</button>`).join('')}</div></details>` : '';
+  const versions = v.available.length > 1 ? `<span class="tr-langs">${v.available.filter(l => l !== v.lang)
+    .map(l => `<a href="#r=${id}&v=${l === v.original ? 'original' : l}" lang="${l}">${esc(langName(l))}</a>`).join(' · ')}</span>` : '';
+  return `<div class="version">${parts.length ? `<p class="tr-mark">${parts.join(' · ')}</p>` : ''}${offer}${waiting ? `<ul class="tr-wait">${waiting}</ul>` : ''}${
+    menu || versions ? `<div class="tr-more">${versions}${menu}</div>` : ''}</div>`;
+}
 
 /** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
 const ingredients = (lines: Ingredient[], factor: number, lang: Lang): string => {
@@ -53,12 +79,13 @@ async function cookMode(on: boolean): Promise<void> {
 addEventListener('hashchange', () => { if (document.body.classList.contains('cook')) cookMode(false); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) cookMode(true); });
 
-export async function viewRecipe(id: string): Promise<void> {
+export async function viewRecipe(id: string, version: string | null = null): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
   const session = s === 'down' ? null : s;
   let r: Recipe;
-  try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)); }
+  const path = '/recipes/' + encodeURIComponent(id) + (version ? '?v=' + encodeURIComponent(version) : '');
+  try { r = await api<Recipe>('GET', path); }
   catch (e) {
     // Not shared with this browser: logging in may be all it takes.
     if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
@@ -98,6 +125,7 @@ export async function viewRecipe(id: string): Promise<void> {
       <h1>${esc(r.title)}</h1>
       ${r.summary ? `<p class="lead">${esc(r.summary)}</p>` : ''}
       <p class="by">${by}</p>
+      ${versionLine(r, !!session?.email)}
       ${times ? `<p class="times">${times}</p>` : ''}
       <div class="row acts">${actions}</div></div>
     </div>
@@ -166,10 +194,37 @@ export async function viewRecipe(id: string): Promise<void> {
     try { const c = await api<Created>('POST', `/recipes/${encodeURIComponent(r.id)}/copy`); toast(tx('recipe.copied')); go('edit=' + encodeURIComponent(c.id)); }
     catch (e) { toast((e as Error).message); copyBtn.disabled = false; }
   };
+  // Asking for a translation: queued first, made in a moment; the page follows until it is there.
+  for (const b of $$<HTMLButtonElement>('[data-tr]')) b.onclick = async () => {
+    b.disabled = true;
+    const l = b.dataset.tr as Lang;
+    try { await api('POST', `/recipes/${encodeURIComponent(r.id)}/translate`, { lang: l }); toast(tx('version.asked', { lang: langName(l) })); follow(r, l); }
+    catch (e) { toast((e as Error).message); b.disabled = false; }
+  };
+  // A translation on its way into the page's language (or one asked here): the page checks back until it is made.
+  if (r.version.pending.some(p => p.lang === langOf(lang()) && p.status !== 'failed' && p.status !== 'tomorrow')) follow(r, langOf(lang()));
   const del = $<HTMLButtonElement>('#del');
   if (del) del.onclick = async () => {
     del.disabled = true;
     try { await api('DELETE', '/recipes/' + encodeURIComponent(r.id)); toast(tx('recipe.deleted')); go(''); }
     catch (e) { toast((e as Error).message); del.disabled = false; }
   };
+}
+
+/** Checks back every few seconds, for two minutes at most, then shows the translation once it is made. */
+let following = 0;
+function follow(r: Recipe, l: Lang): void {
+  const mine = ++following, hash = location.hash;
+  let n = 0;
+  const tick = async (): Promise<void> => {
+    if (mine !== following || location.hash !== hash || ++n > 30) return;
+    try {
+      const now = await api<Recipe>('GET', `/recipes/${encodeURIComponent(r.id)}?v=${l}`);
+      if (now.version.available.includes(l)) { go(`r=${encodeURIComponent(r.id)}&v=${l === now.version.original ? 'original' : l}`); return; }
+      const p = now.version.pending.find(x => x.lang === l);
+      if (!p || p.status === 'failed' || p.status === 'tomorrow') { viewRecipe(r.id, new URLSearchParams(hash.slice(1)).get('v')); return; }
+    } catch { return; }
+    setTimeout(tick, 4000);
+  };
+  setTimeout(tick, 3000);
 }

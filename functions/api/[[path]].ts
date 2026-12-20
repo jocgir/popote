@@ -19,10 +19,11 @@ import { homeView, listView } from '../../server/lists.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe } from '../../server/importer.ts';
+import { askTranslation, translationForm, saveCorrection, translateMine, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
 import type { Env, Body } from '../../server/types.ts';
 import type { Lang } from 'descaps-common';
 
-type Handler = (env: Env, req: Request, body: Body, params: Record<string, string>, lang: Lang) => Promise<Response>;
+type Handler = (env: Env, req: Request, body: Body, params: Record<string, string>, lang: Lang, ctx: Ctx) => Promise<Response>;
 const routes: { method: string; re: RegExp; fn: Handler; raw?: boolean }[] = [];
 /** A route. `raw`: the handler reads the body itself (a photo's bytes). */
 const on = (method: string, pattern: string, fn: Handler, raw = false): void => {
@@ -42,24 +43,33 @@ const manage: Handler = (env, req, b, { gid }) =>
   manageRoute(env, req, gid, new URL(req.url).pathname.replace(/^\/api\/groups\/[^/]+\/manage/, ''), b);
 for (const m of ['GET', 'POST']) on(m, '/groups/:gid/manage(?:/.*)?', manage);
 
-on('GET', '/home', (env, req, b, p, lang) => homeView(env, req, lang));
+on('GET', '/home', (env, req, b, p, lang, ctx) => { drainLater(env, ctx); return homeView(env, req, lang); });
 on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
-on('GET', '/explore', (env, req) => exploreView(env, req));
+on('GET', '/explore', (env, req, b, p, lang) => exploreView(env, req, lang));
 on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOptions(env, await needAccount(env, req), lang)));
-on('POST', '/recipes', (env, req, b, p, lang) => createRecipe(env, req, b, lang));
-on('GET', '/recipes/:id', (env, req, b, { id }, lang) => recipeView(env, req, id, lang));
-on('PUT', '/recipes/:id', (env, req, b, { id }, lang) => updateRecipe(env, req, id, b, lang));
+on('POST', '/recipes', (env, req, b, p, lang, ctx) => createRecipe(env, req, b, lang, ctx));
+on('GET', '/recipes/:id', (env, req, b, { id }, lang, ctx) => recipeView(env, req, id, lang, ctx));
+on('PUT', '/recipes/:id', (env, req, b, { id }, lang, ctx) => updateRecipe(env, req, id, b, lang, ctx));
 on('DELETE', '/recipes/:id', (env, req, b, { id }) => deleteRecipe(env, req, id));
 on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id));
 on('GET', '/recipes/:id/photo', (env, req, b, { id }) => getPhoto(env, req, id));
 on('PUT', '/recipes/:id/photo', (env, req, b, { id }) => putPhoto(env, req, id), true);
 on('DELETE', '/recipes/:id/photo', (env, req, b, { id }) => deletePhoto(env, req, id));
 on('POST', '/import', (env, req, b) => importRecipe(env, req, b));
+// Recipes in several languages (server/translations.ts).
+on('POST', '/recipes/:id/translate', (env, req, b, { id }, lang, ctx) => askTranslation(env, req, id, b, ctx));
+on('GET', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => translationForm(env, req, id, lang));
+on('PUT', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => saveCorrection(env, req, id, lang, b));
+on('POST', '/translations/batch', (env, req, b, p, lang, ctx) => translateMine(env, req, b, ctx));
+on('GET', '/reading-langs', (env, req) => getReadingLangs(env, req));
+on('PUT', '/reading-langs', (env, req, b) => putReadingLangs(env, req, b));
 
 /** A JSON body: a recipe with long steps stays well under this. */
 const MAX_JSON = 200_000;
 
-export async function onRequest({ request, env, params }: EventContext<Env, 'path', unknown>): Promise<Response> {
+export async function onRequest(context: EventContext<Env, 'path', unknown>): Promise<Response> {
+  const { request, env, params } = context;
+  const ctx: Ctx = { waitUntil: p => context.waitUntil(p) };
   const path = '/' + ([] as string[]).concat(params.path || []).join('/');
   const lang = pickLang(request);
   try {
@@ -76,7 +86,7 @@ export async function onRequest({ request, env, params }: EventContext<Env, 'pat
         if (!body || typeof body !== 'object' || Array.isArray(body)) body = {};
       }
       const groups = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]));
-      return await r.fn(env, request, body, groups, lang);
+      return await r.fn(env, request, body, groups, lang, ctx);
     }
     fail(404, 'request.notFound');
   } catch (e) {

@@ -14,7 +14,8 @@ jobs:
           cache: npm
       - run: npm ci
       # Local only: no Cloudflare account needed.
-      - run: cp wrangler.example.toml wrangler.toml
+      # Without Workers AI: the runner is not logged in to Cloudflare, and the tests translate with a fake model.
+      - run: cp wrangler.example.toml wrangler.toml && sed -i '/^\[ai\]$/,/^binding/d' wrangler.toml
       - run: npm run typecheck
       - run: npm run build
       - run: npm test

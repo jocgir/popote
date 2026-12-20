@@ -1,0 +1,20 @@
+# The scheduled Worker that drains Popote's translation queue (index.ts). Same database and Workers AI as the app.
+name = "popote-translate-cron"
+main = "index.ts"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["17 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "popote"
+database_id = "replace-with-your-database-id"
+
+[ai]
+binding = "AI"
+
+[vars]
+# The same as the app's, if set there.
+# TRANSLATE_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+# TRANSLATE_DAILY_NEURONS = "2000"

@@ -14,6 +14,14 @@ export interface Env {
   OFFLINE?: string;
   /** Popote's address on the shared domain: elsewhere (pages.dev), people are sent there, to share the session. */
   POPOTE_URL?: string;
+  /** Workers AI (the [ai] binding): translates recipes. Without it, nothing is translated (a fake on a local run, DEV=1). */
+  AI?: { run(model: string, input: unknown): Promise<unknown> };
+  /** The Workers AI model that translates (server/translate.ts, DEFAULT_MODEL when unset). */
+  TRANSLATE_MODEL?: string;
+  /** Neurons a day translation may use, at most the free 10,000 (8,000 when unset): past it, it waits for the next day. */
+  TRANSLATE_DAILY_NEURONS?: string;
+  /** '1' with DEV=1: a local run translates with Workers AI (the account's neurons) instead of the fake. */
+  TRANSLATE_LIVE?: string;
 }
 
 /** An untrusted JSON body: each handler reads the fields it needs and checks them. */

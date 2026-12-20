@@ -18,5 +18,5 @@
     "verbatimModuleSyntax": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["functions/**/*", "server/**/*", "shared/**/*"]
+  "include": ["functions/**/*", "server/**/*", "shared/**/*", "workers/**/*"]
 }

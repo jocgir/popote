@@ -30,7 +30,8 @@ export async function viewEdit(id: string | null): Promise<void> {
   }
   let r: Partial<Recipe> = { readers: [], editors: [], public: false, author: s.name || '', mine: true };
   if (id) {
-    try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+    // The original, never a translation: the editor changes what the recipe says.
+    try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id) + '?v=original'); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
     if (!r.canEdit) { fatal(tx('edit.notYours'), navLinks(s)); return; }
   }
   // The owner's groups, with their families and people, for the sharing pickers; an editor does not choose them.

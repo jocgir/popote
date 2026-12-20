@@ -237,3 +237,18 @@ progress{width:100%;height:14px;accent-color:var(--acc);margin-top:12px}
 
 /* The « new version » bar (descaps-common/ui/pwa), in the colours of the toast. */
 .pwa-bar{--pwa-bg:#2e1a0f;--pwa-fg:#fff}
+/* Recipes in several languages: the version line, what is waiting, « Translate into … », the correction form. */
+.version{margin:6px 0 0;font-size:14px}
+.version .tr-mark{color:var(--soft);margin:0}
+.version .tr-offer{margin:10px 0 0;font-weight:500;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.version .tr-wait{list-style:none;padding:0;margin:6px 0 0;color:var(--soft)}
+.version .tr-more{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;margin-top:6px}
+.version .tr-menu summary{cursor:pointer;color:var(--soft)}
+.version .tr-menu .row{gap:6px;margin-top:6px;flex-wrap:wrap}
+.segs .seg{margin:0 0 14px}
+.segs .src{margin:2px 0 6px;white-space:pre-wrap}
+.segs input,.segs textarea{width:100%}
+#reading .langs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+#reading .chk{display:flex;gap:8px;align-items:center}
+body.cook .version{display:none}
+@media print{.version .tr-more,.version .tr-offer{display:none!important}}

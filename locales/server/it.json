@@ -21,5 +21,7 @@
   "import.noRecipe": "Nessuna ricetta trovata in questa pagina. Puoi copiarla a mano.",
   "list.badFilter": "Questo filtro non esiste o non è tuo.",
   "list.badCursor": "Questa pagina dell'elenco non è più valida. Ricarica l'elenco.",
-  "mail.appName": "Pie"
+  "mail.appName": "Pie",
+  "translation.badTexts": "La traduzione non corrisponde alla ricetta: ricarica la pagina e riprova.",
+  "translation.sameLang": "La ricetta è già in questa lingua."
 }

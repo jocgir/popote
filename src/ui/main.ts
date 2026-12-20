@@ -1,7 +1,8 @@
 // Entry point: reads the address's hash and draws the matching view.
 //   (empty) the recipes' home page · #c=<tag> a category · #q=… a search · #all every recipe (each with &f=<filter>)
 //   #explore[&q=…] public recipes
-//   #r=… a recipe · #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
+//   #r=…[&v=<lang>|original] a recipe, in a version · #tr=…&l=<lang> correcting its translation
+//   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 //   #manage=<group> « Manage the group »
 import { app } from './dom.ts';
@@ -14,6 +15,7 @@ import { api } from './api.ts';
 import { known } from './session.ts';
 import { viewRecipes, viewExplore, placeFrom } from './home.ts';
 import { viewRecipe } from './recipe.ts';
+import { viewTranslation } from './translate.ts';
 import { viewEdit } from './edit.ts';
 import { viewImport } from './keeper.ts';
 import { viewSignIn } from './signin.ts';
@@ -24,7 +26,9 @@ function route(): void {
   const h = new URLSearchParams(location.hash.slice(1));
   scrollTo(0, 0);
   const r = h.get('r'), edit = h.get('edit');
-  if (r) { viewRecipe(r); return; }
+  if (r) { viewRecipe(r, h.get('v')); return; }
+  const tr = h.get('tr');
+  if (tr) { viewTranslation(tr, h.get('l') || ''); return; }
   if (edit) { viewEdit(edit); return; }
   if (h.has('new')) { viewEdit(null); return; }
   if (h.has('import')) { viewImport(); return; }

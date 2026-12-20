@@ -21,5 +21,7 @@
   "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。",
   "list.badFilter": "このフィルターは存在しないか、あなたのものではありません。",
   "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。",
-  "mail.appName": "Pie"
+  "mail.appName": "Pie",
+  "translation.badTexts": "翻訳がレシピと一致しません。ページを再読み込みしてもう一度お試しください。",
+  "translation.sameLang": "このレシピはすでにこの言語です。"
 }
