@@ -4,7 +4,7 @@
 // and its photos (images/<recipeId>_<n>.jpg). Pure functions, with no file or network access: the import script
 // (scripts/import-recipekeeper.mjs) reads the zip, test/recipekeeper.test.ts checks them with made-up recipes.
 import type { RecipeInput } from '../shared/api.ts';
-import { LIMITS, cleanLines, cleanTags, isAlternative, isHeading } from '../shared/recipe.ts';
+import { LIMITS, cleanLines, cleanSteps, cleanTags, isAlternative, isHeading } from '../shared/recipe.ts';
 import { servingsOf } from '../shared/quantity.ts';
 import { minutes, plain } from './extract.ts';
 
@@ -69,7 +69,7 @@ export function keeperRecipe(block: string): KeeperRecipe | null {
     prep: minutes(attr(block, 'prepTime')[0]),
     cook: minutes(attr(block, 'cookTime')[0]),
     ingredients: cleanLines(paragraphs(inner(block, 'recipeIngredients'), true).map(headingOf), LIMITS.ingredients, LIMITS.line, true),
-    steps: cleanLines(paragraphs(inner(block, 'recipeDirections')).map(l => headingOf(l.replace(/^\s*\d+\s*[.)-]\s+/, ''))), LIMITS.steps, LIMITS.step),
+    steps: cleanSteps(paragraphs(inner(block, 'recipeDirections')).map(l => headingOf(l.replace(/^\s*\d+\s*[.)-]\s+/, ''))), LIMITS.steps, LIMITS.step),
     notes: paragraphs(inner(block, 'recipeNotes')).join('\n').slice(0, LIMITS.notes) || null,
     source: source ? source.slice(0, LIMITS.source) : null,
     sourceUrl,

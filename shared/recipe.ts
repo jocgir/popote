@@ -25,6 +25,16 @@ export const isAlternative = (line: string): boolean =>
  * an empty line between two others is kept, once, as a group separator (the ingredients of the cake, then those of the
  * frosting), except next to a heading, which already separates.
  */
+/**
+ * A line that only numbers a step (« ÉTAPE 1 », « Étape 2 : », « STEP 3 », « 4. »), as recipe sites write above each
+ * step: it says nothing the list's own numbers do not, so it is not a step.
+ */
+const STEP_LABEL = /^(?:(?:é|e)tapes?|steps?|pasos?|passos?|schritt|etapa|etap|шаг|단계|ステップ|步骤|चरण)\s*(?:n[°º.]?\s*)?\d{0,3}\s*[:.)\-–]?$/iu;
+export const isStepLabel = (l: string): boolean => STEP_LABEL.test(l.trim()) || /^\d{1,3}\s*[.)]?$/.test(l.trim());
+/** A recipe's steps, checked and clipped, without the lines that only number them. */
+export const cleanSteps = (raw: unknown, max: number, each: number): string[] =>
+  cleanLines(raw, max + 200, each).filter(l => !isStepLabel(l)).slice(0, max);
+
 export function cleanLines(raw: unknown, max: number, each: number, gaps = false): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : [];
   const lines = list.map(x => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each));

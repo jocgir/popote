@@ -5,7 +5,7 @@
 // variant): a private copy in their book, which keeps a link to the original (parent). A recipe the reader may not see
 // answers 404, as if it did not exist.
 import type { Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
-import { LIMITS, cleanIngredients, cleanLines, cleanTags } from '../shared/recipe.ts';
+import { LIMITS, cleanIngredients, cleanLines, cleanSteps, cleanTags } from '../shared/recipe.ts';
 import { accountLang, isLang, type Lang } from 'descaps-common';
 import { guessLang } from '../shared/units.ts';
 import { servingsOf } from '../shared/quantity.ts';
@@ -100,7 +100,7 @@ function fields(b: Body & Partial<RecipeInput>, lang: Lang) {
     servings: num(b.servings, LIMITS.servings) ?? (yieldText ? servingsOf(yieldText) : null), yield: yieldText,
     prep: num(b.prep, LIMITS.minutes, true), cook: num(b.cook, LIMITS.minutes, true),
     ingredients: JSON.stringify(cleanIngredients(b.ingredients, lang, LIMITS.ingredients, LIMITS.line)), lang,
-    steps: JSON.stringify(cleanLines(b.steps, LIMITS.steps, LIMITS.step)),
+    steps: JSON.stringify(cleanSteps(b.steps, LIMITS.steps, LIMITS.step)),
     notes: clip(b.notes, LIMITS.notes), source: clip(b.source, LIMITS.source), source_url: safeUrl(b.sourceUrl),
     tags: JSON.stringify(cleanTags(b.tags)), public: b.public === true ? 1 : 0
   };

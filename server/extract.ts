@@ -3,7 +3,7 @@
 // photo. Pure functions, with no network: server/importer.ts fetches the page, test/extract.test.ts checks them.
 import type { ImportedRecipe } from '../shared/api.ts';
 import { isLang, type Lang } from 'descaps-common';
-import { LIMITS, cleanLines, cleanTags } from '../shared/recipe.ts';
+import { LIMITS, cleanLines, cleanSteps, cleanTags } from '../shared/recipe.ts';
 import { servingsOf } from '../shared/quantity.ts';
 
 type Json = unknown;
@@ -84,7 +84,7 @@ export function recipeFromHtml(html: string, pageUrl: string): ImportedRecipe | 
   if (!r) return null;
   const yieldText = list(r.recipeYield).map(plain).find(Boolean) || null;
   const ingredients = cleanLines(list(r.recipeIngredient ?? r.ingredients).map(plain), LIMITS.ingredients, LIMITS.line);
-  const how = cleanLines(steps(r.recipeInstructions), LIMITS.steps, LIMITS.step);
+  const how = cleanSteps(steps(r.recipeInstructions), LIMITS.steps, LIMITS.step);
   const title = plain(r.name) || meta(html, 'og:title');
   if (!title || (!ingredients.length && !how.length)) return null;
   const author = names(r.author)[0];
