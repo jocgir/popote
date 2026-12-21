@@ -130,6 +130,7 @@ a.chip{text-decoration:none}
 .rc b{font:600 19px/1.15 Fredoka}
 .rc small{color:var(--soft);font-weight:600}
 .bd{display:flex;flex-wrap:wrap;gap:4px}
+.tag.back{color:var(--ink);margin-right:6px}
 /* A recipe */
 .rhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:center}
 .rhead.nophoto{grid-template-columns:1fr}
