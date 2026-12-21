@@ -199,6 +199,20 @@ export interface ExploreView { recipes: RecipeCard[] }
 /** POST /api/import: a recipe read on a web page, to review before saving. */
 export interface ImportedRecipe extends RecipeInput { photoUrl: string | null; sourceUrl: string }
 
+/** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,
+ * and my recipe imported from it already, if any. */
+export interface BulkLink { url: string; title: string | null; existing: string | null }
+/** POST /api/import/links: what a bulk import offers, at most LIMITS.bulk. */
+export interface BulkLinks {
+  links: BulkLink[];
+  /** They were found in an article (not pasted, nor the page itself a recipe). */
+  article: boolean;
+  /** There were more than LIMITS.bulk: only the first ones are listed. */
+  truncated: boolean;
+}
+/** POST /api/import/one: the recipe imported, or mine already imported from that address (existing). */
+export interface BulkImported { id: string; title: string; existing: boolean; photo?: boolean }
+
 /** POST /api/recipes, POST /api/recipes/:id/copy */
 export interface Created {
   id: string;

@@ -3,6 +3,7 @@
 //   #explore[&q=…] public recipes
 //   #r=…[&v=<lang>|original] a recipe, in a version · #tr=…&l=<lang> correcting its translation
 //   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
+//   #bulk importing many recipes from the web
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 //   #manage=<group> « Manage the group »
 import { app } from './dom.ts';
@@ -20,6 +21,7 @@ import { viewRecipe } from './recipe.ts';
 import { viewTranslation } from './translate.ts';
 import { viewEdit } from './edit.ts';
 import { viewImport } from './keeper.ts';
+import { viewBulk } from './bulk.ts';
 import { viewSignIn } from './signin.ts';
 import { viewAccount } from './account.ts';
 import { viewManage } from './group.ts';
@@ -36,6 +38,7 @@ function show(): void {
   if (edit) { viewEdit(edit); return; }
   if (h.has('new')) { viewEdit(null); return; }
   if (h.has('import')) { viewImport(); return; }
+  if (h.has('bulk')) { viewBulk(); return; }
   if (h.has('signin')) { viewSignIn(); return; }
   if (h.has('account')) { viewAccount(); return; }
   const manage = h.get('manage');
