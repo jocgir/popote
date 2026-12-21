@@ -6,7 +6,6 @@ import type { SessionView } from '../../shared/api.ts';
 import { api } from './api.ts';
 import { app, esc } from './dom.ts';
 import { go } from './nav.ts';
-import { appList } from './apps.ts';
 import { h, lang, choose, useLang } from './lang.ts';
 
 let session: SessionView | null = null;
@@ -67,13 +66,13 @@ const managed = (s: SessionView): string => s.groups.filter(g => g.admin)
   .map(g => `\n    <a class="mi" href="#manage=${encodeURIComponent(g.id)}">${h('nav.manageGroup', { name: g.name })}</a>`).join('');
 
 /** The account menu of the top bar: the account's image for Popote (if any), who is signed in, My account, Sign out,
- *  « Manage the group » for each group it manages, and the other apps of descaps.ca. */
+ *  « Manage the group » for each group it manages. */
 function accountMenu(s: SessionView, on: boolean): string {
   const face = s.image ? `<img class="face" src="${esc(s.image)}" alt="" width="28" height="28">` : '';
   return `<details class="menu"><summary class="l${on ? ' on' : ''}${face ? ' has-face' : ''}" aria-label="${h('nav.accountMenu')}">${face}${h('nav.account')}</summary>
     <div class="pop">${s.email ? `<p class="who">${esc(s.email)}</p>` : ''}
     <a class="mi" href="#account"${on ? ' aria-current="page"' : ''}>${h('nav.account')}</a>${managed(s)}
-    <button class="mi" type="button" data-signout>${h('nav.signOut')}</button>${appList(true)}</div></details>`;
+    <button class="mi" type="button" data-signout>${h('nav.signOut')}</button></div></details>`;
 }
 
 /** The top bar's links: the recipes, Explore, a new recipe and the account menu; or Explore and signing in. */
