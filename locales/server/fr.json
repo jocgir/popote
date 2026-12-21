@@ -19,6 +19,7 @@
   "import.badUrl": "Cette adresse web n'est pas valide.",
   "import.unreachable": "La page n'a pas pu être lue{status, select, 0 {} other { (erreur {status})}}.",
   "import.noRecipe": "Aucune recette n'a été trouvée sur cette page. Vous pouvez la copier à la main.",
+  "import.noLinks": "Aucun lien vers une recette n'a été trouvé sur cette page. Vous pouvez coller les adresses des recettes.",
   "list.badFilter": "Ce filtre n'existe pas, ou il n'est pas à vous.",
   "list.badCursor": "Cette page de la liste n'est plus valide. Rechargez la liste.",
   "mail.appName": "Popote",

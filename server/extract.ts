@@ -74,6 +74,13 @@ const meta = (html: string, prop: string): string | null => {
   return null;
 };
 
+/**
+ * Keywords some sites add for search engines or their own tools, which are not categories: one per ingredient
+ * (« cheese cuisine », « olive oil cuisine »), and fields of their pages (« content-type: recipe », « locale: us »).
+ * Its real cuisine (recipeCuisine: « Italian ») and its other keywords stay.
+ */
+const NOT_A_TAG = /\scuisine\s*$|^[\w-]+\s*:/i;
+
 /** The recipe of a page, ready for the editor, or null when the page describes none. */
 export function recipeFromHtml(html: string, pageUrl: string): ImportedRecipe | null {
   const found: Obj[] = [];
@@ -99,7 +106,8 @@ export function recipeFromHtml(html: string, pageUrl: string): ImportedRecipe | 
     ingredients, steps: how,
     // The page's language (inLanguage, else <html lang>), when the app knows it: its units are read in it.
     lang: pageLang(r.inLanguage, html),
-    tags: cleanTags([...list(r.recipeCategory), ...list(r.recipeCuisine), ...String(isObj(r) && typeof r.keywords === 'string' ? r.keywords : list(r.keywords).join(',')).split(',')].map(plain)).slice(0, 6),
+    tags: cleanTags([...list(r.recipeCategory), ...list(r.recipeCuisine), ...String(isObj(r) && typeof r.keywords === 'string' ? r.keywords : list(r.keywords).join(',')).split(',')]
+      .map(plain).filter(t => !NOT_A_TAG.test(t))).slice(0, 6),
     source: [author, site].filter(Boolean).join(' · ').slice(0, LIMITS.source) || null,
     sourceUrl: pageUrl,
     photoUrl: absolute(image(r.image) || meta(html, 'og:image'), pageUrl)

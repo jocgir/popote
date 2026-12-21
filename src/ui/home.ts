@@ -114,7 +114,7 @@ export async function viewRecipes(p: Place): Promise<void> {
 async function home(s: SessionView, p: Place): Promise<void> {
   document.title = `${tx('nav.recipes')} · ${tx('layout.appName')}`;
   app.innerHTML = top(navLinks(s, 'recipes')) + `<main class="wrap"><div class="head"><h1>${h('home.title')}</h1>
-    <p class="hint">${h('home.hint')} <a href="#import">${h('keeper.link')}</a></p></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
+    <p class="hint">${h('home.hint')} <a href="#import">${h('keeper.link')}</a> · <a href="#bulk">${h('bulk.link')}</a></p></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
   let v: HomeView;
   try { v = await api<HomeView>('GET', '/home?' + filterParam(p)); }
   catch (e) {

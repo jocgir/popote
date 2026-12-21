@@ -57,3 +57,9 @@ test('no recipe: a page without one, a broken block, a recipe with nothing in it
   assert.equal(recipeFromHtml(page({ '@type': 'Recipe', name: 'Vide' }), 'https://x.example'), null);
   assert.ok(recipeFromHtml('<script type="application/ld+json">{ broken</script>' + page({ '@type': 'Recipe', name: 'B', recipeIngredient: ['x'] }), 'https://x.example'));
 });
+
+test('keywords for search engines or a site’s tools (« cheese cuisine », « locale: us ») are not categories', () => {
+  const r = recipeFromHtml(page({ '@type': 'Recipe', name: 'Spinach Dip', recipeIngredient: ['1 cup spinach'], recipeCuisine: 'Italian',
+    keywords: 'Content-Type: Recipe, appetizers, spinach cuisine, locale: us, cheese cuisine, displayType: recipe, Parmesan Cheese Cuisine, feed a crowd, olive oil cuisine, super bowl, vegetarian' }), 'https://cooking.example/dip');
+  assert.deepEqual(r?.tags, ['italian', 'appetizers', 'feed a crowd', 'super bowl', 'vegetarian']);
+});

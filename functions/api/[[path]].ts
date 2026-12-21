@@ -20,7 +20,7 @@ import { tagLabels } from '../../server/tags.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, shareRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { bulkRecipes } from '../../server/bulk.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
-import { importRecipe } from '../../server/importer.ts';
+import { importRecipe, importLinks, importOne } from '../../server/importer.ts';
 import { askTranslation, translationForm, saveCorrection, translateMine, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
 import type { Env, Body } from '../../server/types.ts';
 import type { Lang } from 'descaps-common';
@@ -63,6 +63,9 @@ on('GET', '/recipes/:id/photo', (env, req, b, { id }) => getPhoto(env, req, id))
 on('PUT', '/recipes/:id/photo', (env, req, b, { id }) => putPhoto(env, req, id), true);
 on('DELETE', '/recipes/:id/photo', (env, req, b, { id }) => deletePhoto(env, req, id));
 on('POST', '/import', (env, req, b) => importRecipe(env, req, b));
+// A bulk import (#bulk): the recipes to choose from, then each one imported.
+on('POST', '/import/links', (env, req, b) => importLinks(env, req, b));
+on('POST', '/import/one', (env, req, b, p, lang, ctx) => importOne(env, req, b, lang, ctx));
 // Recipes in several languages (server/translations.ts).
 on('POST', '/recipes/:id/translate', (env, req, b, { id }, lang, ctx) => askTranslation(env, req, id, b, ctx));
 on('GET', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => translationForm(env, req, id, lang));
