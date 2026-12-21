@@ -259,10 +259,23 @@ body.cook .version{display:none}
 .sdlg h2{margin:0 0 12px}.sdlg h2 small{display:block;font-size:15px;font-weight:600;color:var(--soft)}
 .sdlg .row{flex-wrap:wrap}
 
-/* The previous and next recipes of the list a recipe was opened from (src/ui/browse.ts). */
-.rnav{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 10px;color:var(--soft);font-weight:700;font-size:14px}
+/* The previous and next recipes of the list a recipe was opened from (src/ui/browse.ts): ‹ › at the end of the row
+   of actions with a mouse; on a touch screen, a swipe instead, with a hint at the edge and the new page sliding in. */
+.rnav{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--soft);font-weight:700;font-size:14px}
 .rnav[hidden]{display:none}
 .rnav .ib{font-size:24px;line-height:1}
 .rnav .ib[disabled]{opacity:.35;cursor:default}
-body.cook .rnav{display:none}
+@media (pointer:coarse){.rnav{display:none}}
 @media print{.rnav{display:none}}
+.swhint{position:fixed;top:45%;z-index:30;max-width:46vw;padding:10px 14px;border-radius:14px;background:var(--card);color:var(--ink);
+  box-shadow:0 6px 24px rgba(0,0,0,.35);pointer-events:none;opacity:0;display:grid;gap:2px}
+.swhint.next{right:12px;text-align:right}
+.swhint.prev{left:12px}
+.swhint small{color:var(--soft);font-weight:700;font-size:12px}
+.swhint b{font-size:15px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.swhint.none{display:none}
+main.recipe{touch-action:pan-y pinch-zoom}
+@keyframes inNext{from{transform:translateX(35%);opacity:0}to{transform:none;opacity:1}}
+@keyframes inPrev{from{transform:translateX(-35%);opacity:0}to{transform:none;opacity:1}}
+main.in-next{animation:inNext .22s ease-out}
+main.in-prev{animation:inPrev .22s ease-out}

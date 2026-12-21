@@ -41,7 +41,7 @@ export function cardList(box: HTMLElement, list: RecipeCard[], o: { showAuthor: 
     const words = fold($<HTMLInputElement>('#q', box).value).split(/\s+/).filter(Boolean);
     const shown = o.search ? items : items.filter(r => matches(r, words, tag));
     // A recipe opened from here goes on to the next of those shown (src/ui/browse.ts).
-    setBrowse({ ids: shown.map(r => r.id) });
+    setBrowse(shown);
     $('#cards', box).innerHTML = shown.length ? shown.map(r => card(r, o.showAuthor)).join('')
       : `<p class="empty">${list.length || (o.search && $<HTMLInputElement>('#q', box).value.trim()) ? h('list.none') : o.empty}</p>`;
   };

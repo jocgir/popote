@@ -17,7 +17,7 @@ import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
-import { placeOf, wireBrowse, openRecipe } from './browse.ts';
+import { placeOf, placeText, wireBrowse, openRecipe, slideIn } from './browse.ts';
 
 /**
  * « Share », for the owner: whom the recipe is shared with, who may edit it, and whether it is public, the same choices
@@ -170,7 +170,6 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   ].filter(Boolean).map(p => `<p>${p}</p>`).join('');
 
   app.innerHTML = top(navLinks(session)) + `<main class="wrap recipe">
-    <nav class="rnav" id="rnav" hidden aria-label="${h('recipe.browse')}"></nav>
     <div class="rhead${r.photo ? '' : ' nophoto'}">
       ${r.photo ? `<img class="hero-ph" src="${esc(r.photo)}" alt="">` : ''}
       <div><div class="bd">${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
@@ -179,7 +178,7 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
       <p class="by">${by}</p>
       ${versionLine(r, !!session?.email)}
       ${times ? `<p class="times">${times}</p>` : ''}
-      <div class="row acts">${actions}</div></div>
+      <div class="row acts">${actions}<nav class="rnav" id="rnav" hidden aria-label="${h('recipe.browse')}"></nav></div></div>
     </div>
     <button class="btn exit" id="exit">${h('recipe.cookExit')}</button>
     <div class="rbody">
@@ -200,16 +199,17 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
     </section></main>${footer()}`;
 
   // The previous and next recipes of the list it was opened from: buttons, arrow keys, swipes (src/ui/browse.ts).
+  slideIn($('main'));
   void placeOf(r.id).then(p => {
     const nav = $('#rnav');
     if (!p || !nav || (!p.prev && !p.next) || !location.hash.includes(encodeURIComponent(r.id))) return;
-    nav.innerHTML = `<button class="ib" id="rprev" ${p.prev ? '' : 'disabled'} aria-label="${h('recipe.prev')}" title="${h('recipe.prev')}">‹</button>
-      <span>${p.total ? `${p.index} / ${p.total}` : p.index}</span>
-      <button class="ib" id="rnext" ${p.next ? '' : 'disabled'} aria-label="${h('recipe.next')}" title="${h('recipe.next')}">›</button>`;
+    const btn = (id: string, n: typeof p.prev, label: string, mark: string): string =>
+      `<button class="ib" id="${id}" ${n ? '' : 'disabled'} aria-label="${esc(label)}" title="${esc(n?.title ? `${label} : ${n.title}` : label)}">${mark}</button>`;
+    nav.innerHTML = btn('rprev', p.prev, tx('recipe.prev'), '‹') + `<span>${placeText(p.index, p.total)}</span>` + btn('rnext', p.next, tx('recipe.next'), '›');
     nav.hidden = false;
-    $('#rprev').onclick = () => { if (p.prev) openRecipe(p.prev); };
-    $('#rnext').onclick = () => { if (p.next) openRecipe(p.next); };
-    wireBrowse($('main'), p);
+    $('#rprev').onclick = () => { if (p.prev) openRecipe(p.prev.id, 'prev'); };
+    $('#rnext').onclick = () => { if (p.next) openRecipe(p.next.id, 'next'); };
+    wireBrowse($('main'), p, { prev: tx('recipe.prev'), next: tx('recipe.next') });
   });
 
   // Servings: the ingredients follow, ticks kept.
