@@ -249,3 +249,11 @@ body.cook .version{display:none}
 .sdlg::backdrop{background:rgba(30,15,5,.45)}
 .sdlg h2{margin:0 0 12px}.sdlg h2 small{display:block;font-size:15px;font-weight:600;color:var(--soft)}
 .sdlg .row{flex-wrap:wrap}
+
+/* The previous and next recipes of the list a recipe was opened from (src/ui/browse.ts). */
+.rnav{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 10px;color:var(--soft);font-weight:700;font-size:14px}
+.rnav[hidden]{display:none}
+.rnav .ib{font-size:24px;line-height:1}
+.rnav .ib[disabled]{opacity:.35;cursor:default}
+body.cook .rnav{display:none}
+@media print{.rnav{display:none}}
