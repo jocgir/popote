@@ -1,8 +1,8 @@
 // Going from one recipe to the next of the list it was opened from: a category, every recipe, search results, a
 // filter, the latest recipes, Explore. The lists save what they show (ids and titles in order, and for a paged list
-// how to load more); the recipe page offers the previous and next ones. On a touch screen, a swipe: the page follows
-// the finger, the neighbour's title and place show at the edge, and the new recipe slides in. With a mouse, ‹ › in
-// the row of actions and the arrow keys. Moving replaces the address, so « back » still returns to the list.
+// how to load more); the recipe page offers the previous and next ones, going round from the last to the first. On a
+// touch screen, a swipe: the page follows the finger with the neighbour drawn beside it, as it will look. With a mouse,
+// ‹ › in the row of actions and the arrow keys. Moving replaces the address, so « back » still returns to the list.
 import type { ListView, RecipeCard } from '../../shared/api.ts';
 import { api } from './api.ts';
 import { esc } from './dom.ts';
@@ -23,8 +23,8 @@ const getBrowse = (): Browse | null => {
   try { const b = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return b && Array.isArray(b.ids) ? b : null; } catch { return null; }
 };
 
-/** A neighbour: its id and title (empty if unknown). */
-export interface Near { id: string; title: string }
+/** A neighbour: its id, title (empty if unknown) and place in the list. */
+export interface Near { id: string; title: string; index: number }
 /** Where a recipe stands in the list it came from: its neighbours, and its place (« 3 / 24 », the total once all are loaded). */
 export interface Place { prev: Near | null; next: Near | null; index: number; total: number | null }
 
@@ -45,8 +45,13 @@ export async function placeOf(id: string): Promise<Place | null> {
       i = b.ids.indexOf(id);
     } catch { /* offline: the end of what is loaded */ }
   }
-  const near = (x: string | undefined): Near | null => x ? { id: x, title: b.titles?.[x] || '' } : null;
-  return { prev: near(b.ids[i - 1]), next: near(b.ids[i + 1]), index: i + 1, total: b.next ? null : b.ids.length };
+  // Round from the last to the first and back, once the whole list is known (a paged list's end may not be loaded).
+  const n = b.ids.length, whole = !b.next && n > 1;
+  const near = (j: number): Near | null => {
+    const k = whole ? (j + n) % n : j;
+    return k >= 0 && k < n && k !== i ? { id: b.ids[k], title: b.titles?.[b.ids[k]] || '', index: k + 1 } : null;
+  };
+  return { prev: near(i - 1), next: near(i + 1), index: i + 1, total: b.next ? null : n };
 }
 
 /** « 3 / 24 », or « 3 » while the list's end is not loaded. */
@@ -55,7 +60,7 @@ export const placeText = (index: number, total: number | null): string => total 
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Opens a neighbour in place of this recipe: « back » returns to the list, not to each recipe seen. */
-export function openRecipe(id: string, from?: 'next' | 'prev'): void {
+export function openRecipe(id: string, from?: 'next' | 'prev' | 'shown'): void {
   if (from) try { sessionStorage.setItem(SLIDE, from); } catch { /* no slide-in */ }
   location.replace('#r=' + encodeURIComponent(id));
 }
@@ -64,16 +69,17 @@ export function openRecipe(id: string, from?: 'next' | 'prev'): void {
 export function slideIn(root: HTMLElement): void {
   let from: string | null = null;
   try { from = sessionStorage.getItem(SLIDE); sessionStorage.removeItem(SLIDE); } catch { /* none */ }
-  if (from && !still()) root.classList.add(from === 'next' ? 'in-next' : 'in-prev');
+  if ((from === 'next' || from === 'prev') && !still()) root.classList.add(from === 'next' ? 'in-next' : 'in-prev');
 }
 
 /**
  * Wires the keys and swipes of a recipe page to its neighbours. A swipe starts once the finger moves mostly sideways;
- * the page then follows it (held back where there is no neighbour), and a hint at the edge names the recipe that comes.
- * Let go past a quarter of the screen, or with a quick flick, and the page leaves; otherwise it comes back. Keys are
- * ignored while typing, with a modifier, or with a dialog open; neither works in cooking mode. Returns the unwiring.
+ * the page then follows it with the neighbour beside it, drawn by `peek` beforehand (its photo loaded too), or its
+ * title at the edge if it could not be drawn. Where there is no neighbour the page is held back. Let go past a quarter
+ * of the screen, or with a quick flick, and the neighbour takes the page's place; otherwise the page comes back. Keys
+ * are ignored while typing, with a modifier, or with a dialog open; neither works in cooking mode. Returns the unwiring.
  */
-export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; next: string }): () => void {
+export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; next: string }, peek?: (id: string) => Promise<string | null>): () => void {
   const cooking = (): boolean => document.body.classList.contains('cook');
   const go = (n: Near | null, side: 'next' | 'prev'): void => { if (n && !cooking()) openRecipe(n.id, side); };
   const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable], dialog');
@@ -83,20 +89,56 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
     else if (e.key === 'ArrowRight' && p.next) { e.preventDefault(); go(p.next, 'next'); }
   };
 
-  // The hint at the edge: which recipe comes, and its place.
+  // The neighbours as they will look, kept out of sight until a swipe; no ids (the page's own stay unique), not reachable.
+  const sides: Record<'next' | 'prev', HTMLElement | null> = { next: null, prev: null };
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (peek && touch) for (const side of ['next', 'prev'] as const) {
+    const n = p[side];
+    if (!n || (side === 'prev' && p.next?.id === n.id && sides.next)) continue;
+    void peek(n.id).then(html => {
+      if (!html || !root.isConnected) return;
+      const el = document.createElement('div');
+      el.className = 'peek';
+      el.setAttribute('aria-hidden', 'true');
+      el.inert = true;
+      el.innerHTML = html;
+      el.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+      document.body.append(el);
+      sides[side] = el;
+    });
+  }
+  // Two recipes in the list: the same one on both sides.
+  const sideEl = (side: 'next' | 'prev'): HTMLElement | null => sides[side] ?? (p.next?.id === p.prev?.id ? sides.next ?? sides.prev : null);
+
+  // Without a drawing: which recipe comes, and its place, at the edge.
   const hint = document.createElement('div');
   hint.className = 'swhint';
   hint.setAttribute('aria-hidden', 'true');
   document.body.append(hint);
-  const showHint = (dx: number): void => {
-    const side = dx < 0 ? 'next' : 'prev', n = p[side];
-    hint.className = `swhint ${side}${n ? '' : ' none'}`;
-    hint.innerHTML = n ? `<small>${esc(side === 'next' ? labels.next : labels.prev)} · ${placeText(p.index + (side === 'next' ? 1 : -1), p.total)}</small>
-      <b>${esc(n.title)}</b>` : '';
-    hint.style.opacity = String(n ? Math.min(1, Math.abs(dx) / 90) : 0);
+
+  let x0 = 0, y0 = 0, t0 = 0, dx = 0, top = 0, state: 'idle' | 'maybe' | 'drag' | 'scroll' = 'idle';
+  let shown: HTMLElement | null = null;
+  const place = (side: 'next' | 'prev', d: number): void => {
+    const el = sideEl(side), n = p[side];
+    if (shown && shown !== el) shown.style.visibility = 'hidden';
+    shown = el;
+    if (el && n) {
+      el.style.top = top + 'px';
+      el.style.visibility = 'visible';
+      el.style.transform = `translateX(${(side === 'next' ? innerWidth : -innerWidth) + d}px)`;
+      hint.style.opacity = '0';
+    } else {
+      hint.className = `swhint ${side}${n ? '' : ' none'}`;
+      hint.innerHTML = n ? `<small>${esc(side === 'next' ? labels.next : labels.prev)} · ${placeText(n.index, p.total)}</small><b>${esc(n.title)}</b>` : '';
+      hint.style.opacity = String(n ? Math.min(1, Math.abs(d) / 90) : 0);
+    }
+  };
+  const clear = (): void => {
+    document.documentElement.classList.remove('swiping');
+    for (const el of [sides.next, sides.prev]) if (el) { el.style.transition = ''; el.style.visibility = 'hidden'; }
+    hint.style.opacity = '0';
   };
 
-  let x0 = 0, y0 = 0, t0 = 0, dx = 0, state: 'idle' | 'maybe' | 'drag' | 'scroll' = 'idle';
   const start = (e: TouchEvent): void => {
     if (e.touches.length !== 1 || typing(e.target) || cooking()) { state = 'idle'; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); dx = 0; state = 'maybe';
@@ -109,28 +151,34 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
       if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
       state = Math.abs(mx) > Math.abs(my) * 1.5 ? 'drag' : 'scroll';
       if (state === 'scroll') return;
+      // The neighbour lines up with the top of this recipe as it is on screen.
+      top = Math.max(0, root.getBoundingClientRect().top);
+      document.documentElement.classList.add('swiping');
     }
     e.preventDefault();
+    const side = mx < 0 ? 'next' : 'prev';
     // Held back where there is nothing to go to.
-    dx = p[mx < 0 ? 'next' : 'prev'] ? mx : mx * 0.25;
+    dx = p[side] ? mx : mx * 0.25;
     root.style.transform = `translateX(${dx}px)`;
-    root.style.opacity = String(1 - Math.min(0.4, Math.abs(dx) / innerWidth));
-    showHint(mx);
+    place(side, dx);
   };
   const end = (): void => {
     if (state !== 'drag') { state = 'idle'; return; }
     state = 'idle';
-    const side = dx < 0 ? 'next' : 'prev', n = p[side];
+    const side = dx < 0 ? 'next' : 'prev', n = p[side], el = sideEl(side);
     const fast = Math.abs(dx) > 50 && Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.5;
-    root.style.transition = still() ? '' : 'transform .18s ease-out, opacity .18s ease-out';
+    const ease = still() ? '' : 'transform .2s ease-out';
+    root.style.transition = ease;
+    if (el) el.style.transition = ease;
     if (n && (Math.abs(dx) > innerWidth / 4 || fast)) {
       root.style.transform = `translateX(${dx < 0 ? -innerWidth : innerWidth}px)`;
-      root.style.opacity = '0';
-      setTimeout(() => go(n, side), still() ? 0 : 170);
+      if (el) el.style.transform = 'translateX(0)';
+      // The drawing is already in place: the new page appears where it is, without sliding in again.
+      setTimeout(() => { if (!cooking()) openRecipe(n.id, el ? 'shown' : side); }, still() ? 0 : 200);
     } else {
       root.style.transform = '';
-      root.style.opacity = '';
-      hint.style.opacity = '0';
+      if (el) el.style.transform = `translateX(${side === 'next' ? innerWidth : -innerWidth}px)`;
+      setTimeout(clear, still() ? 0 : 200);
     }
   };
   document.addEventListener('keydown', onKey);
@@ -144,7 +192,8 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
     root.removeEventListener('touchmove', move);
     root.removeEventListener('touchend', end);
     root.removeEventListener('touchcancel', end);
-    hint.remove();
+    document.documentElement.classList.remove('swiping');
+    sides.next?.remove(); sides.prev?.remove(); hint.remove();
     removeEventListener('hashchange', off);
   };
   addEventListener('hashchange', off);
