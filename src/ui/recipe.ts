@@ -2,7 +2,7 @@
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done.
-import type { Created, Recipe, ShareGroup, TranslationState } from '../../shared/api.ts';
+import type { Created, Recipe, SessionView, ShareGroup, TranslationState } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
 import { formatIngredient, type Ingredient } from '../../shared/units.ts';
@@ -127,27 +127,10 @@ async function cookMode(on: boolean): Promise<void> {
 addEventListener('hashchange', () => { if (document.body.classList.contains('cook')) cookMode(false); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) cookMode(true); });
 
-export async function viewRecipe(id: string, version: string | null = null): Promise<void> {
-  const s = await getSession();
-  if (s === 'away') return;
-  const session = s === 'down' ? null : s;
-  let r: Recipe;
-  const path = '/recipes/' + encodeURIComponent(id) + (version ? '?v=' + encodeURIComponent(version) : '');
-  try { r = await api<Recipe>('GET', path); }
-  catch (e) {
-    // Not shared with this browser: logging in may be all it takes.
-    if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
-      app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('recipe.loginToSee')}</h2>
-        <p class="hint">${h('recipe.loginToSeeHint')}</p><a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a></div></main>${footer()}`;
-      return;
-    }
-    fatal((e as Error).message, navLinks(session)); return;
-  }
-  document.title = `${r.title} · ${tx('layout.appName')}`;
-  let servings = r.servings;
+/** The recipe page's content, before it is wired: also drawn beside the page while swiping to it (src/ui/browse.ts). */
+function recipeMain(r: Recipe, session: SessionView | null): string {
   // Its units are written in its language; an older recipe's in the reader's.
   const rlang: Lang = r.lang ?? langOf(lang());
-  const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   const times = [r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '', r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
     r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : ''].join('');
   const by = [h('recipe.by', { author: r.author }), r.parent ? h('recipe.adaptedFrom', { title: r.parent.title, author: r.parent.author }).replace(/<b>(.*?)<\/b>/, `<a href="#r=${encodeURIComponent(r.parent.id)}">$1</a>`) : ''].filter(Boolean).join(' · ');
@@ -169,7 +152,7 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
     r.mine && !r.public && !r.readers.length && !r.editors.length ? h('recipe.whoPrivate') : ''
   ].filter(Boolean).map(p => `<p>${p}</p>`).join('');
 
-  app.innerHTML = top(navLinks(session)) + `<main class="wrap recipe">
+  return `<main class="wrap recipe">
     <div class="rhead${r.photo ? '' : ' nophoto'}">
       ${r.photo ? `<img class="hero-ph" src="${esc(r.photo)}" alt="">` : ''}
       <div><div class="bd">${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
@@ -196,7 +179,31 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
       ${sharedWith}
       ${r.variants.length ? `<p>${h('recipe.variants')}</p><ul class="vars">${r.variants.map(v => `<li><a href="#r=${encodeURIComponent(v.id)}">${esc(v.title)}</a> · ${esc(v.author)}</li>`).join('')}</ul>` : ''}
       ${r.mine ? `<details class="danger mt"><summary>${h('recipe.delete')}</summary><p class="hint">${h('recipe.deleteHint')}</p><button class="btn danger" id="del">${h('recipe.deleteConfirm')}</button></details>` : ''}
-    </section></main>${footer()}`;
+    </section></main>`;
+}
+
+export async function viewRecipe(id: string, version: string | null = null): Promise<void> {
+  const s = await getSession();
+  if (s === 'away') return;
+  const session = s === 'down' ? null : s;
+  let r: Recipe;
+  const path = '/recipes/' + encodeURIComponent(id) + (version ? '?v=' + encodeURIComponent(version) : '');
+  try { r = await api<Recipe>('GET', path); }
+  catch (e) {
+    // Not shared with this browser: logging in may be all it takes.
+    if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
+      app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('recipe.loginToSee')}</h2>
+        <p class="hint">${h('recipe.loginToSeeHint')}</p><a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a></div></main>${footer()}`;
+      return;
+    }
+    fatal((e as Error).message, navLinks(session)); return;
+  }
+  document.title = `${r.title} · ${tx('layout.appName')}`;
+  let servings = r.servings;
+  // Its units are written in its language; an older recipe's in the reader's.
+  const rlang: Lang = r.lang ?? langOf(lang());
+  const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
+  app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
 
   // The previous and next recipes of the list it was opened from: buttons, arrow keys, swipes (src/ui/browse.ts).
   slideIn($('main'));
@@ -209,7 +216,11 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
     nav.hidden = false;
     $('#rprev').onclick = () => { if (p.prev) openRecipe(p.prev.id, 'prev'); };
     $('#rnext').onclick = () => { if (p.next) openRecipe(p.next.id, 'next'); };
-    wireBrowse($('main'), p, { prev: tx('recipe.prev'), next: tx('recipe.next') });
+    // The neighbours drawn as they will look, ready beside the page before the finger moves.
+    const peek = async (id: string): Promise<string | null> => {
+      try { return recipeMain(await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)), session); } catch { return null; }
+    };
+    wireBrowse($('main'), p, { prev: tx('recipe.prev'), next: tx('recipe.next') }, peek);
   });
 
   // Servings: the ingredients follow, ticks kept.

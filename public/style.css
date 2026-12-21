@@ -266,6 +266,9 @@ body.cook .version{display:none}
 .swhint b{font-size:15px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .swhint.none{display:none}
 main.recipe{touch-action:pan-y pinch-zoom}
+html.swiping{overflow-x:hidden}
+/* A neighbouring recipe drawn beside the page while swiping to it. */
+.peek{position:fixed;left:0;right:0;bottom:0;z-index:20;overflow:hidden;visibility:hidden;pointer-events:none;background:var(--bg)}
 @keyframes inNext{from{transform:translateX(35%);opacity:0}to{transform:none;opacity:1}}
 @keyframes inPrev{from{transform:translateX(-35%);opacity:0}to{transform:none;opacity:1}}
 main.in-next{animation:inNext .22s ease-out}
