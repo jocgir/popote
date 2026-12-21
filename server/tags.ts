@@ -11,7 +11,8 @@ import { AUTO_LANGS } from '../shared/translation.ts';
 import { cleanTags } from '../shared/recipe.ts';
 import type { TagLabels } from '../shared/api.ts';
 import { json, now, placeholders } from './util.ts';
-import { account } from './account.ts';
+import { account, type Account } from './account.ts';
+import { reach } from './sharing.ts';
 import { DEFAULT_MODEL, MODELS, neurons, readAnswer, request, reserve, settle, tokens } from './translate.ts';
 import type { Env } from './types.ts';
 
@@ -31,10 +32,27 @@ export async function labelsIn(env: Env, lang: Lang, everyone: boolean): Promise
   return Object.fromEntries(rows.map(r => [r.tag, r.label]));
 }
 
-/** GET /api/tags: the categories' names in the page's language, by tag. */
+/**
+ * The categories the editor offers, with how many recipes each: those of one's own recipes and of those shared with
+ * one (the home page's « All »), a visitor's being the public recipes' ones.
+ */
+export async function tagsInReach(env: Env, me: Account | null): Promise<Record<string, number>> {
+  const parts = ['r.public=1'], binds: string[] = [];
+  if (me) {
+    const at = await reach(env, me);
+    parts.splice(0, 1, 'r.owner=?'); binds.push(me.id);
+    if (at.targets.length) { parts.push('r.id IN (SELECT recipe_id FROM recipe_shares WHERE target IN (SELECT value FROM json_each(?)))'); binds.push(JSON.stringify(at.targets)); }
+  }
+  const rows = (await env.DB.prepare(`SELECT rt.tag, COUNT(*) n FROM recipe_tags rt JOIN recipes r ON r.id=rt.recipe_id
+    WHERE ${parts.join(' OR ')} GROUP BY rt.tag`).bind(...binds).all<{ tag: string; n: number }>()).results;
+  return Object.fromEntries(rows.map(r => [r.tag, r.n]));
+}
+
+/** GET /api/tags: the categories' names in the page's language, by tag, and the categories in one's reach. */
 export async function tagLabels(env: Env, req: Request, lang: Lang): Promise<Response> {
   const me = await account(env, req);
-  return json({ lang, labels: await labelsIn(env, lang, !!me) } satisfies TagLabels);
+  const [labels, tags] = await Promise.all([labelsIn(env, lang, !!me), tagsInReach(env, me)]);
+  return json({ lang, labels, tags } satisfies TagLabels);
 }
 
 /**
