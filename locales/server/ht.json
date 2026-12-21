@@ -23,5 +23,7 @@
   "list.badCursor": "Paj lis sa a pa valab ankò. Rechaje lis la.",
   "mail.appName": "Pie",
   "translation.badTexts": "Tradiksyon an pa koresponn ak resèt la: rechaje paj la epi eseye ankò.",
-  "translation.sameLang": "Resèt la deja nan lang sa a."
+  "translation.sameLang": "Resèt la deja nan lang sa a.",
+  "bulk.bad": "Chwazi yon aksyon ak {max} resèt pou pi plis.",
+  "bulk.tooManyTags": "Resèt sa a gen {max} kategori deja, se maksimòm lan."
 }

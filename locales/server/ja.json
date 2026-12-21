@@ -23,5 +23,7 @@
   "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。",
   "mail.appName": "Pie",
   "translation.badTexts": "翻訳がレシピと一致しません。ページを再読み込みしてもう一度お試しください。",
-  "translation.sameLang": "このレシピはすでにこの言語です。"
+  "translation.sameLang": "このレシピはすでにこの言語です。",
+  "bulk.bad": "操作を1つ選び、レシピは最大 {max} 件までにしてください。",
+  "bulk.tooManyTags": "このレシピにはすでに上限の {max} 個のカテゴリーがあります。"
 }

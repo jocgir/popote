@@ -13,8 +13,9 @@ export const PLATE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32
 export const badge = (r: Pick<RecipeCard, 'public' | 'shared' | 'mine'>): string =>
   r.public ? `<span class="tag pub">${h('recipe.public')}</span>` : r.shared ? `<span class="tag fam">${h('recipe.shared')}</span>` : r.mine ? `<span class="tag">${h('recipe.private')}</span>` : '';
 
-export const card = (r: RecipeCard, showAuthor: boolean): string => `<a class="rc" href="#r=${encodeURIComponent(r.id)}">
-  <div class="ph">${r.photo ? `<img src="${esc(r.photo)}" alt="" loading="lazy">` : PLATE}</div>
+/** A card: a link to the recipe; in a list one may select from (select.ts), its id, whether one may change it, and its checkbox. */
+export const card = (r: RecipeCard, showAuthor: boolean): string => `<a class="rc" href="#r=${encodeURIComponent(r.id)}" data-id="${esc(r.id)}"${r.canEdit ? ' data-sel' : ''}>
+  <span class="ck" aria-hidden="true"></span><div class="ph">${r.photo ? `<img src="${esc(r.photo)}" alt="" loading="lazy">` : PLATE}</div>
   <div class="tx"><b>${esc(r.title)}</b>
   <small>${[showAuthor ? esc(r.author) : '', r.time ? esc(duration(r.time)) : ''].filter(Boolean).join(' · ')}</small>
   <span class="bd">${badge(r)}${r.tags.slice(0, 3).map(t => `<span class="tag">${esc(tagLabel(t))}</span>`).join('')}</span></div></a>`;

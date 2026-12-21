@@ -72,6 +72,10 @@ export interface RecipeCard {
   /** Shared with someone (a group, a family or a person). */
   shared: boolean;
   mine: boolean;
+  /** In a list: the reader may change it (its owner, or one of its editors). */
+  canEdit?: boolean;
+  /** Imported from a web page (it has a source address): another site's content. */
+  web?: boolean;
   updated: string;
 }
 
@@ -231,3 +235,13 @@ export interface TranslateRequest { lang: Lang }
 export interface BatchResult { queued: number }
 /** GET and PUT /api/reading-langs */
 export interface ReadingLangs { langs: Lang[] }
+
+/**
+ * POST /api/recipes/bulk: one action on several recipes (a list's selection). Making them public or private and
+ * sharing them is for their owner; adding categories, for whoever may edit them. `share` adds `readers` to whom each
+ * is already shared with; `tag` adds `tags` to each one's categories.
+ */
+export type BulkAction = 'public' | 'private' | 'share' | 'tag';
+export interface BulkRequest { ids: string[]; action: BulkAction; readers?: ShareTarget[]; tags?: string[] }
+/** What became of each recipe: changed (or already so), or refused with the reason, in the request's language. */
+export interface BulkResult { done: string[]; failed: { id: string; code: string; error: string }[] }

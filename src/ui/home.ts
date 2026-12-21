@@ -1,5 +1,6 @@
 // Signed in, the recipes: the home page (#, a search box, the latest recipes and a grid of categories made from the
 // tags, each with a photo and a count), a category's list (#c=<tag>), search results (#q=…) and every recipe (#all).
+// « Select » on the latest recipes and on each list changes several of one's recipes at once (select.ts).
 // A row of filters on each (all, mine, each group with its sub-groups, public) narrows everything, categories
 // included; the server filters and sends a page at a time (server/lists.ts). Signed out, the welcome page: what the
 // app is, signing in, and the public recipes. Explore (#explore) lists the public recipes for everyone.
@@ -13,6 +14,7 @@ import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { setBrowse } from './browse.ts';
+import { wireSelect } from './select.ts';
 import { locale } from 'descaps-common/i18n';
 
 const explore = async (q: string): Promise<ExploreView['recipes']> => (await api<ExploreView>('GET', '/explore' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''))).recipes;
@@ -92,6 +94,12 @@ function wireSearch(p: Place): void {
 }
 const filterParam = (p: Place): string => 'filter=' + encodeURIComponent(p.f);
 const cards = (list: RecipeCard[]): string => list.map(r => card(r, !r.mine)).join('');
+/** « Select », when some of the recipes shown are one's to change. */
+const selectButton = (list: RecipeCard[]): string => list.some(r => r.canEdit) ? `<button type="button" class="btn ghost sm" id="select">${h('select.start')}</button>` : '';
+function wireSelecting(host: string, shown: () => RecipeCard[], done: () => void): void {
+  const button = document.querySelector<HTMLButtonElement>('#select');
+  if (button) wireSelect({ button, host: $(host), cards: shown, done });
+}
 
 /** The recipes view, signed in: the home page or a list, in a filter. Signed out, the welcome page. */
 export async function viewRecipes(p: Place): Promise<void> {
@@ -116,7 +124,7 @@ async function home(s: SessionView, p: Place): Promise<void> {
   }
   const empty = p.f === 'all' || p.f === 'mine' ? h('home.empty') : h('home.emptyFilter');
   $('#body').innerHTML = `${chips(v.filters, p)}${searchBox()}
-    ${v.total ? `<h2 class="hsec">${h('home.recent')}</h2><div class="recent">${cards(v.recent)}</div>
+    ${v.total ? `<div class="row between hsec"><h2>${h('home.recent')}</h2>${selectButton(v.recent)}</div><div class="recent" id="recent">${cards(v.recent)}</div>
       <div class="row between hsec"><h2>${h('home.categories')}</h2><a href="#${esc(hashOf({ f: p.f, all: true }))}">${h('home.seeAll', { n: v.total })}</a></div>
       <div class="tiles">${byName(v.categories).map(c => `<a class="tile" href="#${esc(hashOf({ f: p.f, c: c.tag }))}">
         <span class="ph">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : PLATE}</span>
@@ -125,6 +133,7 @@ async function home(s: SessionView, p: Place): Promise<void> {
   // A recipe opened from the latest ones goes on to the next of them.
   setBrowse(v.recent);
   wireSearch(p);
+  wireSelecting('#recent', () => v.recent, () => home(s, p));
 }
 
 async function list(s: SessionView, p: Place): Promise<void> {
@@ -137,12 +146,14 @@ async function list(s: SessionView, p: Place): Promise<void> {
   try { page = await api<ListView>('GET', '/recipes?' + query); }
   catch (e) { if (p.f !== 'all') { sessionStorage.removeItem(FILTER); go(hashOf({ ...p, f: 'all' })); return; } fatal((e as Error).message, navLinks(s)); return; }
   $('#body').innerHTML = `${chips(page.filters || [], p)}${searchBox(p.q)}
+    ${selectButton(page.recipes) ? `<div class="row selrow">${selectButton(page.recipes)}</div>` : ''}
     <div class="grid" id="cards">${page.recipes.length ? cards(page.recipes) : `<p class="empty">${h('list.none')}</p>`}</div>
     <div class="center mt"><button class="btn ghost" id="more" ${page.next ? '' : 'hidden'}>${h('list.more')}</button></div>`;
   wireSearch(p);
   // A recipe opened from this list goes on to the next of it, loading more pages as needed (src/ui/browse.ts).
   const shown = [...page.recipes];
   setBrowse(shown, { query, next: page.next });
+  wireSelecting('#cards', () => shown, () => list(s, p));
   // The next page, added below: the server starts after the last one shown.
   let next = page.next;
   const more = $<HTMLButtonElement>('#more');

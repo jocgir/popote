@@ -63,6 +63,12 @@ export async function mayEdit(env: Env, r: Pick<RecipeRow, 'id' | 'owner'>, me: 
   return !!at.targets.length && !!await env.DB.prepare(`SELECT 1 FROM recipe_shares WHERE recipe_id=? AND role='edit' AND target ${inJson}`)
     .bind(r.id, JSON.stringify(at.targets)).first();
 }
+/** Of these recipes, those the reader may edit through a share (as an editor; owning one is apart): for a list's cards. */
+export async function editableIds(env: Env, ids: string[], at: Reach): Promise<Set<string>> {
+  if (!ids.length || !at.targets.length) return new Set();
+  return new Set((await env.DB.prepare(`SELECT DISTINCT recipe_id FROM recipe_shares WHERE role='edit' AND recipe_id ${inJson} AND target ${inJson}`)
+    .bind(JSON.stringify(ids), JSON.stringify(at.targets)).all<{ recipe_id: string }>()).results.map(x => x.recipe_id));
+}
 /** A recipe I may edit, or a refusal: 404 if I may not even read it, else 403. */
 export async function editableRecipe(env: Env, id: string, me: Account): Promise<{ r: RecipeRow; owner: boolean; at: Reach }> {
   const at = await reach(env, me);

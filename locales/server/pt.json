@@ -23,5 +23,7 @@
   "list.badCursor": "Esta página da lista não é mais válida. Recarregue a lista.",
   "mail.appName": "Pie",
   "translation.badTexts": "A tradução não corresponde à receita: recarregue a página e tente de novo.",
-  "translation.sameLang": "A receita já está neste idioma."
+  "translation.sameLang": "A receita já está neste idioma.",
+  "bulk.bad": "Escolha uma ação e no máximo {max} receitas.",
+  "bulk.tooManyTags": "Esta receita já tem {max} categorias, o máximo."
 }

@@ -23,5 +23,7 @@
   "list.badCursor": "Diese Seite der Liste ist nicht mehr gültig. Lade die Liste neu.",
   "mail.appName": "Pie",
   "translation.badTexts": "Die Übersetzung passt nicht zum Rezept: Laden Sie die Seite neu und versuchen Sie es noch einmal.",
-  "translation.sameLang": "Das Rezept ist bereits in dieser Sprache."
+  "translation.sameLang": "Das Rezept ist bereits in dieser Sprache.",
+  "bulk.bad": "Wählen Sie eine Aktion und höchstens {max} Rezepte.",
+  "bulk.tooManyTags": "Dieses Rezept hat bereits {max} Kategorien, das Maximum."
 }
