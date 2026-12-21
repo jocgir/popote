@@ -24,7 +24,7 @@ test('a recipe in a @graph, with sections of steps and an image object', () => {
       prepTime: 'PT20M', cookTime: 'PT45M', recipeIngredient: ['1 abaisse', '1 tasse de cassonade', '1/2 tasse de crème 35 %'],
       recipeInstructions: [{ '@type': 'HowToSection', name: 'Garniture', itemListElement: [{ '@type': 'HowToStep', text: 'Mélanger.' }, { '@type': 'HowToStep', text: 'Verser.' }] },
         { '@type': 'HowToStep', text: 'Cuire 45 minutes.' }],
-      image: { '@type': 'ImageObject', url: '/img/tarte.jpg' }, author: { '@type': 'Person', name: 'Rita' }, recipeCategory: 'Dessert', keywords: 'sucre, Québec' }
+      image: { '@type': 'ImageObject', url: '/img/tarte.jpg' }, author: { '@type': 'Person', name: 'Rita' }, recipeCategory: 'Dessert', recipeCuisine: 'Québécoise', keywords: 'sucre, Québec' }
   ] }, '<meta property="og:site_name" content="Recettes d’ici">'), 'https://recettes.example/tarte');
   assert.ok(r);
   assert.equal(r.title, 'Tarte au sucre');
@@ -38,7 +38,7 @@ test('a recipe in a @graph, with sections of steps and an image object', () => {
   assert.equal(r.photoUrl, 'https://recettes.example/img/tarte.jpg');
   assert.equal(r.source, 'Rita · Recettes d’ici');
   assert.equal(r.sourceUrl, 'https://recettes.example/tarte');
-  assert.deepEqual(r.tags, ['dessert', 'sucre', 'québec']);
+  assert.deepEqual(r.tags, ['dessert', 'québécoise'], 'its category and cuisine, not its keywords');
 });
 
 test('steps as one text, numbered; an image list; og:image as a fallback', () => {
@@ -58,8 +58,11 @@ test('no recipe: a page without one, a broken block, a recipe with nothing in it
   assert.ok(recipeFromHtml('<script type="application/ld+json">{ broken</script>' + page({ '@type': 'Recipe', name: 'B', recipeIngredient: ['x'] }), 'https://x.example'));
 });
 
-test('keywords for search engines or a site’s tools (« cheese cuisine », « locale: us ») are not categories', () => {
-  const r = recipeFromHtml(page({ '@type': 'Recipe', name: 'Spinach Dip', recipeIngredient: ['1 cup spinach'], recipeCuisine: 'Italian',
-    keywords: 'Content-Type: Recipe, appetizers, spinach cuisine, locale: us, cheese cuisine, displayType: recipe, Parmesan Cheese Cuisine, feed a crowd, olive oil cuisine, super bowl, vegetarian' }), 'https://cooking.example/dip');
-  assert.deepEqual(r?.tags, ['italian', 'appetizers', 'feed a crowd', 'super bowl', 'vegetarian']);
+test('tags: the category and the cuisine, without the keywords nor the « … Cuisine » that name an ingredient or a tool', () => {
+  const r = recipeFromHtml(page({ '@type': 'Recipe', name: 'Spinach Dip', recipeIngredient: ['1 cup spinach'],
+    recipeCategory: ['appetizers', 'Super Bowl'], recipeCuisine: ['Spinach Cuisine', 'Italian', 'Kosher Salt Cuisine', 'Skillet Cuisine'],
+    keywords: 'best spinach dip recipe, content-type: recipe, locale: us, easy party dip' }), 'https://cooking.example/dip');
+  assert.deepEqual(r?.tags, ['appetizers', 'super bowl', 'italian']);
+  const none = recipeFromHtml(page({ '@type': 'Recipe', name: 'Toast', recipeIngredient: ['1 slice bread'], keywords: 'toast, breakfast' }), 'https://cooking.example/toast');
+  assert.deepEqual(none?.tags, [], 'keywords alone give no tags');
 });
