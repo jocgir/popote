@@ -24,5 +24,7 @@
   "list.badCursor": "This page of the list is no longer valid. Reload the list.",
   "mail.appName": "Pie",
   "translation.badTexts": "The translation does not match the recipe: reload the page and try again.",
-  "translation.sameLang": "The recipe is already in this language."
+  "translation.sameLang": "The recipe is already in this language.",
+  "bulk.bad": "Choose an action and at most {max} recipes.",
+  "bulk.tooManyTags": "This recipe already has {max} categories, the most it can have."
 }

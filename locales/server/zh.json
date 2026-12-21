@@ -24,5 +24,7 @@
   "list.badCursor": "列表的这一页已失效。请重新加载列表。",
   "mail.appName": "Pie",
   "translation.badTexts": "译文与食谱不一致：请重新加载页面后再试。",
-  "translation.sameLang": "这份食谱已经是这种语言。"
+  "translation.sameLang": "这份食谱已经是这种语言。",
+  "bulk.bad": "请选择一个操作，最多 {max} 个食谱。",
+  "bulk.tooManyTags": "此食谱已有 {max} 个分类，已达上限。"
 }

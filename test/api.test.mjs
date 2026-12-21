@@ -894,3 +894,58 @@ test('signing out: the session row is gone and the cookie removed for descaps.ca
   assert.equal(other.status, 200);
   assert.equal((await ok('GET', '/session', null, other.token)).email, 'nouveau@exemple.test');
 });
+
+test('several recipes at once: public, private, shared, categories; each one checked, refusals reported', async () => {
+  const mk = (body, who = JULES) => ok('POST', '/recipes', body, who).then(r => r.id);
+  const a = await mk({ title: 'Lot A', tags: 'lot' });
+  const b = await mk({ title: 'Lot B', sourceUrl: 'https://exemple.test/b' });
+  const fan = await mk({ title: 'Lot de Fanny', readers: [group('PG')], editors: [person('m-jules')] }, FANNY);
+  const sam = await mk({ title: 'Lot de Sam' }, SAM);
+  const bulk = (body, who = JULES) => ok('POST', '/recipes/bulk', body, who);
+  assert.equal((await api('POST', '/recipes/bulk', { ids: [a], action: 'public' })).status, 401);
+  for (const body of [{ ids: [], action: 'public' }, { ids: [a], action: 'delete' }, { ids: a, action: 'public' }, { ids: [a, 3], action: 'public' },
+    { ids: Array.from({ length: 101 }, (_, i) => 'x' + i), action: 'public' }]) {
+    const r = await api('POST', '/recipes/bulk', body, JULES);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.equal(r.body.code, 'bulk.bad');
+  }
+  // The list says which ones Jules may change (his, and Fanny's as her editor) and which come from the web.
+  const shown = await list(JULES, 'sort=recent&limit=20');
+  assert.deepEqual([a, b, fan].map(id => shown.find(r => r.id === id)).map(r => [r.canEdit, r.web]), [[true, false], [true, true], [true, false]]);
+  assert.equal((await list(LEA, 'q=lot')).find(r => r.id === fan).canEdit, false, 'a reader');
+
+  // Public: only his own; Fanny's is hers to publish; Sam's he cannot even see.
+  const pub = await bulk({ ids: [a, b, fan, sam], action: 'public' });
+  assert.deepEqual(pub.done, [a, b]);
+  assert.deepEqual(pub.failed.map(f => [f.id, f.code]), [[fan, 'recipe.ownerOnly'], [sam, 'recipe.notFound']]);
+  assert.match(pub.failed[0].error, /\S/, 'with the reason, in the request’s language');
+  assert.equal((await ok('GET', '/recipes/' + b)).public, true, 'read by anyone');
+  assert.equal((await ok('GET', '/recipes/' + fan, null, FANNY)).public, false);
+  // Private again: its content and date are not touched.
+  const before = (await ok('GET', '/recipes/' + a, null, JULES)).updated;
+  assert.deepEqual((await bulk({ ids: [a, b], action: 'private' })).done, [a, b]);
+  assert.equal((await api('GET', '/recipes/' + a)).status, 404);
+  assert.equal((await ok('GET', '/recipes/' + a, null, JULES)).updated, before);
+
+  // Shared with more: added to whom each one is already shared with.
+  await ok('PUT', `/recipes/${b}/sharing`, { readers: [person('m-fan')] }, JULES);
+  const sh = await bulk({ ids: [a, b, fan], action: 'share', readers: [family('f-gagnon')] });
+  assert.deepEqual([sh.done, sh.failed.map(f => f.code)], [[a, b], ['recipe.ownerOnly']]);
+  assert.deepEqual((await ok('GET', '/recipes/' + b, null, JULES)).readers.map(s => s.id), ['f-gagnon', 'm-fan']);
+  assert.equal((await ok('GET', '/recipes/' + a, null, LEA)).title, 'Lot A', 'Léa is in Les Gagnon');
+  assert.equal((await api('POST', '/recipes/bulk', { ids: [a], action: 'share', readers: [] }, JULES)).body.code, 'recipe.badShare');
+  assert.equal((await api('POST', '/recipes/bulk', { ids: [fan], action: 'share', readers: [group('AUTRE')] }, FANNY)).body.code, 'recipe.badGroup', 'only one’s own groups');
+
+  // Categories: by whoever may edit each one; a label is the tag it names, one already there is not doubled.
+  const tg = await bulk({ ids: [a, b, fan], action: 'tag', tags: ['Lot', 'Brunch'] });
+  assert.deepEqual([tg.done, tg.failed], [[a, b, fan], []]);
+  for (const id of [a, b, fan]) assert.deepEqual((await ok('GET', '/recipes/' + id, null, JULES)).tags, ['lot', 'brunch']);
+  assert.ok((await list(JULES, 'tag=brunch')).some(r => r.id === fan), 'in the category’s list');
+  assert.equal((await ok('POST', '/recipes/bulk', { ids: [fan], action: 'tag', tags: ['x'] }, LEA)).failed[0].code, 'recipe.cannotEdit');
+  assert.equal((await api('POST', '/recipes/bulk', { ids: [a], action: 'tag', tags: [' '] }, JULES)).status, 400);
+  const full = await mk({ title: 'Pleine', tags: Array.from({ length: 12 }, (_, i) => 't' + i).join(',') });
+  assert.equal((await bulk({ ids: [full], action: 'tag', tags: ['nouveau'] })).failed[0].code, 'bulk.tooManyTags');
+  assert.deepEqual((await bulk({ ids: [full], action: 'tag', tags: ['t3'] })).done, [full], 'already there');
+
+  for (const [id, who] of [[a, JULES], [b, JULES], [full, JULES], [fan, FANNY], [sam, SAM]]) await ok('DELETE', '/recipes/' + id, null, who);
+});

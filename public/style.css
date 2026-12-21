@@ -302,3 +302,29 @@ html.swiping{overflow-x:hidden}
 @keyframes inPrev{from{transform:translateX(-35%);opacity:0}to{transform:none;opacity:1}}
 main.in-next{animation:inNext .22s ease-out}
 main.in-prev{animation:inPrev .22s ease-out}
+
+/* Selecting several recipes of a list (src/ui/select.ts): the cards become checkboxes, a bar of actions at the bottom. */
+.btn.sm{min-height:40px;padding:0 14px;font-size:15px}
+.selrow{margin-top:14px}
+.rc{position:relative}
+.rc .ck{display:none}
+.selecting .rc{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.selecting .rc:hover{transform:none}
+.selecting .rc .ck{display:grid;place-items:center;position:absolute;top:10px;left:10px;z-index:1;width:30px;height:30px;border-radius:9px;border:2px solid #fff;background:rgba(30,15,5,.35);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.selecting .rc[aria-checked=true]{box-shadow:0 0 0 3px var(--acc)}
+.selecting .rc[aria-checked=true] .ck{background:var(--acc);border-color:var(--acc)}
+.selecting .rc[aria-checked=true] .ck::after{content:"";width:7px;height:13px;border:solid #fff;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+.selecting .rc[aria-disabled=true]{opacity:.45;filter:grayscale(.7);cursor:not-allowed}
+.selecting .rc[aria-disabled=true] .ck{display:none}
+body.selecting{padding-bottom:150px}
+.selbar{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;width:min(760px,calc(100vw - 20px));display:grid;gap:8px;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:10px 12px;box-shadow:0 12px 36px rgba(60,30,10,.3)}
+.selhead{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+.selhead [data-cancel]{margin-left:auto}
+.selacts{display:flex;gap:8px;flex-wrap:wrap}
+.selacts .btn{flex:1 1 auto}
+.selacts .btn:disabled{opacity:.45;cursor:default}
+@media print{.selbar{display:none}}
+.bulktags{margin-top:6px}
+/* The categories' suggestions may reach past the short dialog. */
+.sdlg:has(.bulktags){overflow:visible}

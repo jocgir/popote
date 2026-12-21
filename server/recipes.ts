@@ -25,7 +25,7 @@ export const MAX_RECIPES = 3000;
  * that use them join CARD_JOIN, whose one value is that language (bound before the others).
  */
 export const TITLE = 'COALESCE(tr.title, r.title)';
-export const CARD_COLUMNS = `r.id, r.owner, r.author, ${TITLE} title, COALESCE(tr.summary, r.summary) summary, r.tags, r.public, r.photo, r.prep, r.cook, r.updated`;
+export const CARD_COLUMNS = `r.id, r.owner, r.author, ${TITLE} title, COALESCE(tr.summary, r.summary) summary, r.tags, r.public, r.photo, r.prep, r.cook, r.source_url, r.updated`;
 export const CARD_JOIN = 'LEFT JOIN recipe_translations tr ON tr.recipe_id=r.id AND tr.lang=?';
 /**
  * A search: by title, tag, author or ingredient, in the recipe's language or any of its translations (a tag by any of its labels). Its values are
@@ -40,12 +40,14 @@ export const search = (q: string): { where: string; binds: string[] } => {
     binds: Array(7).fill(like)
   };
 };
-export type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'updated'> & { shared?: number };
+export type CardRow = Pick<RecipeRow, 'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'source_url' | 'updated'> & { shared?: number };
 
 const total = (r: Pick<RecipeRow, 'prep' | 'cook'>): number | null => (r.prep || r.cook ? (r.prep || 0) + (r.cook || 0) : null);
-export const card = (r: CardRow, me: Account | null): RecipeCard => ({
+/** A card; `editable`, in a list: the ids of those the reader edits without owning them (editableIds). */
+export const card = (r: CardRow, me: Account | null, editable?: Set<string>): RecipeCard => ({
   id: r.id, title: r.title, summary: r.summary, author: r.author, tags: parseList(r.tags), photo: photoAddress(r),
-  time: total(r), public: !!r.public, shared: !!r.shared, mine: !!me && r.owner === me.id, updated: r.updated
+  time: total(r), public: !!r.public, shared: !!r.shared, mine: !!me && r.owner === me.id,
+  ...(editable ? { canEdit: !!me && (r.owner === me.id || editable.has(r.id)) } : {}), web: !!r.source_url, updated: r.updated
 });
 
 /** GET /api/explore?q=…: the public recipes, the latest first, found by title, tag, author or ingredient (in any of their languages). */

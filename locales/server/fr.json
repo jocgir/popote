@@ -24,5 +24,7 @@
   "list.badCursor": "Cette page de la liste n'est plus valide. Rechargez la liste.",
   "mail.appName": "Popote",
   "translation.badTexts": "La traduction ne correspond pas à la recette : rechargez la page et réessayez.",
-  "translation.sameLang": "La recette est déjà dans cette langue."
+  "translation.sameLang": "La recette est déjà dans cette langue.",
+  "bulk.bad": "Choisissez une action et au plus {max} recettes.",
+  "bulk.tooManyTags": "Cette recette a déjà {max} catégories, le maximum."
 }
