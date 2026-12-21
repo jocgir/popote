@@ -10,7 +10,8 @@ import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
-import { tagLabel } from './tags.ts';
+import { loadTags } from './tags.ts';
+import { tagPicker } from './tagpicker.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { shareFields, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
@@ -40,6 +41,8 @@ export async function viewEdit(id: string | null): Promise<void> {
   if (r.mine && s.groups.length) {
     try { options = await api<ShareGroup[]>('GET', '/share-options'); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
   }
+  // The categories to choose from, as they are now (another tab may have added some).
+  await loadTags(true);
   document.title = `${tx(id ? 'edit.titleEdit' : 'edit.titleNew')} · ${tx('layout.appName')}`;
   draw(s, id, r, options);
 }
@@ -78,7 +81,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       <p class="hint">${h('edit.ingredientsHint')}</p>
       ${field('steps', h('edit.steps'), `<textarea id="steps" rows="12">${esc((r.steps || []).join('\n'))}</textarea>`, h('edit.stepsHint'))}
       ${field('notes', h('edit.notes'), `<textarea id="notes" maxlength="${LIMITS.notes}" rows="4">${esc(r.notes ?? '')}</textarea>`, h('edit.notesHint'))}
-      ${field('tags', h('edit.tags'), text('tags', (r.tags || []).map(tagLabel).join(', '), 400), h('edit.tagsHint'))}
+      ${field('tags', h('edit.tags'), '<div id="tagPick"></div>', h('edit.tagsHint'))}
       <div class="cols">
         <div>${field('source', h('edit.source'), text('source', r.source, LIMITS.source), h('edit.sourceHint'))}</div>
         <div>${field('sourceUrl', h('edit.sourceUrl'), `<input type="url" id="sourceUrl" maxlength="${LIMITS.url}" value="${esc(r.sourceUrl ?? '')}" placeholder="https://…">`)}</div>
@@ -89,6 +92,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     </form></main>${footer()}`;
 
   wirePickers();
+  const tags = tagPicker($('#tagPick'), 'tags', r.tags || []);
   const ing = ingredientEditor($('#ingredients'), r.ingredients || [], recipeLang);
   const langBox = $<HTMLSelectElement>('#lang');
   langBox.onchange = () => ing.setLang(langBox.value as Lang);
@@ -114,9 +118,10 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     const btn = $<HTMLButtonElement>('#impBtn'); btn.disabled = true; btn.textContent = tx('edit.importing'); $('#impErr').textContent = '';
     try {
       const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') });
-      const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join(k === 'tags' ? ', ' : '\n') : String(v); };
+      const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v); };
       if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
-      for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'tags', 'source', 'sourceUrl'] as const) set(k, d[k]);
+      for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'source', 'sourceUrl'] as const) set(k, d[k]);
+      if (Array.isArray(d.tags)) tags.set(d.tags);
       if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
       if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
       toast(tx('edit.imported'));
@@ -128,12 +133,14 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
   $<HTMLFormElement>('#form').onsubmit = async e => {
     e.preventDefault();
     if (!val('#title').trim()) { $('#err').textContent = tx('edit.titleRequired'); $('#title').focus(); return; }
+    // Text left in the categories is neither chosen nor created: say so rather than lose it or make a category of it.
+    if (tags.pending()) { $('#err').textContent = tx('edit.tagsPending', { name: tags.pending() }); tags.focus(); return; }
     const lines = ing.value();
     if ('error' in lines) { $('#err').textContent = lines.error; lines.field.focus(); return; }
     const body: RecipeInput = {
       title: val('#title'), summary: val('#summary'), servings: val('#servings'), yield: val('#yield'),
       prep: val('#prep'), cook: val('#cook'), ingredients: lines.lines, lang: langBox.value as Lang, steps: val('#steps'), notes: val('#notes'),
-      tags: val('#tags'), source: val('#source'), sourceUrl: val('#sourceUrl'),
+      tags: tags.value(), source: val('#source'), sourceUrl: val('#sourceUrl'),
       // The owner's choices; an editor sends none (the server would ignore them).
       ...(owner ? { author: val('#author'), public: $<HTMLInputElement>('#public').checked } : {}),
       // Without groups there is no picker: the sharing stays as it is.

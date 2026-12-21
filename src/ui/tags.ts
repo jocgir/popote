@@ -7,20 +7,26 @@ import { lang } from './lang.ts';
 import { known } from './session.ts';
 
 let labels: Record<string, string> = {};
+let counts: Record<string, number> = {};
 let loadedFor = '';
 let loading: Promise<void> | null = null;
 
-/** The labels for the page's language and this session, fetched unless already there. A failure leaves the tags as written. */
-export function loadTags(): Promise<void> {
+/**
+ * The labels for the page's language and this session, fetched unless already there (or `fresh`, for the editor, which
+ * offers the categories as they are now). A failure leaves the tags as written.
+ */
+export function loadTags(fresh = false): Promise<void> {
   const key = lang() + '|' + (known()?.signedIn ? 1 : 0);
-  if (key === loadedFor) return Promise.resolve();
+  if (key === loadedFor && !fresh) return Promise.resolve();
   if (loading) return loading;
   loading = api<TagLabels>('GET', '/tags')
-    .then(r => { labels = r.labels; loadedFor = key; })
-    .catch(() => { labels = {}; })
+    .then(r => { labels = r.labels; counts = r.tags ?? {}; loadedFor = key; })
+    .catch(() => { labels = {}; counts = {}; })
     .finally(() => { loading = null; });
   return loading;
 }
 
 /** A tag's name in the page's language: its label, else the tag as written. */
 export const tagLabel = (tag: string): string => labels[tag] ?? tag;
+/** The categories in one's reach (own recipes and those shared with one), with how many recipes each. */
+export const reachableTags = (): Record<string, number> => counts;

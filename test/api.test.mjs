@@ -712,10 +712,18 @@ test('categories in several languages: named in English, shown by label, a label
   assert.equal(en.lang, 'en');
   assert.equal(en.labels['biscuits de noël'], '[en] biscuits de noël');
   assert.equal((await ok('GET', '/tags', null, JULES)).labels['biscuits de noël'], undefined, 'a French tag needs no French name');
+  // The editor offers the categories of one's own recipes and of those shared with one, with their counts.
+  assert.equal(en.tags['recette secrète'], 1);
+  assert.equal(en.tags['biscuits de noël'], 1);
+  const fanny = await ok('GET', '/tags', null, FANNY);
+  assert.equal(fanny.tags['recette secrète'], undefined, 'not another\'s private recipe\'s category');
+  assert.equal(fanny.tags['biscuits de noël'], undefined, 'nor that of a public recipe not shared with her');
   // A visitor sees only the public recipes' categories.
   const visitor = await ok('GET', '/tags', null, null, EN);
   assert.equal(visitor.labels['biscuits de noël'], '[en] biscuits de noël');
   assert.equal(visitor.labels['recette secrète'], undefined);
+  assert.equal(visitor.tags['biscuits de noël'], 1);
+  assert.equal(visitor.tags['recette secrète'], undefined);
   // An English reader edits it: the labels shown come back as the tags; a new one is kept as typed.
   const r = await read(id, JULES, EN);
   await ok('PUT', '/recipes/' + id, { title: r.title, lang: 'fr', tags: '[en] Biscuits de Noël, collations du midi, Molasses', public: true }, JULES, EN);
