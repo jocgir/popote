@@ -19,6 +19,7 @@
   "import.badUrl": "このウェブアドレスは正しくありません。",
   "import.unreachable": "ページを読み込めませんでした{status, select, 0 {} other {（エラー {status}）}}。",
   "import.noRecipe": "このページにレシピが見つかりませんでした。手で書き写すこともできます。",
+  "import.noLinks": "このページにはレシピへのリンクが見つかりませんでした。代わりにレシピのアドレスを貼り付けてください。",
   "list.badFilter": "このフィルターは存在しないか、あなたのものではありません。",
   "list.badCursor": "このリストのページは無効になりました。リストを読み込み直してください。",
   "mail.appName": "Pie",

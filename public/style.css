@@ -224,6 +224,17 @@ fieldset.share legend{font-weight:800;padding:0 6px}
   body{background:#fff;color:#000}.card{border:0;padding:0}.rbody{grid-template-columns:1fr 1.4fr}.hero-ph{max-height:220px;width:auto}}
 /* Importing a Recipe Keeper export */
 .titles{columns:2 220px;margin:8px 0 0;padding-left:20px;font-size:14px}
+/* A bulk import (#bulk): the recipes to tick, then each one's result. */
+.bulk{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--line)}
+.bulk li{border-bottom:1px solid var(--line)}
+.bulk .chk span,.bulk .t{min-width:0;overflow-wrap:anywhere}
+.bulk small{display:block;color:var(--soft);font-size:13px}
+.bulk small b{color:var(--ink)}
+.bulk.res li{display:flex;gap:12px;align-items:flex-start;padding:10px 0}
+.bulk .st{flex:none;width:22px;text-align:center;font-weight:800;color:var(--soft)}
+.bulk .now .st{color:var(--acc)}
+.bulk .ok .st{color:var(--herb)}
+.bulk .bad .st,.bulk .bad small{color:light-dark(#b3261e,#ff8a80)}
 progress{width:100%;height:14px;accent-color:var(--acc);margin-top:12px}
 /* The ingredients in the editor: quantity, unit, ingredient (and its plural), one row each. */
 .ied{display:flex;flex-direction:column;gap:6px;margin-top:6px}

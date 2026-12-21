@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { request } from 'node:http';
+import { request, createServer } from 'node:http';
 
 const PORT = 8991 + Math.floor(Math.random() * 100);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -510,6 +510,70 @@ test('importing needs an account and a web address', async () => {
   assert.equal((await api('POST', '/import', { url: 'https://x.example' })).status, 401);
   assert.equal((await api('POST', '/import', { url: 'javascript:alert(1)' }, JULES)).body.code, 'import.badUrl');
   assert.equal((await api('POST', '/nothing', {}, JULES)).status, 404);
+});
+
+test('a bulk import: an article’s recipes, each imported once by its address, private or shared with the groups chosen, never public', async () => {
+  // Made-up pages on a local server: an article that lists recipes, two recipes, a page without one.
+  const recipe = (name, ingredients) => `<html><head><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Recipe',
+    name, recipeIngredient: ingredients, recipeInstructions: 'Mélanger.\nCuire.', inLanguage: 'fr' })}</script></head><body></body></html>`;
+  const pages = {
+    '/article': `<html><body><h1>Nos recettes réconfortantes</h1><a href="/recettes/">Toutes les recettes</a>
+      <h2>Pain aux bananes</h2><a href="/recettes/pain-aux-bananes?utm_source=article">Voir la recette</a>
+      <h2>Soupe aux pois</h2><a href="/recettes/soupe-aux-pois">Voir la recette</a>
+      <h2>Tourtière</h2><a href="/recettes/tourtiere-du-lac">Voir la recette</a></body></html>`,
+    '/vide': '<html><body><a href="/a-propos/">À propos</a></body></html>',
+    '/recettes/pain-aux-bananes': recipe('Pain aux bananes', ['3 bananes', '2 tasses de farine']),
+    '/recettes/soupe-aux-pois': recipe('Soupe aux pois', ['1 tasse de pois jaunes']),
+    '/recettes/tourtiere-du-lac': '<html><body>Bientôt</body></html>'
+  };
+  const site = createServer((req, res) => {
+    const page = pages[new URL(req.url, 'http://x').pathname];
+    res.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(page || 'Introuvable');
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`, pain = at + '/recettes/pain-aux-bananes', soupe = at + '/recettes/soupe-aux-pois';
+  try {
+    assert.equal((await api('POST', '/import/links', { url: at + '/article' })).status, 401);
+    assert.equal((await api('POST', '/import/one', { url: pain })).status, 401);
+    // The article: its recipe links, named by their headings, without tracking; a listing is not one of them.
+    const found = await ok('POST', '/import/links', { url: at + '/article' }, ZOE);
+    assert.equal(found.article, true);
+    assert.deepEqual(found.links, [{ url: pain, title: 'Pain aux bananes', existing: null }, { url: soupe, title: 'Soupe aux pois', existing: null },
+      { url: at + '/recettes/tourtiere-du-lac', title: 'Tourtière', existing: null }]);
+    // A recipe page itself is the one recipe offered.
+    assert.deepEqual(await ok('POST', '/import/links', { url: pain }, ZOE), { links: [{ url: pain, title: 'Pain aux bananes', existing: null }], article: false, truncated: false });
+    assert.equal((await api('POST', '/import/links', { url: at + '/vide' }, ZOE)).body.code, 'import.noLinks');
+
+    // Imported, shared with the group chosen; never public, whatever is sent.
+    const one = await ok('POST', '/import/one', { url: pain + '?utm_source=x#top', readers: [group('PG')], public: true }, ZOE);
+    assert.equal(one.existing, false);
+    assert.equal(one.title, 'Pain aux bananes');
+    const v = await ok('GET', '/recipes/' + one.id, null, ZOE);
+    assert.equal(v.public, false);
+    assert.equal(v.sourceUrl, pain);
+    assert.deepEqual(v.ingredients.map(i => [i.q, i.u]), [[3, undefined], [2, 'cup']], 'read as a recipe written here is');
+    assert.equal((await api('GET', '/recipes/' + one.id, null, MAX)).status, 200, 'shared with the group');
+    assert.equal((await api('GET', '/recipes/' + one.id, null, SAM)).status, 404, 'not with others');
+    assert.equal((await api('GET', '/recipes/' + one.id)).status, 404, 'not public');
+    // Private when no group is chosen.
+    const two = await ok('POST', '/import/one', { url: soupe }, ZOE);
+    assert.equal((await api('GET', '/recipes/' + two.id, null, MAX)).status, 404, 'private');
+
+    // Already there, by its address: not imported again; the lists say so before.
+    assert.deepEqual(await ok('POST', '/import/one', { url: pain + '#again' }, ZOE), { id: one.id, title: 'Pain aux bananes', existing: true });
+    const pasted = await ok('POST', '/import/links', { urls: [pain, soupe + '?fbclid=z', pain + '#x', 'javascript:alert(1)', at + '/recettes/tourtiere-du-lac'] }, ZOE);
+    assert.deepEqual(pasted.links.map(l => l.existing), [one.id, two.id, null]);
+    assert.equal(pasted.article, false);
+    // Someone else's book: theirs to import.
+    assert.equal((await ok('POST', '/import/one', { url: pain }, MAX)).existing, false);
+
+    // A failure says why, and changes nothing.
+    const bad = await api('POST', '/import/one', { url: at + '/recettes/tourtiere-du-lac' }, ZOE);
+    assert.equal(bad.status, 422);
+    assert.equal(bad.body.code, 'import.noRecipe');
+    assert.equal((await api('POST', '/import/one', { url: at + '/recettes/disparue' }, ZOE)).body.code, 'import.unreachable');
+    assert.equal((await api('POST', '/import/links', { urls: ['javascript:alert(1)'] }, ZOE)).body.code, 'import.badUrl');
+  } finally { site.close(); }
 });
 
 test('an imported recipe remembers its origin: importing it again finds it instead of doubling it', async () => {
