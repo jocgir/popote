@@ -5,6 +5,7 @@ import { $, $$, esc, duration } from './dom.ts';
 import { h, lang } from './lang.ts';
 import { locale } from 'descaps-common/i18n';
 import { tagLabel } from './tags.ts';
+import { setBrowse } from './browse.ts';
 
 export const PLATE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="currentColor" opacity=".18"/><circle cx="32" cy="34" r="14" fill="currentColor" opacity=".22"/><path d="M10 12v14M14 12v14M18 12v14M10 26c0 3 8 3 8 0M14 26v28M50 12c-6 4-6 16 0 18v24" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/></svg>`;
 
@@ -39,6 +40,8 @@ export function cardList(box: HTMLElement, list: RecipeCard[], o: { showAuthor: 
   const draw = (): void => {
     const words = fold($<HTMLInputElement>('#q', box).value).split(/\s+/).filter(Boolean);
     const shown = o.search ? items : items.filter(r => matches(r, words, tag));
+    // A recipe opened from here goes on to the next of those shown (src/ui/browse.ts).
+    setBrowse({ ids: shown.map(r => r.id) });
     $('#cards', box).innerHTML = shown.length ? shown.map(r => card(r, o.showAuthor)).join('')
       : `<p class="empty">${list.length || (o.search && $<HTMLInputElement>('#q', box).value.trim()) ? h('list.none') : o.empty}</p>`;
   };

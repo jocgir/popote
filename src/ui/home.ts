@@ -12,6 +12,7 @@ import { card, cardList, PLATE } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
+import { setBrowse } from './browse.ts';
 import { locale } from 'descaps-common/i18n';
 
 const explore = async (q: string): Promise<ExploreView['recipes']> => (await api<ExploreView>('GET', '/explore' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''))).recipes;
@@ -121,6 +122,8 @@ async function home(s: SessionView, p: Place): Promise<void> {
         <span class="ph">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : PLATE}</span>
         <span class="tx"><b>${esc(tagName(c.tag))}</b><small>${h('home.count', { n: c.count })}</small></span></a>`).join('')}</div>`
       : `<p class="empty mt">${empty}</p>`}`;
+  // A recipe opened from the latest ones goes on to the next of them.
+  setBrowse({ ids: v.recent.map(r => r.id) });
   wireSearch(p);
 }
 
@@ -137,6 +140,9 @@ async function list(s: SessionView, p: Place): Promise<void> {
     <div class="grid" id="cards">${page.recipes.length ? cards(page.recipes) : `<p class="empty">${h('list.none')}</p>`}</div>
     <div class="center mt"><button class="btn ghost" id="more" ${page.next ? '' : 'hidden'}>${h('list.more')}</button></div>`;
   wireSearch(p);
+  // A recipe opened from this list goes on to the next of it, loading more pages as needed (src/ui/browse.ts).
+  const ids = page.recipes.map(r => r.id);
+  setBrowse({ ids, query, next: page.next });
   // The next page, added below: the server starts after the last one shown.
   let next = page.next;
   const more = $<HTMLButtonElement>('#more');
@@ -147,6 +153,8 @@ async function list(s: SessionView, p: Place): Promise<void> {
       const n = await api<ListView>('GET', `/recipes?${query}&cursor=${encodeURIComponent(next)}`);
       $('#cards').insertAdjacentHTML('beforeend', cards(n.recipes));
       next = n.next;
+      ids.push(...n.recipes.map(r => r.id));
+      setBrowse({ ids, query, next });
     } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
     more.disabled = false;
     more.hidden = !next;
