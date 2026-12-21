@@ -17,7 +17,7 @@ import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
-import { placeOf, placeText, wireBrowse, openRecipe, slideIn } from './browse.ts';
+import { placeOf, placeText, wireBrowse, openRecipe, slideIn, backOf, goBack } from './browse.ts';
 
 /**
  * « Share », for the owner: whom the recipe is shared with, who may edit it, and whether it is public, the same choices
@@ -131,6 +131,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function recipeMain(r: Recipe, session: SessionView | null): string {
   // Its units are written in its language; an older recipe's in the reader's.
   const rlang: Lang = r.lang ?? langOf(lang());
+  // Back to the list it was opened from, on the line of its tags (no line of its own).
+  const back = backOf(r.id);
   const times = [r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '', r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
     r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : ''].join('');
   const by = [h('recipe.by', { author: r.author }), r.parent ? h('recipe.adaptedFrom', { title: r.parent.title, author: r.parent.author }).replace(/<b>(.*?)<\/b>/, `<a href="#r=${encodeURIComponent(r.parent.id)}">$1</a>`) : ''].filter(Boolean).join(' · ');
@@ -155,7 +157,7 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
   return `<main class="wrap recipe">
     <div class="rhead${r.photo ? '' : ' nophoto'}">
       ${r.photo ? `<img class="hero-ph" src="${esc(r.photo)}" alt="">` : ''}
-      <div><div class="bd">${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
+      <div><div class="bd">${back ? `<a class="tag back" href="#${esc(back.hash)}" data-back>‹ ${esc(back.label)}</a>` : ''}${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
       <h1>${esc(r.title)}</h1>
       ${r.summary ? `<p class="lead">${esc(r.summary)}</p>` : ''}
       <p class="by">${by}</p>
@@ -213,6 +215,8 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
 
   // The previous and next recipes of the list it was opened from: buttons, arrow keys, swipes (src/ui/browse.ts).
   slideIn($('main'));
+  const backLink = $<HTMLAnchorElement>('[data-back]');
+  if (backLink) backLink.onclick = e => { const b = backOf(r.id); if (b) { e.preventDefault(); goBack(b); } };
   void placeOf(r.id).then(p => {
     const nav = $('#rnav');
     if (!p || !nav || (!p.prev && !p.next) || !location.hash.includes(encodeURIComponent(r.id))) return;

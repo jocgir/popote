@@ -11,17 +11,42 @@ const KEY = 'popote.browse';
 const SLIDE = 'popote.slide';
 
 /** A list as it was shown: its recipes in order with their titles, and for a paged list (/api/recipes?…), the query and next cursor. */
-export interface Browse { ids: string[]; titles?: Record<string, string>; query?: string | null; next?: string | null }
+export interface Browse { ids: string[]; titles?: Record<string, string>; query?: string | null; next?: string | null; back?: Back }
+/** The list's address (its hash, without #) and name, for the recipe page's link back to it. */
+export interface Back { hash: string; label: string }
 
 /** Saves the list being shown (kept for the tab only). */
 export function setBrowse(list: Pick<RecipeCard, 'id' | 'title'>[], more: { query?: string; next?: string | null } = {}): void {
-  const b: Browse = { ids: list.map(r => r.id), titles: Object.fromEntries(list.map(r => [r.id, r.title])), ...more };
+  // The list is the page being shown: its address, and its name from the page's title (« Desserts · Popote »).
+  const back = { hash: location.hash.replace(/^#/, ''), label: document.title.split(' · ')[0] };
+  const b: Browse = { ids: list.map(r => r.id), titles: Object.fromEntries(list.map(r => [r.id, r.title])), ...more, back };
   save(b);
 }
 const save = (b: Browse): void => { try { sessionStorage.setItem(KEY, JSON.stringify(b)); } catch { /* private mode: no browsing */ } };
 const getBrowse = (): Browse | null => {
   try { const b = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return b && Array.isArray(b.ids) ? b : null; } catch { return null; }
 };
+
+/** The list a recipe was opened from, if it is in it: for « ‹ Desserts » on its page. */
+export function backOf(id: string): Back | null {
+  const b = getBrowse();
+  return b?.back && b.ids.includes(id) ? b.back : null;
+}
+
+// Where the recipes being read were entered from: the page before the first of them (moving between recipes
+// replaces the address, so that page is the one before in the history).
+let entered: string | null = null;
+addEventListener('hashchange', e => {
+  const isRecipe = (u: string): boolean => /[#&]r=/.test(new URL(u).hash);
+  if (isRecipe(e.newURL) && !isRecipe(e.oldURL)) entered = new URL(e.oldURL).hash.replace(/^#/, '');
+  else if (!isRecipe(e.newURL)) entered = null;
+});
+
+/** Back to the list: through the history when the list is the page before (it stays as it was), else to its address. */
+export function goBack(b: Back): void {
+  if (entered !== null && entered === b.hash) history.back();
+  else location.hash = b.hash;
+}
 
 /** A neighbour: its id, title (empty if unknown) and place in the list. */
 export interface Near { id: string; title: string; index: number }
