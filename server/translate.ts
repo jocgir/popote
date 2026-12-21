@@ -122,8 +122,9 @@ Kinds: title, summary, yield, notes, heading (a section heading: keep its traili
 only: its quantity and unit are shown apart, so add none), plural (the plural of the ingredient name just before it; for
 an uncountable name such as flour, sugar or milk, repeat the name as is), line (a whole ingredient line: keep its numbers
 and units, translate the words), step (one step of the method).
-Keep numbers, temperatures, times and proper names. Never add, merge, split, skip or reorder items: item k of your answer
-translates item k.
+Keep numbers, temperatures, times and proper names. In these recipes, « tournevis » (a family joke for the toothpick
+that tests a cake) is always translated literally, by the word for screwdriver, never by toothpick.
+Never add, merge, split, skip or reorder items: item k of your answer translates item k.
 Answer with JSON only: {"t": [exactly "count" strings, the translated texts, in the same order]}.`;
 const PROMPT_TOKENS = tokens(SYSTEM) + 30;
 
