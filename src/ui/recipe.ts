@@ -182,13 +182,19 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
     </section></main>`;
 }
 
+/** The previous and next recipes of the list, fetched while this one is read (src/ui/browse.ts). */
+const ahead = new Map<string, Promise<Recipe | null>>();
+
 export async function viewRecipe(id: string, version: string | null = null): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
   const session = s === 'down' ? null : s;
   let r: Recipe;
   const path = '/recipes/' + encodeURIComponent(id) + (version ? '?v=' + encodeURIComponent(version) : '');
-  try { r = await api<Recipe>('GET', path); }
+  // A neighbour fetched beforehand (below) is drawn at once: no empty page between two recipes.
+  const early = version ? undefined : ahead.get(id);
+  ahead.clear();
+  try { r = (early && await early) || await api<Recipe>('GET', path); }
   catch (e) {
     // Not shared with this browser: logging in may be all it takes.
     if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
@@ -216,9 +222,12 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
     nav.hidden = false;
     $('#rprev').onclick = () => { if (p.prev) openRecipe(p.prev.id, 'prev'); };
     $('#rnext').onclick = () => { if (p.next) openRecipe(p.next.id, 'next'); };
-    // The neighbours drawn as they will look, ready beside the page before the finger moves.
+    // The neighbours fetched now, so the next one shows at once; on a touch screen, also drawn as they will look,
+    // ready beside the page before the finger moves.
+    for (const n of [p.prev, p.next]) if (n && !ahead.has(n.id)) ahead.set(n.id, api<Recipe>('GET', '/recipes/' + encodeURIComponent(n.id)).catch(() => null));
     const peek = async (id: string): Promise<string | null> => {
-      try { return recipeMain(await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)), session); } catch { return null; }
+      const x = await (ahead.get(id) ?? Promise.resolve(null));
+      return x ? recipeMain(x, session) : null;
     };
     wireBrowse($('main'), p, { prev: tx('recipe.prev'), next: tx('recipe.next') }, peek);
   });

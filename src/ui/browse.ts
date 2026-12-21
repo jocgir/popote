@@ -5,7 +5,7 @@
 // ‹ › in the row of actions and the arrow keys. Moving replaces the address, so « back » still returns to the list.
 import type { ListView, RecipeCard } from '../../shared/api.ts';
 import { api } from './api.ts';
-import { esc } from './dom.ts';
+import { app, esc } from './dom.ts';
 
 const KEY = 'popote.browse';
 const SLIDE = 'popote.slide';
@@ -117,7 +117,7 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
   document.body.append(hint);
 
   let x0 = 0, y0 = 0, t0 = 0, dx = 0, top = 0, state: 'idle' | 'maybe' | 'drag' | 'scroll' = 'idle';
-  let shown: HTMLElement | null = null;
+  let shown: HTMLElement | null = null, leaving: HTMLElement | null = null;
   const place = (side: 'next' | 'prev', d: number): void => {
     const el = sideEl(side), n = p[side];
     if (shown && shown !== el) shown.style.visibility = 'hidden';
@@ -172,7 +172,7 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
     if (el) el.style.transition = ease;
     if (n && (Math.abs(dx) > innerWidth / 4 || fast)) {
       root.style.transform = `translateX(${dx < 0 ? -innerWidth : innerWidth}px)`;
-      if (el) el.style.transform = 'translateX(0)';
+      if (el) { el.style.transform = 'translateX(0)'; leaving = el; }
       // The drawing is already in place: the new page appears where it is, without sliding in again.
       setTimeout(() => { if (!cooking()) openRecipe(n.id, el ? 'shown' : side); }, still() ? 0 : 200);
     } else {
@@ -193,7 +193,17 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
     root.removeEventListener('touchend', end);
     root.removeEventListener('touchcancel', end);
     document.documentElement.classList.remove('swiping');
-    sides.next?.remove(); sides.prev?.remove(); hint.remove();
+    // The drawing that took the page's place stays until the new page is drawn under it: no blank between the two.
+    for (const el of [sides.next, sides.prev]) if (el && el !== leaving) el.remove();
+    hint.remove();
+    if (leaving) {
+      const el = leaving;
+      const gone = (): void => { watch.disconnect(); el.remove(); };
+      const watch = new MutationObserver(() => requestAnimationFrame(gone));
+      // Already drawn (the neighbour was fetched beforehand): gone at the next frame; else once it is.
+      if (!root.isConnected) requestAnimationFrame(gone);
+      else { watch.observe(app, { childList: true }); setTimeout(gone, 4000); }
+    }
     removeEventListener('hashchange', off);
   };
   addEventListener('hashchange', off);
