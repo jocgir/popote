@@ -123,7 +123,7 @@ async function home(s: SessionView, p: Place): Promise<void> {
         <span class="tx"><b>${esc(tagName(c.tag))}</b><small>${h('home.count', { n: c.count })}</small></span></a>`).join('')}</div>`
       : `<p class="empty mt">${empty}</p>`}`;
   // A recipe opened from the latest ones goes on to the next of them.
-  setBrowse({ ids: v.recent.map(r => r.id) });
+  setBrowse(v.recent);
   wireSearch(p);
 }
 
@@ -141,8 +141,8 @@ async function list(s: SessionView, p: Place): Promise<void> {
     <div class="center mt"><button class="btn ghost" id="more" ${page.next ? '' : 'hidden'}>${h('list.more')}</button></div>`;
   wireSearch(p);
   // A recipe opened from this list goes on to the next of it, loading more pages as needed (src/ui/browse.ts).
-  const ids = page.recipes.map(r => r.id);
-  setBrowse({ ids, query, next: page.next });
+  const shown = [...page.recipes];
+  setBrowse(shown, { query, next: page.next });
   // The next page, added below: the server starts after the last one shown.
   let next = page.next;
   const more = $<HTMLButtonElement>('#more');
@@ -153,8 +153,8 @@ async function list(s: SessionView, p: Place): Promise<void> {
       const n = await api<ListView>('GET', `/recipes?${query}&cursor=${encodeURIComponent(next)}`);
       $('#cards').insertAdjacentHTML('beforeend', cards(n.recipes));
       next = n.next;
-      ids.push(...n.recipes.map(r => r.id));
-      setBrowse({ ids, query, next });
+      shown.push(...n.recipes);
+      setBrowse(shown, { query, next });
     } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
     more.disabled = false;
     more.hidden = !next;
