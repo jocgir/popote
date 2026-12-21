@@ -1,7 +1,7 @@
 // Choosing several recipes of a list to change them at once (POST /api/recipes/bulk, server/bulk.ts): « Select » turns
 // the cards into checkboxes (a tap or a click ticks a card instead of opening it), with « Select all », « None » and
 // the count in a bar at the bottom, and the actions: make public or private and share with more people (the recipes
-// one owns), add categories (those one may edit). Cards one may not change are shown dimmed and cannot be ticked.
+// one owns), add categories (those one may edit). « Select all » first loads the pages of the list not loaded yet. Cards one may not change are shown dimmed and cannot be ticked.
 // Making recipes public asks first, with a word about those imported from the web. Escape, « Cancel » or leaving the
 // page ends the selection; so does an action, after which the list is drawn again.
 //
@@ -26,6 +26,8 @@ export interface SelectOptions {
   cards: () => RecipeCard[];
   /** After an action: draws the list again. */
   done: () => void;
+  /** A paged list: loads its pages not loaded yet, for « Select all ». */
+  loadAll?: () => Promise<void>;
 }
 
 export function wireSelect(o: SelectOptions): void {
@@ -103,7 +105,20 @@ function start(o: SelectOptions): void {
   addEventListener('hashchange', stop);
   seen.observe(o.host, { childList: true, subtree: true });
 
-  bar.querySelector<HTMLButtonElement>('[data-all]')!.onclick = () => { for (const a of cardsIn()) if (a.hasAttribute('data-sel')) chosen.add(a.dataset.id!); sync(); };
+  // « Select all »: the whole list, its pages not loaded yet first (they come in below, as with « More »).
+  const all = bar.querySelector<HTMLButtonElement>('[data-all]')!;
+  all.onclick = async () => {
+    if (o.loadAll) {
+      all.disabled = true;
+      all.textContent = tx('common.loading');
+      try { await o.loadAll(); } catch (e) { toast((e as Error).message, 6000, true); }
+      all.textContent = tx('select.all');
+      all.disabled = false;
+      if (!bar.isConnected) return;
+    }
+    for (const a of cardsIn()) if (a.hasAttribute('data-sel')) chosen.add(a.dataset.id!);
+    sync();
+  };
   bar.querySelector<HTMLButtonElement>('[data-none]')!.onclick = () => { chosen.clear(); sync(); };
   bar.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = stop;
   for (const b of $$<HTMLButtonElement>('[data-act]', bar)) b.onclick = async () => {

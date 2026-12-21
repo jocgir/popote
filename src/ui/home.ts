@@ -96,9 +96,9 @@ const filterParam = (p: Place): string => 'filter=' + encodeURIComponent(p.f);
 const cards = (list: RecipeCard[]): string => list.map(r => card(r, !r.mine)).join('');
 /** « Select », when some of the recipes shown are one's to change. */
 const selectButton = (list: RecipeCard[]): string => list.some(r => r.canEdit) ? `<button type="button" class="btn ghost sm" id="select">${h('select.start')}</button>` : '';
-function wireSelecting(host: string, shown: () => RecipeCard[], done: () => void): void {
+function wireSelecting(host: string, shown: () => RecipeCard[], done: () => void, loadAll?: () => Promise<void>): void {
   const button = document.querySelector<HTMLButtonElement>('#select');
-  if (button) wireSelect({ button, host: $(host), cards: shown, done });
+  if (button) wireSelect({ button, host: $(host), cards: shown, done, loadAll });
 }
 
 /** The recipes view, signed in: the home page or a list, in a filter. Signed out, the welcome page. */
@@ -153,21 +153,23 @@ async function list(s: SessionView, p: Place): Promise<void> {
   // A recipe opened from this list goes on to the next of it, loading more pages as needed (src/ui/browse.ts).
   const shown = [...page.recipes];
   setBrowse(shown, { query, next: page.next });
-  wireSelecting('#cards', () => shown, () => list(s, p));
   // The next page, added below: the server starts after the last one shown.
   let next = page.next;
   const more = $<HTMLButtonElement>('#more');
-  more.onclick = async () => {
+  const loadPage = async (limit?: number): Promise<void> => {
     if (!next) return;
-    more.disabled = true;
-    try {
-      const n = await api<ListView>('GET', `/recipes?${query}&cursor=${encodeURIComponent(next)}`);
-      $('#cards').insertAdjacentHTML('beforeend', cards(n.recipes));
-      next = n.next;
-      shown.push(...n.recipes);
-      setBrowse(shown, { query, next });
-    } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
-    more.disabled = false;
+    const n = await api<ListView>('GET', `/recipes?${query}&cursor=${encodeURIComponent(next)}${limit ? '&limit=' + limit : ''}`);
+    $('#cards').insertAdjacentHTML('beforeend', cards(n.recipes));
+    next = n.next;
+    shown.push(...n.recipes);
+    setBrowse(shown, { query, next });
     more.hidden = !next;
   };
+  more.onclick = async () => {
+    more.disabled = true;
+    try { await loadPage(); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+    more.disabled = false;
+  };
+  // « Select all » takes the whole list: the pages not loaded yet come first, the largest the server sends.
+  wireSelecting('#cards', () => shown, () => list(s, p), async () => { while (next) await loadPage(100); });
 }
