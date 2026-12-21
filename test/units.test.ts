@@ -110,3 +110,14 @@ test('a measured line saved before its unit was known gets it', () => {
   assert.equal(withUnit(egg, 'fr'), egg);
   assert.deepEqual(cleanIngredients([{ q: 0.5, t: 't de sucre' }], 'fr', 50, 200), [{ q: 0.5, u: 'cup', t: 'sucre' }]);
 });
+
+test('« c. » is a cup in English recipes only (as some sites write it in their recipe data)', () => {
+  assert.deepEqual(parseIngredient('1/2 c. whole berry cranberry sauce', 'en'), { q: 0.5, u: 'cup', t: 'whole berry cranberry sauce' });
+  assert.deepEqual(parseIngredient('1/4 C. finely chopped pecans', 'en'), { q: 0.25, u: 'cup', t: 'finely chopped pecans' });
+  // Longer forms still win: « c. à soupe » stays a tablespoon, in any language.
+  assert.equal(parseIngredient('1 c. à soupe de sucre', 'en')?.u, 'tbsp');
+  assert.equal(parseIngredient('1 c. à soupe de sucre', 'fr')?.u, 'tbsp');
+  // In French, « c. » alone is not a cup: it stays in the name.
+  assert.equal(parseIngredient('1 c. sucre', 'fr')?.u, undefined);
+  assert.equal(formatIngredient(parseIngredient('1/2 c. sugar', 'en')!, 1, 'en'), '½ cup sugar');
+});

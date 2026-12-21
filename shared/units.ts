@@ -142,8 +142,26 @@ const ALIASES: [string, string][] = (() => {
   }
   return [...out].sort((a, b) => b[0].length - a[0].length);
 })();
+/**
+ * Abbreviations that mean a unit in one language only: « c. » is a cup in American recipes (« 1/2 c. sugar », as some
+ * sites write it in their recipe data even when the page says « cup »), but a spoon of some size in French.
+ */
+const LANG_ALIASES: Partial<Record<Lang, [string, string][]>> = { en: [['c.', 'cup']] };
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const UNIT_RE = new RegExp(`^(${ALIASES.map(([a]) => esc(a)).join('|')})(?=$|[\\s.,;:()])\\.?`, 'i');
+const unitRegex = (list: [string, string][]): RegExp => new RegExp(`^(${list.map(([a]) => esc(a)).join('|')})(?=$|[\\s.,;:()])\\.?`, 'i');
+/** The units a line may start with in a language, longest first, and the matching expression; built once per language. */
+const byLang = new Map<Lang, { aliases: [string, string][]; re: RegExp }>();
+function unitsOf(lang: Lang): { aliases: [string, string][]; re: RegExp } {
+  let u = byLang.get(lang);
+  if (!u) {
+    const own = (LANG_ALIASES[lang] || []).filter(([a]) => !ALIASES.some(([b]) => b === a));
+    const aliases = own.length ? [...own, ...ALIASES].sort((a, b) => b[0].length - a[0].length) : ALIASES;
+    u = { aliases, re: own.length ? unitRegex(aliases) : UNIT_RE };
+    byLang.set(lang, u);
+  }
+  return u;
+}
+const UNIT_RE = unitRegex(ALIASES);
 
 /**
  * The singular of a plural ingredient, in French and English (where an s makes most plurals): each word up to the
@@ -204,13 +222,14 @@ export function parseIngredient(line: string, lang: Lang): Measure | null {
   const lead = leadingAmount(line.trim().replace(/^[•·▪◦●‣*–—-]\s+/u, ''));
   if (!lead) return null;
   let rest = lead.rest.trim();
+  const { aliases, re: UNIT_RE } = unitsOf(lang);
   const out: Measure = { q: lead.q, t: '' };
   if (lead.q2 !== null) out.q2 = lead.q2;
   // « ¾ de tasse de lait », « ½ of a cup »: a link word before the unit is dropped (written back as the language wants).
   const link = rest.match(/^(?:de\s+|d['’]\s*|di\s+|of\s+(?:an?\s+)?)/iu);
   if (link && UNIT_RE.test(rest.slice(link[0].length))) rest = rest.slice(link[0].length);
   const um = rest.match(UNIT_RE);
-  const alias = um ? ALIASES.find(([a]) => a === um[1].toLocaleLowerCase()) : undefined;
+  const alias = um ? aliases.find(([a]) => a === um[1].toLocaleLowerCase()) : undefined;
   if (um && alias) {
     out.u = alias[1];
     rest = rest.slice(um[0].length).trim();
