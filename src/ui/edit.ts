@@ -10,7 +10,8 @@ import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
-import { loadTags } from './tags.ts';
+import { loadTags, namedTags } from './tags.ts';
+import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
 import { ingredientEditor } from './ingredients.ts';
@@ -98,6 +99,20 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
   const ing = ingredientEditor($('#ingredients'), r.ingredients || [], recipeLang);
   const langBox = $<HTMLSelectElement>('#lang');
   langBox.onchange = () => ing.setLang(langBox.value as Lang);
+  // Categories the title and ingredients call for, only offered: worked out again a moment after a change.
+  const offer = (): void => {
+    const lines = ing.value();
+    if ('error' in lines) return; // a quantity being typed
+    const { apply, suggest } = ruledTags({ title: val('#title'), ingredients: lines.lines, lang: langBox.value as Lang }, namedTags());
+    tags.offer([...apply, ...suggest].slice(0, 6));
+  };
+  let later: ReturnType<typeof setTimeout> | undefined;
+  const offerSoon = (): void => { clearTimeout(later); later = setTimeout(() => { if (form.isConnected) offer(); }, 400); };
+  const form = $<HTMLFormElement>('#form');
+  for (const on of ['input', 'change']) form.addEventListener(on, offerSoon);
+  // Rows removed or pasted are clicks.
+  form.addEventListener('click', e => { if ((e.target as Element).closest('#ingredients button, #pasteAdd')) offerSoon(); });
+  offer();
   $('#pasteAdd').onclick = () => {
     const box = $<HTMLTextAreaElement>('#pasteText');
     ing.add(box.value.split(/\r?\n/).map(l => l.trim()));
@@ -123,9 +138,10 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v); };
       if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
       for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'source', 'sourceUrl'] as const) set(k, d[k]);
-      // None of the site's categories exists here: those already chosen stay.
+      // No existing category found for it: those already chosen stay.
       if (Array.isArray(d.tags) && d.tags.length) tags.set(d.tags);
       if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
+      offer();
       if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
       toast(tx('edit.imported'));
       $('#title').focus();
@@ -133,7 +149,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     btn.disabled = false; btn.textContent = tx('edit.importButton');
   };
 
-  $<HTMLFormElement>('#form').onsubmit = async e => {
+  form.onsubmit = async e => {
     e.preventDefault();
     if (!val('#title').trim()) { $('#err').textContent = tx('edit.titleRequired'); $('#title').focus(); return; }
     // Text left in the categories is neither chosen nor created: say so rather than lose it or make a category of it.

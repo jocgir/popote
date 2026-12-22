@@ -712,6 +712,36 @@ test('a web import never starts a category: it keeps the site’s ones that name
   }
 });
 
+test('a web import adds the existing categories its title and ingredients call for, never « vegetarian »', async () => {
+  const pages = {
+    '/poulet': { name: 'Poulet du mardi', recipeIngredient: ['1 kg de poulet', '1 tasse de bouillon de boeuf', '8 tranches de bacon'], recipeCategory: 'Dessert' },
+    '/lentilles': { name: 'Mijoté de lentilles', recipeIngredient: ['2 tasses de lentilles', '1 oignon', '1 l de bouillon de légumes'] }
+  };
+  const site = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<html><head><script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'Recipe', recipeInstructions: 'Cuire.', inLanguage: 'fr', ...pages[req.url] })}</script></head><body></body></html>`);
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`, made = [];
+  try {
+    const { id } = await ok('POST', '/recipes', { title: 'Mes catégories', lang: 'fr', tags: 'desserts, volaille du jour, boeuf, porc, végétariens' }, SAM);
+    made.push(id);
+    wrangler('d1', 'execute', 'DB', '--command', `INSERT OR REPLACE INTO tag_labels (tag, lang, label, origin, model, updated) VALUES ('volaille du jour','en','chicken','human',NULL,${C})`);
+    const single = async path => (await ok('POST', '/import', { url: at + path }, SAM)).tags;
+    assert.deepEqual(await single('/poulet'), ['desserts', 'volaille du jour'], 'the site’s first, then the rules’, found by its label');
+    assert.deepEqual(await single('/lentilles'), []);
+    const one = await ok('POST', '/import/one', { url: at + '/poulet' }, SAM);
+    made.push(one.id);
+    assert.deepEqual((await read(one.id, SAM)).tags, ['desserts', 'volaille du jour'], 'in bulk too');
+    // The editor's suggestions find a category by its French and English names; a visitor needs none.
+    assert.deepEqual((await ok('GET', '/tags', null, SAM)).names['volaille du jour'], ['chicken']);
+    assert.deepEqual((await ok('GET', '/tags')).names, {});
+  } finally {
+    site.close();
+    for (const id of made) await api('DELETE', '/recipes/' + id, null, SAM);
+  }
+});
+
 test('an imported recipe remembers its origin: importing it again finds it instead of doubling it', async () => {
   const body = { title: 'Pouding chômeur', ingredients: ['1 tasse de sirop'], origin: 'recipekeeper:aaaa-1111' };
   const first = await ok('POST', '/recipes', body, JULES);

@@ -177,6 +177,8 @@
   "edit.tagCreate": "Criar «{name}»",
   "edit.tagNew": "nova",
   "edit.tagRemove": "Remover {name}",
+  "edit.tagSuggested": "Sugestões:",
+  "edit.tagAdd": "Adicionar {name}",
   "edit.tagsPending": "«{name}» ainda não foi escolhida: escolha-a na lista ou crie-a.",
   "edit.source": "Fonte",
   "edit.sourceHint": "De onde ela vem: “Vovó Rita”, um livro, um site.",

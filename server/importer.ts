@@ -1,7 +1,8 @@
 // Importing recipes from the web.
 //   POST /api/import { url }: fetches a recipe page and reads its recipe (server/extract.ts), for the editor to show
 //     before anything is saved. The photo is fetched only when the recipe is saved (photoUrl).
-//     Here as in /api/import/one, the site's categories are kept only when they name an existing one (server/tags.ts).
+//     Here as in /api/import/one, its categories are existing ones only: those the site's name, and those its title and
+//     ingredients call for (server/tags.ts).
 //   POST /api/import/links { url }, { urls } or { page, lines }: the recipes a bulk import offers (#bulk): the recipe
 //     links of an article that lists recipes (server/links.ts), following its next pages (at most MAX_PAGES), or the
 //     page itself when it is one recipe; or the addresses pasted, one per line; or the links a page showed in the
@@ -49,7 +50,7 @@ export async function importRecipe(env: Env, req: Request, b: Body): Promise<Res
   const me = await needAccount(env, req);
   const { url, html } = await fetchPage(req, b.url);
   const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
-  return json({ ...recipe, tags: await importedTags(env, me, recipe.tags) } satisfies ImportedRecipe);
+  return json({ ...recipe, tags: await importedTags(env, me, recipe) } satisfies ImportedRecipe);
 }
 
 /** My recipes imported from these addresses (their source address), by address. */
@@ -130,7 +131,7 @@ export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx
   if (known) return json({ id: known.id, title: known.title, existing: true } satisfies BulkImported);
   const { html } = await fetchPage(req, url);
   const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
-  const tags = await importedTags(env, me, recipe.tags);
+  const tags = await importedTags(env, me, recipe);
   // Saved as a recipe written by hand is (its language, its categories, its translations queued, its photo fetched),
   // never public; shared only with the groups chosen (checked there).
   const res = await createRecipe(env, req, { ...recipe, tags, sourceUrl: url, public: false, readers: Array.isArray(b.readers) ? b.readers : [] }, lang, ctx);

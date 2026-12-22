@@ -177,6 +177,8 @@
   "edit.tagCreate": "« {name} » बनाएँ",
   "edit.tagNew": "नया",
   "edit.tagRemove": "{name} हटाएँ",
+  "edit.tagSuggested": "सुझाव:",
+  "edit.tagAdd": "{name} जोड़ें",
   "edit.tagsPending": "« {name} » अभी चुना नहीं गया: सूची से चुनें या बनाएँ।",
   "edit.source": "स्रोत",
   "edit.sourceHint": "यह कहाँ से आई: «रीता दादी», कोई किताब, कोई वेबसाइट।",

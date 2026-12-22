@@ -114,7 +114,7 @@ export interface Recipe extends RecipeCard {
  * GET /api/tags: the categories' names in a language, by tag (a tag without one is shown as written), and the
  * categories the editor offers (those of one's own recipes and of those shared with one), with how many recipes each.
  */
-export interface TagLabels { lang: Lang; labels: Record<string, string>; tags: Record<string, number> }
+export interface TagLabels { lang: Lang; labels: Record<string, string>; tags: Record<string, number>; names: Record<string, string[]> }
 
 export interface TranslationState { lang: Lang; status: 'queued' | 'working' | 'tomorrow' | 'failed' }
 /**

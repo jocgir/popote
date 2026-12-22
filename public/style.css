@@ -204,6 +204,10 @@ fieldset.share legend{font-weight:800;padding:0 6px}
 .tchip small{font-size:11px;font-weight:800;text-transform:uppercase;color:light-dark(#7a5200,#f6d27a)}
 .tchip button{border:0;background:none;width:30px;height:30px;border-radius:99px;font-size:19px;line-height:1;color:var(--soft);cursor:pointer;padding:0}
 .tchip button:hover,.tchip button:focus-visible{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--ink)}
+.toffer{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:14px;color:var(--soft)}
+.toffer[hidden]{display:none}
+.toffer button{border:1.5px dashed color-mix(in srgb,var(--soft) 55%,transparent);border-radius:99px;background:none;color:var(--ink);font:inherit;font-weight:700;padding:3px 11px;min-height:34px;cursor:pointer}
+.toffer button:hover,.toffer button:focus-visible{border-color:var(--acc);background:var(--tint)}
 .tpick input[type=text]{flex:1 1 120px;width:auto;border:0;background:none;box-shadow:none;padding:6px 4px;min-height:34px}
 .tlist{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 4px);list-style:none;margin:0;padding:4px;max-height:min(320px,50vh);overflow:auto;background:var(--card);border:1.5px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #0002}
 .tlist li{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;cursor:pointer;min-height:44px;align-items:center}

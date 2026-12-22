@@ -177,6 +177,8 @@
   "edit.tagCreate": "「{name}」を作成",
   "edit.tagNew": "新規",
   "edit.tagRemove": "{name} を削除",
+  "edit.tagSuggested": "候補：",
+  "edit.tagAdd": "{name} を追加",
   "edit.tagsPending": "「{name}」はまだ選ばれていません：一覧から選ぶか、作成してください。",
   "edit.source": "出典",
   "edit.sourceHint": "どこから来たレシピか：「リタおばあちゃん」、本、ウェブサイトなど。",

@@ -177,6 +177,8 @@
   "edit.tagCreate": "Создать «{name}»",
   "edit.tagNew": "новая",
   "edit.tagRemove": "Убрать {name}",
+  "edit.tagSuggested": "Подсказки:",
+  "edit.tagAdd": "Добавить {name}",
   "edit.tagsPending": "«{name}» ещё не выбрана: выберите её из списка или создайте.",
   "edit.source": "Источник",
   "edit.sourceHint": "Откуда он: «Бабушка Рита», книга, сайт.",

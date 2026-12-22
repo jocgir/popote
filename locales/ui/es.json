@@ -177,6 +177,8 @@
   "edit.tagCreate": "Crear «{name}»",
   "edit.tagNew": "nueva",
   "edit.tagRemove": "Quitar {name}",
+  "edit.tagSuggested": "Sugerencias:",
+  "edit.tagAdd": "Añadir {name}",
   "edit.tagsPending": "«{name}» aún no está elegida: tómela de la lista o créela.",
   "edit.source": "Fuente",
   "edit.sourceHint": "De dónde viene: «La abuela Rita», un libro, un sitio web.",
