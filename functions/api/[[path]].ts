@@ -20,8 +20,9 @@ import { tagLabels } from '../../server/tags.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, shareRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { bulkRecipes } from '../../server/bulk.ts';
 import { reviewView } from '../../server/review.ts';
-import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
-import { importRecipe, importLinks, importOne } from '../../server/importer.ts';
+import { getPhoto, putPhoto, deletePhoto, takePhoto } from '../../server/photos.ts';
+import { importRecipe, importLinks, importOne, importSent } from '../../server/importer.ts';
+import { dismissSource, readSource, sourcesView } from '../../server/sources.ts';
 import { askTranslation, translationForm, saveCorrection, translateMine, waitingTranslations, retryTranslations, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
 import type { Env, Body } from '../../server/types.ts';
 import type { Lang } from 'descaps-common';
@@ -65,9 +66,15 @@ on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id
 on('GET', '/recipes/:id/photo', (env, req, b, { id }) => getPhoto(env, req, id));
 on('PUT', '/recipes/:id/photo', (env, req, b, { id }) => putPhoto(env, req, id), true);
 on('DELETE', '/recipes/:id/photo', (env, req, b, { id }) => deletePhoto(env, req, id));
+on('POST', '/recipes/:id/photo', (env, req, b, { id }) => takePhoto(env, req, id, b));
+// A recipe's source read again (server/sources.ts), and « Check the sources ».
+on('GET', '/sources', (env, req, b, p, lang) => sourcesView(env, req, lang));
+on('POST', '/recipes/:id/source', (env, req, b, { id }) => readSource(env, req, id, b));
+on('PUT', '/recipes/:id/source/dismissed', (env, req, b, { id }) => dismissSource(env, req, id));
 on('POST', '/import', (env, req, b) => importRecipe(env, req, b));
 // A bulk import (#bulk): the recipes to choose from, then each one imported.
 on('POST', '/import/links', (env, req, b) => importLinks(env, req, b));
+on('POST', '/import/sent', (env, req, b) => importSent(env, req, b));
 on('POST', '/import/one', (env, req, b, p, lang, ctx) => importOne(env, req, b, lang, ctx));
 // Recipes in several languages (server/translations.ts).
 on('POST', '/recipes/:id/translate', (env, req, b, { id }, lang, ctx) => askTranslation(env, req, id, b, ctx));

@@ -665,9 +665,127 @@ test('a bulk import: an article’s recipes, each imported once by its address, 
     const bad = await api('POST', '/import/one', { url: at + '/recettes/tourtiere-du-lac' }, ZOE);
     assert.equal(bad.status, 422);
     assert.equal(bad.body.code, 'import.noRecipe');
-    assert.equal((await api('POST', '/import/one', { url: at + '/recettes/disparue' }, ZOE)).body.code, 'import.unreachable');
+    assert.equal((await api('POST', '/import/one', { url: at + '/recettes/disparue' }, ZOE)).body.code, 'import.gone');
     assert.equal((await api('POST', '/import/links', { urls: ['javascript:alert(1)'] }, ZOE)).body.code, 'import.badUrl');
   } finally { site.close(); }
+});
+
+test('a recipe’s source read again: what it says now, a photo taken, gone, refused or moved; nothing changed unasked', async () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('made up')]);
+  const at0 = { '@context': 'https://schema.org', '@type': 'Recipe' };
+  const page = (ld, head = '', body = '') => `<html lang="fr"><head>${head}<script type="application/ld+json">${JSON.stringify({ ...at0, ...ld })}</script></head><body>${body}</body></html>`;
+  const tarte = { name: 'Tarte', recipeYield: '8 portions', prepTime: 'PT20M', recipeIngredient: ['1 tasse de sucre'], recipeInstructions: 'Mélanger le sucre et la crème.\nCuire au four.' };
+  const pages = {
+    '/tarte': page({ ...tarte, image: '/img/tarte' }),
+    '/logo': page({ ...tarte, image: '/assets/logo.png' }),
+    '/photo-morte': page({ ...tarte, image: '/img/morte.jpg' }),
+    '/photo-seule': page({ name: 'Mousse', image: '/img/tarte', recipeIngredient: [], recipeInstructions: '' }),
+    '/anglais': page({ ...tarte, image: '/img/tarte', recipeIngredient: ['1 cup of sugar', '2 cups of the flour'], recipeInstructions: 'Mix the sugar and the flour with the cream.\nBake.' }),
+    '/nouvelle': page({ ...tarte, image: '/img/tarte' }),
+    '/': '<html><meta property="og:image" content="/img/tarte"></html>'
+  };
+  const asked = [];
+  const site = createServer((req, res) => {
+    asked.push(req.url);
+    if (req.url === '/img/tarte') { res.writeHead(200, { 'content-type': 'binary/octet-stream' }).end(PNG); return; }
+    if (req.url === '/ancienne') { res.writeHead(301, { location: '/nouvelle' }).end(); return; }
+    if (req.url === '/refus-deplace') { res.writeHead(301, { location: '/refus/2' }).end(); return; }
+    if (req.url === '/retiree') { res.writeHead(302, { location: '/' }).end(); return; }
+    if (req.url.startsWith('/refus')) { res.writeHead(403).end('no'); return; }
+    res.writeHead(pages[req.url] ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(pages[req.url] || 'x');
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`, made = [];
+  const mk = async (path, more = {}, who = MAX) => {
+    const { id } = await ok('POST', '/recipes', { title: 'Source ' + path, lang: 'fr', ingredients: ['1 tasse de sucre'], steps: ['Mélanger.'], servings: 4, sourceUrl: at + path, ...more }, who);
+    made.push([id, who]);
+    return id;
+  };
+  const source = (id, body = {}, who = MAX) => api('POST', `/recipes/${id}/source`, body, who);
+  const listed = async () => (await ok('GET', '/sources', null, MAX)).recipes.map(r => r.id);
+  try {
+    // What it says now, and nothing changed.
+    const id = await mk('/tarte', { editors: [person('m-lea')], readers: [group('PG')] });
+    const before = await read(id, MAX, undefined, 'original');
+    const said = await source(id);
+    assert.equal(said.status, 200, JSON.stringify(said.body));
+    assert.deepEqual(said.body, { lang: 'fr', servings: 8, yield: '8 portions', prep: 20, cook: null, ingredients: [{ q: 1, u: 'cup', t: 'sucre' }],
+      steps: ['Mélanger le sucre et la crème.', 'Cuire au four.'], photoUrl: at + '/img/tarte' });
+    assert.deepEqual(await read(id, MAX, undefined, 'original'), before);
+    // Whoever may edit it; not a reader, a stranger, nor nobody.
+    assert.equal((await source(id, {}, LEA)).status, 200);
+    assert.deepEqual([(await source(id, {}, FANNY)).status, (await source(id, {}, SAM)).status, (await source(id, {}, null)).status], [403, 404, 401]);
+    assert.equal((await api('POST', `/recipes/${id}/photo`, { url: at + '/img/tarte' }, FANNY)).status, 403);
+
+    // The photo alone: no translation is asked for, its text and date are as they were.
+    const english = () => until(async () => { const { version } = await read(id, MAX, EN, 'en'); return version.lang === 'en' && version; }, 'the English version');
+    await english();
+    assert.equal((await api('POST', `/recipes/${id}/photo`, { url: at + '/img/morte.jpg' }, MAX)).body.code, 'photo.notFetched');
+    assert.equal((await api('POST', `/recipes/${id}/photo`, { url: 'file:///etc/passwd' }, MAX)).body.code, 'photo.notFetched');
+    await ok('POST', `/recipes/${id}/photo`, { url: at + '/img/tarte' }, MAX);
+    const after = await read(id, MAX, undefined, 'original');
+    assert.ok(after.photo);
+    assert.equal(after.updated, before.updated);
+    const v = await english();
+    assert.deepEqual([v.stale, v.pending], [false, []]);
+    assert.equal((await source(id)).body.photoUrl, null, 'the photo it already has is not offered');
+
+    // No photo: a logo, or an address that answers 404. A photo alone is enough to compare.
+    const logo = await mk('/logo'), dead = await mk('/photo-morte'), alone = await mk('/photo-seule');
+    assert.equal((await source(logo)).body.photoUrl, null);
+    assert.equal((await source(dead)).body.photoUrl, null);
+    const only = (await source(alone)).body;
+    assert.deepEqual([only.photoUrl, only.ingredients, only.steps], [at + '/img/tarte', [], []]);
+    assert.equal((await source(await mk('/anglais'))).body.lang, 'en', 'its text, not the template’s declaration');
+
+    // Gone, sent to the home page, refused, no answer: said, each its way.
+    const gone = await mk('/disparue'), home = await mk('/retiree'), refused = await mk('/refus-deplace');
+    assert.deepEqual([(await source(gone)).body.code, (await source(home)).body.code, (await source(refused)).body.code], ['import.gone', 'import.gone', 'import.refused']);
+    assert.match((await source(refused)).body.error, /403.*« Envoyer à Popote »/);
+    assert.equal((await api('POST', '/import', { url: at + '/refus/x' }, MAX)).body.code, 'import.refused');
+
+    // « Check the sources »: mine with a source and no photo; listing them asks no site; one dismissed is gone until its source changes.
+    const moved = await mk('/ancienne');
+    asked.length = 0;
+    const l = await listed();
+    assert.deepEqual([logo, dead, alone, gone, moved].every(x => l.includes(x)), true);
+    assert.ok(!l.includes(id), 'it has a photo');
+    assert.deepEqual(asked, []);
+    assert.equal((await api('GET', '/sources')).status, 401);
+    assert.equal((await api('PUT', `/recipes/${logo}/source/dismissed`, {}, FANNY)).status, 404);
+    await ok('PUT', `/recipes/${logo}/source/dismissed`, {}, MAX);
+    await source(logo);
+    assert.ok(!(await listed()).includes(logo));
+    const whole = await read(logo, MAX, undefined, 'original');
+    await ok('PUT', '/recipes/' + logo, { ...whole, sourceUrl: at + '/tarte-2' }, MAX);
+    assert.ok((await listed()).includes(logo));
+
+    // Sent from the browser: my recipe with this source, even moved (once its source was read, refused or not), else the recipe.
+    const recipe = JSON.stringify({ ld: { ...tarte, name: 'Sent', image: at + '/img/tarte' }, lang: 'fr' });
+    const send = (path, who = MAX) => ok('POST', '/import/sent', { page: at + path, recipe }, who);
+    assert.equal((await send('/nouvelle')).existing, null, 'its source was not read yet');
+    await source(moved);
+    assert.deepEqual(await send('/nouvelle/?utm_source=x'), { existing: moved });
+    assert.deepEqual(await send('/refus/2'), { existing: refused });
+    asked.length = 0;
+    const fresh = await send('/tarte', ZOE);
+    assert.equal(fresh.existing, null);
+    assert.deepEqual([fresh.recipe.title, fresh.recipe.ingredients, fresh.recipe.sourceUrl, fresh.recipe.photoUrl], ['Sent', ['1 tasse de sucre'], at + '/tarte', at + '/img/tarte']);
+    assert.deepEqual(asked, [], 'nothing fetched');
+    assert.equal((await source(refused, { page: at + '/refus/2', recipe })).body.photoUrl, at + '/img/tarte', 'compared with what was sent');
+    for (const bad of [{ page: at + '/x', recipe: 'x' }, { page: at + '/x' }, { page: at + '/x', recipe: '{"ld":{}}' }]) assert.equal((await api('POST', '/import/sent', bad, MAX)).body.code, 'import.noRecipe');
+    assert.equal((await api('POST', '/import/sent', { page: 'javascript:1', recipe }, MAX)).body.code, 'import.badUrl');
+    assert.equal((await api('POST', '/import/sent', { page: at, recipe })).status, 401);
+
+    // A bulk import knows the new address too, and a page that moved to one I have.
+    assert.equal((await ok('POST', '/import/one', { url: at + '/nouvelle' }, MAX)).id, moved);
+    const one = await ok('POST', '/import/one', { url: at + '/nouvelle' }, ZOE);
+    made.push([one.id, ZOE]);
+    assert.deepEqual(await ok('POST', '/import/one', { url: at + '/ancienne' }, ZOE), { id: one.id, title: 'Tarte', existing: true });
+  } finally {
+    site.close();
+    for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);
+  }
 });
 
 test('a web import never starts a category: it keeps the site’s ones that name a category in one’s reach', async () => {

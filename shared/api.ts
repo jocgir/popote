@@ -246,6 +246,28 @@ export interface BulkLinks {
 /** POST /api/import/one: the recipe imported, or mine already imported from that address (existing). */
 export interface BulkImported { id: string; title: string; existing: boolean; photo?: boolean }
 
+/** POST /api/import/sent: my recipe that has the page sent as its source, to compare; else the recipe read on it. */
+export type SentRecipe = { existing: string } | { existing: null; recipe: ImportedRecipe };
+
+/** GET /api/sources: my recipes with a source address and no photo, but those dismissed (« Check the sources »). */
+export interface SourcesView { recipes: { id: string; title: string; url: string }[] }
+/**
+ * POST /api/recipes/:id/source (nothing, or what the bookmarklet sent: { page, recipe }): what a recipe's source says
+ * now, to compare (shared/compare.ts). What the page does not give is null or empty.
+ */
+export interface SourceRead {
+  /** The language of its text, as read; its ingredients are read in it. */
+  lang: Lang | null;
+  servings: number | null;
+  yield: string | null;
+  prep: number | null;
+  cook: number | null;
+  ingredients: Ingredient[];
+  steps: string[];
+  /** A photo that answers, is no logo or placeholder, and is not the one the recipe already has. */
+  photoUrl: string | null;
+}
+
 /** POST /api/recipes, POST /api/recipes/:id/copy */
 export interface Created {
   id: string;

@@ -177,7 +177,7 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
     </div>
     ${r.notes ? `<section class="card mt"><h2>${h('recipe.notes')}</h2><p>${rich(r.notes)}</p></section>` : ''}
     <section class="card mt meta">
-      ${r.source || r.sourceUrl ? `<p>${h('recipe.source')} ${r.sourceUrl ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(r.source || new URL(r.sourceUrl).hostname)}</a>` : esc(r.source)}</p>` : ''}
+      ${r.source || r.sourceUrl ? `<p>${h('recipe.source')} ${r.sourceUrl ? `<a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(r.source || new URL(r.sourceUrl).hostname)}</a>` : esc(r.source)}${r.canEdit && r.sourceUrl ? ` · <a href="#compare=${encodeURIComponent(r.id)}">${h('compare.link')}</a>` : ''}</p>` : ''}
       ${sharedWith}
       ${r.variants.length ? `<p>${h('recipe.variants')}</p><ul class="vars">${r.variants.map(v => `<li><a href="#r=${encodeURIComponent(v.id)}">${esc(v.title)}</a> · ${esc(v.author)}</li>`).join('')}</ul>` : ''}
       ${r.mine ? `<details class="danger mt"><summary>${h('recipe.delete')}</summary><p class="hint">${h('recipe.deleteHint')}</p><button class="btn danger" id="del">${h('recipe.deleteConfirm')}</button></details>` : ''}

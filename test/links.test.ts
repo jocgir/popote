@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isRecipeUrl, nextPage, readArticle, recipeLinks, sentLinks, sourceKey } from '../server/links.ts';
+import { isRecipeUrl, nextPage, readArticle, recipeLinks, samePage, sentLinks, sourceKey } from '../server/links.ts';
 
 const ARTICLE = 'https://magazine.example/food/g12345678/party-bites/';
 const fixture = readFileSync(new URL('./fixtures/roundup.html', import.meta.url), 'utf8');
@@ -92,4 +92,11 @@ test('a recipe is known by its address without #fragment nor tracking', () => {
   assert.equal(sourceKey('https://cooking.example/r/brie-bites-recipe/?utm_source=x&utm_campaign=y#comments'), 'https://cooking.example/r/brie-bites-recipe/');
   assert.equal(sourceKey('https://cooking.example/r?id=42&fbclid=abc'), 'https://cooking.example/r?id=42');
   assert.equal(sourceKey('https://Cooking.Example/r/x'), 'https://cooking.example/r/x');
+});
+
+test('the same page: http or https, www or not, a last slash, tracking, the case of its escapes', () => {
+  const known = samePage('http://www.recettes.example/recette/mousse-bailey%E2%80%99s-753.html');
+  for (const u of ['https://recettes.example/recette/mousse-bailey’s-753.html', 'https://www.recettes.example/recette/mousse-bailey%e2%80%99s-753.html/?utm_source=x#top']) assert.equal(samePage(u), known, u);
+  for (const u of ['https://recettes.example/recette/mousse-754.html', 'https://other.example/recette/mousse-bailey%E2%80%99s-753.html', 'https://recettes.example/recette/mousse-bailey%E2%80%99s-753.html?id=2'])
+    assert.notEqual(samePage(u), known, u);
 });

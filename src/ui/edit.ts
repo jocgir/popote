@@ -5,7 +5,7 @@ import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGr
 import { LIMITS } from '../../shared/recipe.ts';
 import { shrink } from './photo.ts';
 import { $, app, esc, toast, val } from './dom.ts';
-import { api, upload } from './api.ts';
+import { api, ApiError, upload } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
@@ -14,6 +14,7 @@ import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
+import { bindSendHelp, sendHelp } from './sendhelp.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { shareFields, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
@@ -22,6 +23,11 @@ const field = (id: string, label: string, input: string, hint = ''): string =>
   `<label class="f" for="${id}">${label}</label>${input}${hint ? `<p class="hint">${hint}</p>` : ''}`;
 const text = (id: string, value: string | number | null | undefined, max: number, extra = ''): string =>
   `<input type="text" id="${id}" maxlength="${max}" value="${esc(value ?? '')}" ${extra}>`;
+
+/** A recipe the bookmarklet sent, for the next new recipe's form. */
+let sent: ImportedRecipe | null = null;
+/** Opens the editor filled with a recipe read elsewhere, to check before saving; no way back to the page it came by. */
+export function editSent(d: ImportedRecipe): void { sent = d; location.replace('#new'); }
 
 export async function viewEdit(id: string | null): Promise<void> {
   const s = await getSession();
@@ -57,7 +63,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     ${owner ? '' : `<p class="hint">${h('edit.asEditor', { author: r.author || '' })}</p>`}
     ${id ? '' : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
       <form class="copy mt" id="impForm"><input type="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" required>
-      <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p>
+      <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p><div id="impHelp"></div>
       <p class="hint">${importLinks()}</p></div>`}
     <form class="card mt" id="form" novalidate>
       ${field('title', h('edit.title'), text('title', r.title, LIMITS.title, 'required autocomplete="off"'))}
@@ -129,23 +135,30 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
   $('#phDel').onclick = () => { photo = null; photoUrl = null; removePhoto = true; preview(null); };
 
   // Importing: the form is filled with what the page holds, to review before saving.
+  const fill = (d: ImportedRecipe): void => {
+    const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v); };
+    if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
+    for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'source', 'sourceUrl'] as const) set(k, d[k]);
+    // No existing category found for it: those already chosen stay.
+    if (Array.isArray(d.tags) && d.tags.length) tags.set(d.tags);
+    if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
+    offer();
+    if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
+    toast(tx('edit.imported'));
+    $('#title').focus();
+  };
+  if (!id && sent) { const d = sent; sent = null; fill(d); }
   const impForm = $<HTMLFormElement>('#impForm');
   if (impForm) impForm.onsubmit = async e => {
     e.preventDefault();
-    const btn = $<HTMLButtonElement>('#impBtn'); btn.disabled = true; btn.textContent = tx('edit.importing'); $('#impErr').textContent = '';
+    const btn = $<HTMLButtonElement>('#impBtn'); btn.disabled = true; btn.textContent = tx('edit.importing'); $('#impErr').textContent = ''; $('#impHelp').innerHTML = '';
     try {
-      const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') });
-      const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v); };
-      if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
-      for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'source', 'sourceUrl'] as const) set(k, d[k]);
-      // No existing category found for it: those already chosen stay.
-      if (Array.isArray(d.tags) && d.tags.length) tags.set(d.tags);
-      if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
-      offer();
-      if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
-      toast(tx('edit.imported'));
-      $('#title').focus();
-    } catch (x) { $('#impErr').textContent = (x as Error).message; }
+      fill(await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }));
+    } catch (x) {
+      $('#impErr').textContent = (x as Error).message;
+      // The site refuses the app: the bookmarklet sends the page from the person's browser.
+      if (x instanceof ApiError && x.code === 'import.refused') { $('#impHelp').innerHTML = sendHelp(false); bindSendHelp(); }
+    }
     btn.disabled = false; btn.textContent = tx('edit.importButton');
   };
 

@@ -20,6 +20,14 @@ export function sourceKey(url: string): string {
   } catch { return url; }
 }
 
+/** What two addresses of the same page share: http or https, « www. » or not, with or without a last slash. */
+export function samePage(url: string): string {
+  try {
+    const u = new URL(sourceKey(url));
+    return u.host.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '').replace(/%[0-9a-f]{2}/gi, x => x.toUpperCase()) + u.search;
+  } catch { return url; }
+}
+
 /** « recipe » in the languages of the sites people import from. */
 const RECIPE = /recipe|recette|receta|rezept|ricetta|receita|recept|przepis/i;
 /** Its plural, in a page's last segment: a list of recipes (« christmas-recipes »), not one. */

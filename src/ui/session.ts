@@ -62,7 +62,7 @@ app.addEventListener('click', e => {
 });
 
 /** The account's menu, last in the top bar (descaps-common/ui/account-menu, the same in every app): My account,
- *  « Waiting translations », « Review categories », « Manage the group » for each group it manages (its other groups
+ *  « Waiting translations », « Review categories », « Check the sources », « Manage the group » for each group it manages (its other groups
  *  get no link), Sign out. Nothing signed out. */
 export function accountSlot(): string {
   if (!session?.signedIn) return '';
@@ -72,6 +72,7 @@ export function accountSlot(): string {
     items: [
       { label: tx('queue.title'), href: '#translations', current: location.hash === '#translations' },
       { label: tx('review.title'), href: '#review', current: location.hash === '#review' },
+      { label: tx('sources.title'), href: '#sources', current: location.hash === '#sources' },
       ...session.groups.filter(g => g.admin).map(g => ({ label: tx('nav.manageGroup', { name: g.name }), href: '#manage=' + encodeURIComponent(g.id) })),
     ],
   });
