@@ -308,6 +308,14 @@ test('the home page and the lists: filters, categories with a count and a photo,
   assert.ok(p1.filters, 'the first page has the filters');
   const p2 = await ok('GET', `/recipes?filter=mine&tag=dessert&limit=2&cursor=${encodeURIComponent(p1.next)}`, null, ZOE);
   assert.deepEqual([p2.recipes.map(r => r.title), p2.next, p2.filters], [['Flan'], null, undefined]);
+  // The rest of a list by name only (the End key): ids and titles in the same order, from the same cursor.
+  const names = await ok('GET', `/recipes?filter=mine&names=1&cursor=${encodeURIComponent((await ok('GET', '/recipes?filter=mine&limit=1', null, ZOE)).next)}`, null, ZOE);
+  assert.deepEqual(names, { recipes: [['crepes', 'crêpes'], ['flan', 'Flan'], ['pain', 'Pain'], ['soupe', 'Soupe aux pois']].map(([k, title]) => ({ id: z[k], title })), next: null });
+  const n1 = await ok('GET', '/recipes?filter=mine&names=1&limit=3', null, ZOE);
+  const n2 = await ok('GET', `/recipes?filter=mine&names=1&limit=3&cursor=${encodeURIComponent(n1.next)}`, null, ZOE);
+  assert.deepEqual([...n1.recipes, ...n2.recipes].map(r => r.title), ['Brownies', 'crêpes', 'Flan', 'Pain', 'Soupe aux pois']);
+  assert.equal(n2.next, null);
+  assert.equal((await api('GET', '/recipes?filter=mine&names=1')).status, 401);
   assert.deepEqual((await list(ZOE, 'filter=mine&tag=')).map(r => r.title), ['Pain'], 'no tag');
   assert.deepEqual((await list(ZOE, 'q=POIS')).map(r => r.title), ['Soupe aux pois']);
   const r1 = await ok('GET', '/recipes?filter=mine&sort=recent&limit=3', null, ZOE);
@@ -660,6 +668,48 @@ test('a bulk import: an article’s recipes, each imported once by its address, 
     assert.equal((await api('POST', '/import/one', { url: at + '/recettes/disparue' }, ZOE)).body.code, 'import.unreachable');
     assert.equal((await api('POST', '/import/links', { urls: ['javascript:alert(1)'] }, ZOE)).body.code, 'import.badUrl');
   } finally { site.close(); }
+});
+
+test('a web import never starts a category: it keeps the site’s ones that name a category in one’s reach', async () => {
+  const page = (name, recipeCategory, recipeCuisine) => `<html><head><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Recipe',
+    name, recipeIngredient: ['1 cup flour'], recipeInstructions: 'Bake.', inLanguage: 'en', recipeCategory, recipeCuisine })}</script></head><body></body></html>`;
+  const site = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      .end(page('Bites ' + req.url, ['Super Bowl', 'Side Dish', 'snack', 'Dessert', 'BREAKFAST', 'cocktail party', 'Cachette de Jules'], 'Italian'));
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`, made = [];
+  const single = async who => (await ok('POST', '/import', { url: at + '/single' }, who)).tags;
+  const bulk = async (path, who) => {
+    const { id } = await ok('POST', '/import/one', { url: at + path }, who);
+    made.push([id, who]);
+    return (await read(id, who)).tags;
+  };
+  try {
+    wrangler('d1', 'execute', 'DB', '--command', `INSERT INTO tag_labels (tag, lang, label, origin, model, updated) VALUES
+      ('accompagnements','en','side dishes','human',NULL,${C}), ('collations','en','snacks','human',NULL,${C}), ('déjeuners','en','breakfasts','human',NULL,${C})`);
+    // Jules's private tag is his only, even where the site names it.
+    const mine = await ok('POST', '/recipes', { title: 'À moi', lang: 'fr', tags: 'cachette de jules' }, JULES);
+    made.push([mine.id, JULES]);
+    // No category yet: none.
+    assert.deepEqual(await single(SAM), []);
+    assert.deepEqual(await bulk('/first', SAM), []);
+    const own = await ok('POST', '/recipes', { title: 'Mes catégories', lang: 'fr', tags: 'accompagnements, collations, desserts, déjeuners, cocktails' }, SAM);
+    made.push([own.id, SAM]);
+    const before = Object.keys((await ok('GET', '/tags', null, SAM)).tags).sort();
+    const kept = ['accompagnements', 'collations', 'desserts', 'déjeuners'];
+    assert.deepEqual(await single(SAM), kept, 'the editor gets existing categories only');
+    assert.deepEqual(await bulk('/second', SAM), kept, 'a bulk import saves existing categories only');
+    assert.deepEqual(Object.keys((await ok('GET', '/tags', null, SAM)).tags).sort(), before, 'no new category');
+    assert.ok((await single(JULES)).includes('cachette de jules'), 'his own is used for him');
+    // Shared with one: a category one sees too.
+    assert.ok(!(await single(FANNY)).includes('cachette de jules'));
+    await ok('PUT', '/recipes/' + mine.id, { title: 'À moi', lang: 'fr', tags: 'cachette de jules', readers: [group('PG')] }, JULES);
+    assert.ok((await single(FANNY)).includes('cachette de jules'));
+  } finally {
+    site.close();
+    for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);
+  }
 });
 
 test('an imported recipe remembers its origin: importing it again finds it instead of doubling it', async () => {

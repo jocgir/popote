@@ -63,6 +63,9 @@ test('tags: the category and the cuisine, without the keywords nor the « … Cu
     recipeCategory: ['appetizers', 'Super Bowl'], recipeCuisine: ['Spinach Cuisine', 'Italian', 'Kosher Salt Cuisine', 'Skillet Cuisine'],
     keywords: 'best spinach dip recipe, content-type: recipe, locale: us, easy party dip' }), 'https://cooking.example/dip');
   assert.deepEqual(r?.tags, ['appetizers', 'super bowl', 'italian']);
+  const many = Array.from({ length: 20 }, (_, i) => 'Occasion ' + i);
+  assert.equal(recipeFromHtml(page({ '@type': 'Recipe', name: 'Dip', recipeIngredient: ['1 cup spinach'], recipeCategory: [...many, 'Dessert'] }), 'https://cooking.example/d')?.tags.at(-1),
+    'dessert', 'all of them: those that name no category are dropped later');
   const none = recipeFromHtml(page({ '@type': 'Recipe', name: 'Toast', recipeIngredient: ['1 slice bread'], keywords: 'toast, breakfast' }), 'https://cooking.example/toast');
   assert.deepEqual(none?.tags, [], 'keywords alone give no tags');
 });

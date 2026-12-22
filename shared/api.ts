@@ -209,6 +209,14 @@ export interface ListView {
   /** On the first page (no cursor): the filters, as in HomeView. */
   filters?: FilterGroup[];
 }
+/**
+ * GET /api/recipes?…&cursor=…&names=1: the rest of a list from the cursor, ids and titles only, up to 1000 at a time:
+ * how the End key reaches a long list's last recipe (src/ui/browse.ts).
+ */
+export interface ListNames {
+  recipes: Pick<RecipeCard, 'id' | 'title'>[];
+  next: string | null;
+}
 /** GET /api/explore?q=…: public recipes. */
 export interface ExploreView { recipes: RecipeCard[] }
 
