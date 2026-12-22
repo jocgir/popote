@@ -21,7 +21,7 @@ import { exploreView, recipeView, createRecipe, updateRecipe, shareRecipe, delet
 import { bulkRecipes } from '../../server/bulk.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe, importLinks, importOne } from '../../server/importer.ts';
-import { askTranslation, translationForm, saveCorrection, translateMine, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
+import { askTranslation, translationForm, saveCorrection, translateMine, waitingTranslations, retryTranslations, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
 import type { Env, Body } from '../../server/types.ts';
 import type { Lang } from 'descaps-common';
 
@@ -71,6 +71,8 @@ on('POST', '/recipes/:id/translate', (env, req, b, { id }, lang, ctx) => askTran
 on('GET', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => translationForm(env, req, id, lang));
 on('PUT', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => saveCorrection(env, req, id, lang, b));
 on('POST', '/translations/batch', (env, req, b, p, lang, ctx) => translateMine(env, req, b, ctx));
+on('GET', '/translations/waiting', (env, req, b, p, lang, ctx) => waitingTranslations(env, req, lang, ctx));
+on('POST', '/translations/retry', (env, req, b, p, lang, ctx) => retryTranslations(env, req, b, lang, ctx));
 on('GET', '/reading-langs', (env, req) => getReadingLangs(env, req));
 on('PUT', '/reading-langs', (env, req, b) => putReadingLangs(env, req, b));
 

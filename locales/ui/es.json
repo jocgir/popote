@@ -302,5 +302,17 @@
   "reading.batch": "Traducir todas mis recetas",
   "reading.batchHint": "Las traducciones se hacen poco a poco, dentro de la cuota gratuita del día; si se agota, se reanudan al día siguiente.",
   "reading.batchGo": "Traducir",
-  "reading.batchQueued": "{n, plural, =0 {Ninguna receta por traducir} one {# receta en espera} other {# recetas en espera}}"
+  "reading.batchQueued": "{n, plural, =0 {Ninguna receta por traducir} one {# receta en espera} other {# recetas en espera}}",
+  "queue.title": "Traducciones en espera",
+  "queue.none": "Ninguna traducción en espera",
+  "queue.resumes": "La cuota del día está agotada: las traducciones se reanudarán mañana.",
+  "queue.failed": "{n, plural, one {# fallida} other {# fallidas}}",
+  "queue.open": "{n, plural, one {# pendiente} other {# pendientes}}",
+  "queue.ahead": "{n, plural, one {# otra traducción antes de las suyas} other {# otras traducciones antes de las suyas}}",
+  "queue.retryAll": "Reintentar todas",
+  "queue.queued": "en espera",
+  "queue.working": "en curso",
+  "queue.tomorrow": "se reanuda mañana",
+  "queue.reason.answer": "la traducción recibida estaba incompleta",
+  "queue.reason.service": "el servicio de traducción no respondió"
 }

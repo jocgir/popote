@@ -302,5 +302,17 @@
   "reading.batch": "翻译我的所有食谱",
   "reading.batchHint": "翻译会在每日免费额度内逐步完成；额度用完后，第二天继续。",
   "reading.batchGo": "翻译",
-  "reading.batchQueued": "{n, plural, =0 {没有需要翻译的食谱} other {# 份食谱排队中}}"
+  "reading.batchQueued": "{n, plural, =0 {没有需要翻译的食谱} other {# 份食谱排队中}}",
+  "queue.title": "等待中的翻译",
+  "queue.none": "没有等待中的翻译",
+  "queue.resumes": "今日额度已用完：翻译将于明天继续。",
+  "queue.failed": "{n, plural, other {# 项失败}}",
+  "queue.open": "{n, plural, other {# 项待完成}}",
+  "queue.ahead": "{n, plural, other {您的翻译之前还有 # 项其他翻译}}",
+  "queue.retryAll": "全部重试",
+  "queue.queued": "排队中",
+  "queue.working": "进行中",
+  "queue.tomorrow": "明天继续",
+  "queue.reason.answer": "收到的译文不完整",
+  "queue.reason.service": "翻译服务没有响应"
 }

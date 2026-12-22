@@ -218,7 +218,9 @@ fieldset.share legend{font-weight:800;padding:0 6px}
 .imp{background:var(--tint);border-color:transparent}
 @media(max-width:760px){.hero{grid-template-columns:1fr;padding-bottom:50px}.hero .art{order:-1;max-width:260px;margin:0 auto}
   .cols,.rhead,.rbody{grid-template-columns:1fr}.card{padding:18px;border-radius:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
-  .nav{gap:10px}.copy{flex-direction:column}}
+  .nav{gap:10px}.copy{flex-direction:column}
+  /* The bar wraps: its account menu opens under the bar, whole, wherever « My account » falls. */
+  details.menu{position:static}.pop{right:18px;top:calc(100% - 14px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.top,footer,.acts,.exit,details.danger,.srv .ib,.ings input{display:none!important}
   body{background:#fff;color:#000}.card{border:0;padding:0}.rbody{grid-template-columns:1fr 1.4fr}.hero-ph{max-height:220px;width:auto}}
@@ -331,3 +333,13 @@ body.selecting{padding-bottom:150px}
 details.send summary{cursor:pointer;font-weight:600}
 details.send .steps{padding-left:22px}
 details.send .steps li{margin:6px 0}
+/* « Waiting translations » (#translations): the failures, then what is on its way (a list like a bulk import's). */
+.bulk.queue li{align-items:center;justify-content:space-between;padding:8px 0}
+.queue a{color:inherit;font-weight:700;text-decoration:none}
+.queue a:hover{text-decoration:underline}
+#queue>p{margin:0}
+.queue small::first-letter{text-transform:uppercase}
+.queue .btn{flex:none}
+.qhead{justify-content:space-between;gap:4px 10px}
+.qhead h2,.qhead .hint{margin:0}
+#queue>*+.qhead{margin-top:16px}

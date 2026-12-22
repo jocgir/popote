@@ -5,6 +5,7 @@
 //   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
 //   #bulk importing many recipes from the web
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
+//   #translations « Waiting translations »
 //   #manage=<group> « Manage the group »
 import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
@@ -25,6 +26,7 @@ import { viewBulk } from './bulk.ts';
 import { viewSignIn } from './signin.ts';
 import { viewAccount } from './account.ts';
 import { viewManage } from './group.ts';
+import { viewWaiting } from './waiting.ts';
 
 // The categories' names in the page's language come first (src/ui/tags.ts): the views show them.
 function route(): void { void loadTags().finally(show); }
@@ -41,6 +43,7 @@ function show(): void {
   if (h.has('bulk')) { viewBulk(); return; }
   if (h.has('signin')) { viewSignIn(); return; }
   if (h.has('account')) { viewAccount(); return; }
+  if (h.has('translations')) { viewWaiting(); return; }
   const manage = h.get('manage');
   if (manage) { viewManage(manage); return; }
   if (h.has('explore')) { viewExplore(h.get('q') || ''); return; }

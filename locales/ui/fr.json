@@ -302,5 +302,17 @@
   "reading.batch": "Traduire toutes mes recettes",
   "reading.batchHint": "Les traductions se font peu à peu, dans le quota gratuit du jour; elles reprennent le lendemain s'il est atteint.",
   "reading.batchGo": "Traduire",
-  "reading.batchQueued": "{n, plural, =0 {Aucune recette à traduire} one {# recette en file d'attente} other {# recettes en file d'attente}}"
+  "reading.batchQueued": "{n, plural, =0 {Aucune recette à traduire} one {# recette en file d'attente} other {# recettes en file d'attente}}",
+  "queue.title": "Traductions en attente",
+  "queue.none": "Aucune traduction en attente",
+  "queue.resumes": "Le quota du jour est atteint : les traductions reprendront demain.",
+  "queue.failed": "{n, plural, one {# échec} other {# échecs}}",
+  "queue.open": "{n, plural, one {# à venir} other {# à venir}}",
+  "queue.ahead": "{n, plural, one {# autre traduction avant les vôtres} other {# autres traductions avant les vôtres}}",
+  "queue.retryAll": "Tout réessayer",
+  "queue.queued": "en attente",
+  "queue.working": "en cours",
+  "queue.tomorrow": "reprend demain",
+  "queue.reason.answer": "la traduction reçue était incomplète",
+  "queue.reason.service": "le service de traduction n'a pas répondu"
 }

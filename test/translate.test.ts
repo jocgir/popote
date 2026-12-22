@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
-import { DAILY_CAP, MAX_TRIES, PRIORITY, afterSave, budget, claim, drain, enqueue, estimate, fakeTranslator, readAnswer, reserve, saveTranslation, textOf,
+import { DAILY_CAP, MAX_TRIES, PRIORITY, STUCK_MS, afterSave, budget, claim, drain, enqueue, estimate, fakeTranslator, readAnswer, reserve, saveTranslation, stateOf, textOf,
   today, work, type Translator } from '../server/translate.ts';
 import { segments, sourceHash } from '../shared/translation.ts';
 import type { Env, RecipeRow } from '../server/types.ts';
@@ -161,6 +161,15 @@ test('a model’s answer that does not fit is tried again, then given up', async
   assert.equal(q.status, 'failed');
   assert.match(q.error, /did not fit/);
   assert.equal(await claim(env), null);
+});
+
+test('a request’s state: one left working by an interrupted run waits, like the queued ones', () => {
+  const now = new Date().toISOString(), old = new Date(Date.now() - STUCK_MS - 1000).toISOString();
+  assert.equal(stateOf({ status: 'working', updated: now }, true), 'working');
+  assert.equal(stateOf({ status: 'working', updated: old }, false), 'queued');
+  assert.equal(stateOf({ status: 'working', updated: old }, true), 'tomorrow');
+  assert.equal(stateOf({ status: 'queued', updated: old }, false), 'queued');
+  assert.equal(stateOf({ status: 'failed', updated: now }, true), 'failed');
 });
 
 test('readAnswer: the model’s JSON, even wrapped', () => {

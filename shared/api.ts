@@ -117,6 +117,18 @@ export interface Recipe extends RecipeCard {
 export interface TagLabels { lang: Lang; labels: Record<string, string>; tags: Record<string, number> }
 
 export interface TranslationState { lang: Lang; status: 'queued' | 'working' | 'tomorrow' | 'failed' }
+/**
+ * One line of « Waiting translations »: a recipe (its title in the reader's language) and the language asked for.
+ * `reason`, for a failure: the answer did not fit the recipe, or the service did not answer.
+ */
+export interface WaitingTranslation extends TranslationState { id: number; recipe: string; title: string; reason?: 'answer' | 'service' }
+/**
+ * GET /api/translations/waiting, and the answer of POST /api/translations/retry { id? } (one failure, or all of them):
+ * the requests for the reader's own recipes, and those they asked for on a recipe they may still read. Failures first,
+ * then in the queue's order. `ahead`: how many other requests come before their first waiting one, a count only.
+ * `tomorrow`: the day's budget is spent.
+ */
+export interface WaitingView { requests: WaitingTranslation[]; ahead: number; tomorrow: boolean }
 /** Which version of a recipe is shown, and what else there is. */
 export interface VersionView {
   /** The language shown: the original's, or a translation's. */
