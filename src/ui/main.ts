@@ -7,6 +7,8 @@
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 //   #translations « Waiting translations »
 //   #review « Review categories »
+//   #compare=… a recipe beside what its source says now · #sources « Check the sources »
+//   #send&page=…&recipe=… a recipe sent by the « Send to Popote » bookmarklet
 //   #manage=<group> « Manage the group »
 import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
@@ -30,6 +32,8 @@ import { viewAccount } from './account.ts';
 import { viewManage } from './group.ts';
 import { viewWaiting } from './waiting.ts';
 import { viewReview } from './review.ts';
+import { viewCompare, viewSent } from './compare.ts';
+import { viewSources } from './sources.ts';
 
 // The categories' names in the page's language come first (src/ui/tags.ts): the views show them.
 function route(): void { void loadTags().finally(show); }
@@ -48,6 +52,10 @@ function show(): void {
   if (h.has('account')) { viewAccount(); return; }
   if (h.has('translations')) { viewWaiting(); return; }
   if (h.has('review')) { viewReview(); return; }
+  const compare = h.get('compare');
+  if (compare) { viewCompare(compare); return; }
+  if (h.has('sources')) { viewSources(); return; }
+  if (h.has('send')) { viewSent(); return; }
   const manage = h.get('manage');
   if (manage) { viewManage(manage); return; }
   if (h.has('explore')) { viewExplore(h.get('q') || ''); return; }

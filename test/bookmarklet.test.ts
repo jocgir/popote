@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bookmarklet } from '../shared/bookmarklet.ts';
 import { sentLinks } from '../server/links.ts';
+import { sentRecipe } from '../server/extract.ts';
 
 const PAGE = 'https://magazine.example/food/g1/party-bites/';
 
@@ -51,4 +52,42 @@ test('the bookmarklet keeps its address under 60,000 characters on a huge page',
   const lines = new URLSearchParams(new URL(opened).hash.slice(1)).get('lines')!;
   assert.ok(encodeURIComponent(lines).length <= 60000);
   assert.ok(lines.startsWith('https://cooking.example/recipes/dish-0-with-a-long-name Recipe number 0\n'), 'the first ones kept');
+});
+
+/** Runs the bookmarklet on a page with these JSON-LD blocks and this text (tag, text). */
+function runRecipe(ld: unknown[], text: [string, string][]): string {
+  const at = { href: 'https://recettes.example/crepes#haut' };
+  const find = (q: string) => q.startsWith('script') ? ld.map(x => ({ textContent: typeof x === 'string' ? x : JSON.stringify(x) }))
+    : q.startsWith('meta') ? (q.includes('og:image') ? [{ content: 'https://img.example/crepes.jpg' }] : [])
+      : text.filter(([t]) => q.toUpperCase().split(',').some(x => x === t || x === t + '[HREF]')).map(([tagName, textContent]) =>
+        ({ tagName, textContent, href: 'https://recettes.example/recette/1-tarte-au-sucre', closest: () => null, querySelector: () => null, parentElement: null }));
+  const code = bookmarklet('https://popote.example');
+  new Function('document', 'location', code.slice('javascript:'.length))({ querySelectorAll: find, documentElement: { lang: 'fr' } }, at);
+  return at.href;
+}
+const sentOf = (opened: string) => new URLSearchParams(new URL(opened).hash.slice(1));
+const CREPES = { '@type': 'Recipe', name: 'Crêpes à 100 %', image: '/crepes.jpg', recipeYield: '4', recipeIngredient: ['2 œufs'], recipeInstructions: [{ '@type': 'HowToStep', text: 'Cuire.' }], review: 'x'.repeat(70000) };
+
+test('on a recipe page, the bookmarklet sends the recipe itself, and the page’s text only when the recipe lacks some', () => {
+  const full = sentOf(runRecipe(['{ broken', { '@graph': [{ '@type': 'WebPage' }, CREPES] }], [['P', 'Bonjour']]));
+  assert.ok(full.has('send'));
+  assert.equal(full.get('page'), 'https://recettes.example/crepes');
+  assert.ok(!('text' in JSON.parse(full.get('recipe')!)));
+  assert.ok(!full.get('recipe')!.includes('xxx'), 'only what a recipe holds');
+  const r = sentRecipe(full.get('recipe')!, full.get('page')!);
+  assert.deepEqual([r?.title, r?.ingredients, r?.steps, r?.photoUrl], ['Crêpes à 100 %', ['2 œufs'], ['Cuire.'], 'https://recettes.example/crepes.jpg']);
+
+  const hollow = sentOf(runRecipe([{ ...CREPES, recipeIngredient: [], recipeInstructions: '' }],
+    [['H1', 'Crêpes'], ['H4', 'Ingrédients'], ['H6', 'Pâte :'], ['LI', ' 6 \n oeufs '], ['H4', 'Préparation'], ['P', 'Cuire.'], ['H6', 'Catégories'], ['LI', 'Desserts']]));
+  const h = sentRecipe(hollow.get('recipe')!, hollow.get('page')!);
+  assert.deepEqual([h?.ingredients, h?.steps], [['Pâte :', '6 oeufs'], ['Cuire.']]);
+});
+
+test('several recipes on a page: an article, whose links are sent as before; a huge recipe page stays under 60,000 characters', () => {
+  const article = sentOf(runRecipe([CREPES, { ...CREPES, name: 'Tarte' }], [['H2', 'Tarte au sucre'], ['A', 'Voir la recette']]));
+  assert.ok(article.has('bulk'));
+  assert.deepEqual(sentLinks(article.get('lines')!, article.get('page')!).map(l => l.title), ['Tarte au sucre']);
+  const huge = runRecipe([{ ...CREPES, recipeInstructions: '' }], Array.from({ length: 500 }, (_, i) => ['P', `${i} ` + 'é'.repeat(900)]));
+  assert.ok(encodeURIComponent(sentOf(huge).get('recipe')!).length <= 60000);
+  assert.ok(sentRecipe(sentOf(huge).get('recipe')!, 'https://x.example'));
 });

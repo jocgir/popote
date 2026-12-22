@@ -53,6 +53,17 @@ test('0008: only adds a table; a deleted recipe takes its dismissed suggestions 
   assert.deepEqual(db.prepare('SELECT recipe_id FROM dismissed_tags').all().map(r => r.recipe_id), ['r2']);
 });
 
+test('0009: only adds a table; a deleted recipe takes what was read of its source along', () => {
+  const sql = readFileSync(new URL(files.find(f => f.startsWith('0009'))!, DIR), 'utf8').replace(/--.*$/gm, '');
+  assert.deepEqual(sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g), ['CREATE'], 'the app already deployed is not affected');
+  const db = new DatabaseSync(':memory:');
+  for (const f of files) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}');
+    INSERT INTO source_reads (recipe_id, url) VALUES ('r1','https://x.example/a'); DELETE FROM recipes WHERE id='r1'`);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM source_reads').get()?.n, 0);
+});
+
 test('0007: a tag has one label per language; a model never replaces a human one', () => {
   const db = new DatabaseSync(':memory:');
   for (const f of files) run(db, f);

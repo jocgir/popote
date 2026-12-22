@@ -5,7 +5,7 @@ import { LIMITS } from '../shared/recipe.ts';
 import { json, fail, safeUrl } from './util.ts';
 import { account, needAccount } from './account.ts';
 import { editableRecipe, reach, readRecipe } from './sharing.ts';
-import type { Env, RecipeRow } from './types.ts';
+import type { Body, Env, RecipeRow } from './types.ts';
 
 /** The photo's address (its version makes a new photo a new address), or null. */
 export const photoAddress = (r: Pick<RecipeRow, 'id' | 'photo'>): string | null =>
@@ -60,14 +60,26 @@ export async function getPhoto(env: Env, req: Request, id: string): Promise<Resp
   return new Response(body, { headers: { 'content-type': p.type, 'cache-control': `${r.public ? 'public' : 'private'}, max-age=31536000, immutable`, 'x-content-type-options': 'nosniff' } });
 }
 
-/** Fetches a photo from the web for a recipe (an import). False when it cannot: the recipe is saved without it. */
-export async function fetchPhoto(env: Env, id: string, raw: unknown): Promise<boolean> {
+/** A photo's bytes from the web, or null: no answer, too big, or not a photo. */
+export async function webPhoto(raw: unknown): Promise<Uint8Array | null> {
   const url = safeUrl(raw);
-  if (!url) return false;
+  if (!url) return null;
   try {
     const r = await fetch(url, { headers: { accept: 'image/*', 'user-agent': 'Mozilla/5.0 (compatible; Popote; +https://popote.descaps.ca)' }, signal: AbortSignal.timeout(10000) });
-    if (!r.ok || Number(r.headers.get('content-length') || 0) > LIMITS.photoBytes) return false;
-    await store(env, id, new Uint8Array(await r.arrayBuffer()));
-    return true;
-  } catch (e) { console.log('photo:', (e as Error).message); return false; }
+    if (!r.ok || Number(r.headers.get('content-length') || 0) > LIMITS.photoBytes) return null;
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    return bytes.length <= LIMITS.photoBytes && imageType(bytes) ? bytes : null;
+  } catch (e) { console.log('photo:', (e as Error).message); return null; }
+}
+/** Fetches a photo from the web for a recipe (an import). False when it cannot: the recipe is saved without it. */
+export async function fetchPhoto(env: Env, id: string, raw: unknown): Promise<boolean> {
+  const bytes = await webPhoto(raw);
+  if (!bytes) return false;
+  try { await store(env, id, bytes); return true; } catch (e) { console.log('photo:', (e as Error).message); return false; }
+}
+/** POST /api/recipes/:id/photo { url }: the photo of its source, taken. Only the photo changes: nothing to translate. */
+export async function takePhoto(env: Env, req: Request, id: string, b: Body): Promise<Response> {
+  await editable(env, req, id);
+  if (!await fetchPhoto(env, id, b.url)) fail(422, 'photo.notFetched');
+  return json({ ok: true });
 }

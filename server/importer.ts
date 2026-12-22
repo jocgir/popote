@@ -11,12 +11,16 @@
 //   POST /api/import/one { url, readers? }: imports one of them, as it is: a recipe already in my book (same source
 //     address) is not imported again. Private, or shared with the groups chosen; never public (other sites' content).
 //     The page asks for them one at a time: that keeps each request short and the sites' servers spared.
-import type { BulkImported, BulkLinks, Created, ImportedRecipe } from '../shared/api.ts';
+//   POST /api/import/sent { page, recipe }: a recipe the « Send to Popote » bookmarklet read in the person's browser, on
+//     a site that may refuse this server (nothing fetched): my recipe that has this source, to compare, or the recipe
+//     for the editor.
+// A recipe is known by its source address (server/links.ts samePage), or by the one it leads to now (source_reads).
+import type { BulkImported, BulkLinks, Created, ImportedRecipe, SentRecipe } from '../shared/api.ts';
 import { LIMITS } from '../shared/recipe.ts';
-import { json, fail, safeUrl, placeholders, HttpError } from './util.ts';
+import { json, fail, safeUrl } from './util.ts';
 import { needAccount } from './account.ts';
-import { recipeFromHtml } from './extract.ts';
-import { readArticle, sentLinks, sourceKey, type FoundLink } from './links.ts';
+import { recipeFromHtml, sentRecipe } from './extract.ts';
+import { readArticle, samePage, sentLinks, sourceKey, type FoundLink } from './links.ts';
 import { createRecipe } from './recipes.ts';
 import { importedTags } from './tags.ts';
 import type { Ctx } from './translations.ts';
@@ -27,10 +31,10 @@ const MAX_PAGE = 4_000_000;
 /** An article's pages a bulk import reads at most: itself and its next ones, one at a time. */
 const MAX_PAGES = 10;
 /** What the « Send to Popote » bookmarklet sends at most (it sends less: it goes in an address's #fragment). */
-const MAX_SENT = 400_000;
+export const MAX_SENT = 400_000;
 
-/** A web page's HTML, or a refusal to show: the address is not valid or the page could not be read. */
-async function fetchPage(req: Request, raw: unknown): Promise<{ url: string; html: string }> {
+/** A web page as its site answers: its address once redirected, the status (0: no answer) and the HTML. */
+export async function openPage(req: Request, raw: unknown): Promise<{ url: string; status: number; html: string }> {
   const url = safeUrl(raw) || fail(400, 'import.badUrl');
   try {
     const r = await fetch(url, {
@@ -38,12 +42,22 @@ async function fetchPage(req: Request, raw: unknown): Promise<{ url: string; htm
         'user-agent': 'Mozilla/5.0 (compatible; Popote; +https://popote.descaps.ca)' },
       redirect: 'follow', signal: AbortSignal.timeout(12000)
     });
-    if (!r.ok) fail(422, 'import.unreachable', { status: r.status });
-    return { url, html: (await r.text()).slice(0, MAX_PAGE) };
-  } catch (e) {
-    if (e instanceof HttpError) throw e;
-    fail(422, 'import.unreachable', { status: 0 });
-  }
+    const at = r.url && r.url.length <= LIMITS.url ? r.url : url;
+    return { url: at, status: r.status, html: r.ok ? (await r.text()).slice(0, MAX_PAGE) : '' };
+  } catch { return { url, status: 0, html: '' }; }
+}
+/** Says why a page was not read: the site refuses the app (the person's browser may read it), it is gone, or else. */
+export function checkRead(status: number): void {
+  if (status >= 200 && status < 300) return;
+  if (status === 401 || status === 403) fail(422, 'import.refused', { status });
+  if (status === 404 || status === 410) fail(422, 'import.gone');
+  fail(422, 'import.unreachable', { status });
+}
+/** A web page's HTML, or a refusal to show: the address is not valid or the page could not be read. */
+async function fetchPage(req: Request, raw: unknown): Promise<{ url: string; html: string }> {
+  const { url, status, html } = await openPage(req, raw);
+  checkRead(status);
+  return { url, html };
 }
 
 export async function importRecipe(env: Env, req: Request, b: Body): Promise<Response> {
@@ -53,17 +67,26 @@ export async function importRecipe(env: Env, req: Request, b: Body): Promise<Res
   return json({ ...recipe, tags: await importedTags(env, me, recipe) } satisfies ImportedRecipe);
 }
 
-/** My recipes imported from these addresses (their source address), by address. */
+/** My recipes that have these addresses as their source, by address. */
 async function knownSources(env: Env, owner: string, urls: string[]): Promise<Map<string, { id: string; title: string }>> {
-  const out = new Map<string, { id: string; title: string }>();
-  // D1 binds 100 values at most: the owner and 50 addresses at a time.
-  for (let i = 0; i < urls.length; i += 50) {
-    const part = urls.slice(i, i + 50);
-    const rows = (await env.DB.prepare(`SELECT id, title, source_url FROM recipes WHERE owner=? AND source_url IN (${placeholders(part.length)})`)
-      .bind(owner, ...part).all<{ id: string; title: string; source_url: string }>()).results;
-    for (const r of rows) if (!out.has(r.source_url)) out.set(r.source_url, { id: r.id, title: r.title });
+  const mine = new Map<string, { id: string; title: string }>();
+  for (const r of (await env.DB.prepare(`SELECT r.id, r.title, r.source_url, s.moved_to FROM recipes r
+    LEFT JOIN source_reads s ON s.recipe_id=r.id AND s.url=r.source_url WHERE r.owner=? AND r.source_url IS NOT NULL ORDER BY r.created`)
+    .bind(owner).all<{ id: string; title: string; source_url: string; moved_to: string | null }>()).results) {
+    for (const u of [r.source_url, r.moved_to]) if (u && !mine.has(samePage(u))) mine.set(samePage(u), { id: r.id, title: r.title });
   }
-  return out;
+  return new Map(urls.flatMap(u => { const r = mine.get(samePage(u)); return r ? [[u, r]] : []; }));
+}
+
+/** POST /api/import/sent { page, recipe }: my recipe that has this source, or the recipe, to check before saving. */
+export async function importSent(env: Env, req: Request, b: Body): Promise<Response> {
+  const me = await needAccount(env, req);
+  const url = sourceKey(safeUrl(b.page) || fail(400, 'import.badUrl'));
+  const recipe = (typeof b.recipe === 'string' && b.recipe.length <= MAX_SENT && sentRecipe(b.recipe, url)) || fail(422, 'import.noRecipe');
+  const known = (await knownSources(env, me.id, [url])).get(url);
+  if (known) return json({ existing: known.id } satisfies SentRecipe);
+  if (!recipe.title) fail(422, 'import.noRecipe');
+  return json({ existing: null, recipe: { ...recipe, tags: await importedTags(env, me, recipe) } } satisfies SentRecipe);
 }
 
 /** An article's recipe links, its next pages followed: until none is left, MAX_PAGES are read or enough are found. */
@@ -129,12 +152,16 @@ export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx
   const url = sourceKey(safeUrl(b.url) || fail(400, 'import.badUrl'));
   const known = (await knownSources(env, me.id, [url])).get(url);
   if (known) return json({ id: known.id, title: known.title, existing: true } satisfies BulkImported);
-  const { html } = await fetchPage(req, url);
-  const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
+  const page = await fetchPage(req, url);
+  // Where it leads now is its address, and may be one I have already.
+  const at = sourceKey(page.url);
+  const there = at === url ? undefined : (await knownSources(env, me.id, [at])).get(at);
+  if (there) return json({ id: there.id, title: there.title, existing: true } satisfies BulkImported);
+  const recipe = recipeFromHtml(page.html, at) || fail(422, 'import.noRecipe');
   const tags = await importedTags(env, me, recipe);
   // Saved as a recipe written by hand is (its language, its categories, its translations queued, its photo fetched),
   // never public; shared only with the groups chosen (checked there).
-  const res = await createRecipe(env, req, { ...recipe, tags, sourceUrl: url, public: false, readers: Array.isArray(b.readers) ? b.readers : [] }, lang, ctx);
+  const res = await createRecipe(env, req, { ...recipe, tags, sourceUrl: at, public: false, readers: Array.isArray(b.readers) ? b.readers : [] }, lang, ctx);
   const c = await res.json() as Created;
   return json({ id: c.id, title: recipe.title, existing: false, photo: !!c.photo } satisfies BulkImported);
 }
