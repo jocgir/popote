@@ -67,13 +67,14 @@ const managed = (s: SessionView): string => s.groups.filter(g => g.admin)
   .map(g => `\n    <a class="mi" href="#manage=${encodeURIComponent(g.id)}">${h('nav.manageGroup', { name: g.name })}</a>`).join('');
 
 /** The account menu of the top bar: the account's image for Popote (if any), who is signed in, My account, « Waiting
- *  translations », « Manage the group » for each group it manages, Sign out. */
+ *  translations », « Review categories », « Manage the group » for each group it manages, Sign out. */
 function accountMenu(s: SessionView, on: boolean): string {
   const face = s.image ? `<img class="face" src="${esc(s.image)}" alt="" width="28" height="28">` : '';
   return `<details class="menu"><summary class="l${on ? ' on' : ''}${face ? ' has-face' : ''}" aria-label="${h('nav.accountMenu')}">${face}${h('nav.account')}</summary>
     <div class="pop">${s.email ? `<p class="who">${esc(s.email)}</p>` : ''}
     <a class="mi" href="#account"${on && /^#account\b/.test(location.hash) ? ' aria-current="page"' : ''}>${h('nav.account')}</a>
-    <a class="mi" href="#translations">${h('queue.title')}</a>${managed(s)}
+    <a class="mi" href="#translations">${h('queue.title')}</a>
+    <a class="mi" href="#review">${h('review.title')}</a>${managed(s)}
     <button class="mi" type="button" data-signout>${h('nav.signOut')}</button></div></details>`;
 }
 

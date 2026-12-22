@@ -61,6 +61,8 @@
   "select.private": "Сделать личными",
   "select.share": "Поделиться с…",
   "select.tag": "Добавить категорию",
+  "select.untag": "Убрать категорию",
+  "select.untagOk": "Убрать",
   "select.locked": "Вы не можете изменить этот рецепт.",
   "select.confirmPublic": "Сделать {n, plural, one {этот рецепт публичным} other {эти рецепты (#) публичными}}?",
   "select.publicHint": "{n, plural, one {Его сможет прочитать любой, даже без аккаунта, и найти в разделе «Обзор».} other {Их сможет прочитать любой, даже без аккаунта, и найти в разделе «Обзор».}}",
@@ -316,5 +318,15 @@
   "queue.working": "выполняется",
   "queue.tomorrow": "продолжится завтра",
   "queue.reason.answer": "полученный перевод был неполным",
-  "queue.reason.service": "служба перевода не ответила"
+  "queue.reason.service": "служба перевода не ответила",
+  "review.title": "Проверка категорий",
+  "review.suggested": "Предложения ({n})",
+  "review.untagged": "Без категории ({n})",
+  "review.acceptAll": "Принять все надёжные",
+  "review.none": "Проверять нечего",
+  "review.dismiss": "Больше не предлагать «{name}»",
+  "review.choose": "Выбрать…",
+  "review.confirm": "Добавить {c, plural, one {# категорию} few {# категории} many {# категорий} other {# категории}} в {n, plural, one {# рецепт} few {# рецепта} many {# рецептов} other {# рецепта}}?",
+  "review.confirmHint": "Только те, в которых правила уверены. Остальные предложения останутся: их можно принять по одному.",
+  "review.accept": "Принять"
 }

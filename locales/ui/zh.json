@@ -61,6 +61,8 @@
   "select.private": "设为私密",
   "select.share": "分享给…",
   "select.tag": "添加分类",
+  "select.untag": "移除一个分类",
+  "select.untagOk": "移除",
   "select.locked": "您不能修改此食谱。",
   "select.confirmPublic": "将 {n, plural, other {这 # 个食谱}}设为公开？",
   "select.publicHint": "{n, plural, other {任何人都可以阅读，即使没有账号，也能在“发现”中找到。}}",
@@ -316,5 +318,15 @@
   "queue.working": "进行中",
   "queue.tomorrow": "明天继续",
   "queue.reason.answer": "收到的译文不完整",
-  "queue.reason.service": "翻译服务没有响应"
+  "queue.reason.service": "翻译服务没有响应",
+  "review.title": "检查分类",
+  "review.suggested": "建议（{n}）",
+  "review.untagged": "无分类（{n}）",
+  "review.acceptAll": "接受所有确定的建议",
+  "review.none": "没有需要检查的内容",
+  "review.dismiss": "不再建议“{name}”",
+  "review.choose": "选择…",
+  "review.confirm": "要为 {n, plural, other {# 个食谱}}添加 {c, plural, other {# 个分类}}吗？",
+  "review.confirmHint": "仅限规则确定的分类。其他建议会保留，供您逐一接受。",
+  "review.accept": "接受"
 }

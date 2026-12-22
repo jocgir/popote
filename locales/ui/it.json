@@ -61,6 +61,8 @@
   "select.private": "Rendi private",
   "select.share": "Condividi con…",
   "select.tag": "Aggiungi una categoria",
+  "select.untag": "Togli una categoria",
+  "select.untagOk": "Togli",
   "select.locked": "Non puoi modificare questa ricetta.",
   "select.confirmPublic": "Rendere {n, plural, one {pubblica questa ricetta} other {pubbliche queste # ricette}}?",
   "select.publicHint": "{n, plural, one {Chiunque potrà leggerla, anche senza account, e trovarla in Esplora.} other {Chiunque potrà leggerle, anche senza account, e trovarle in Esplora.}}",
@@ -316,5 +318,15 @@
   "queue.working": "in corso",
   "queue.tomorrow": "riprende domani",
   "queue.reason.answer": "la traduzione ricevuta era incompleta",
-  "queue.reason.service": "il servizio di traduzione non ha risposto"
+  "queue.reason.service": "il servizio di traduzione non ha risposto",
+  "review.title": "Rivedere le categorie",
+  "review.suggested": "Suggerimenti ({n})",
+  "review.untagged": "Senza categoria ({n})",
+  "review.acceptAll": "Accetta tutte quelle sicure",
+  "review.none": "Niente da rivedere",
+  "review.dismiss": "Non suggerire più {name}",
+  "review.choose": "Scegli…",
+  "review.confirm": "Aggiungere {c, plural, one {# categoria} other {# categorie}} a {n, plural, one {# ricetta} other {# ricette}}?",
+  "review.confirmHint": "Solo quelle di cui le regole sono sicure. Gli altri suggerimenti restano, da accettare uno a uno.",
+  "review.accept": "Accetta"
 }

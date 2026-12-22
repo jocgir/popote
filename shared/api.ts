@@ -103,6 +103,8 @@ export interface Recipe extends RecipeCard {
   editors: ShareView[];
   /** The reader may edit its content (the owner, or one of its editors). Only the owner deletes it or changes its sharing. */
   canEdit: boolean;
+  /** With ?v=original, for whoever may edit it: the categories not to suggest again (the editor). */
+  dismissed?: string[];
   parent: RecipeLink | null;
   /** Variants of this recipe the reader may see. */
   variants: RecipeLink[];
@@ -279,10 +281,18 @@ export interface ReadingLangs { langs: Lang[] }
 
 /**
  * POST /api/recipes/bulk: one action on several recipes (a list's selection). Making them public or private and
- * sharing them is for their owner; adding categories, for whoever may edit them. `share` adds `readers` to whom each
- * is already shared with; `tag` adds `tags` to each one's categories.
+ * sharing them is for their owner; adding or removing categories, for whoever may edit them. `share` adds `readers` to whom each
+ * is already shared with; `tag` adds `tags` to each one's categories, `untag` removes them. « Review categories »:
+ * `dismiss` keeps `tags` from being suggested again for them, `sure` adds the categories the rules are sure of.
  */
-export type BulkAction = 'public' | 'private' | 'share' | 'tag';
+export type BulkAction = 'public' | 'private' | 'share' | 'tag' | 'untag' | 'dismiss' | 'sure';
 export interface BulkRequest { ids: string[]; action: BulkAction; readers?: ShareTarget[]; tags?: string[] }
+/**
+ * GET /api/categories/review?cursor=…: a recipe the reader may edit, its categories, and those its title and
+ * ingredients call for: sure ones (apply) and possible ones (suggest). It has at least one of those, or no category.
+ */
+export interface ReviewRecipe { id: string; title: string; tags: string[]; apply: string[]; suggest: string[] }
+/** Some of them, and where the next ones start: every page is read before the list is complete (or sorted). */
+export interface ReviewView { recipes: ReviewRecipe[]; next: string | null }
 /** What became of each recipe: changed (or already so), or refused with the reason, in the request's language. */
 export interface BulkResult { done: string[]; failed: { id: string; code: string; error: string }[] }

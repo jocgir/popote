@@ -1,7 +1,7 @@
 // Choosing several recipes of a list to change them at once (POST /api/recipes/bulk, server/bulk.ts): « Select » turns
 // the cards into checkboxes (a tap or a click ticks a card instead of opening it), with « Select all », « None » and
 // the count in a bar at the bottom, and the actions: make public or private and share with more people (the recipes
-// one owns), add categories (those one may edit). « Select all » first loads the pages of the list not loaded yet. Cards one may not change are shown dimmed and cannot be ticked.
+// one owns), add categories or remove one (those one may edit). « Select all » first loads the pages of the list not loaded yet. Cards one may not change are shown dimmed and cannot be ticked.
 // Making recipes public asks first, with a word about those imported from the web. Escape, « Cancel » or leaving the
 // page ends the selection; so does an action, after which the list is drawn again.
 //
@@ -9,10 +9,11 @@
 import type { BulkRequest, BulkResult, RecipeCard, ShareGroup } from '../../shared/api.ts';
 import { $$, esc, toast } from './dom.ts';
 import { api } from './api.ts';
-import { h, tx } from './lang.ts';
+import { h, lang, tx } from './lang.ts';
 import { sharePicker, wirePickers, pickerValue } from './share.ts';
 import { tagPicker } from './tagpicker.ts';
-import { loadTags } from './tags.ts';
+import { loadTags, tagLabel } from './tags.ts';
+import { locale } from 'descaps-common';
 
 /** Recipes per request (the server's MAX_BULK): a larger selection goes in several. */
 const CHUNK = 100;
@@ -47,7 +48,8 @@ function start(o: SelectOptions): void {
     <div class="selacts"><button type="button" class="btn sm" data-act="public">${h('select.public')}</button>
       <button type="button" class="btn ghost sm" data-act="private">${h('select.private')}</button>
       <button type="button" class="btn ghost sm" data-act="share">${h('select.share')}</button>
-      <button type="button" class="btn ghost sm" data-act="tag">${h('select.tag')}</button></div>`;
+      <button type="button" class="btn ghost sm" data-act="tag">${h('select.tag')}</button>
+      <button type="button" class="btn ghost sm" data-act="untag">${h('select.untag')}</button></div>`;
   main.append(bar);
   o.host.classList.add('selecting');
   document.body.classList.add('selecting');
@@ -63,7 +65,9 @@ function start(o: SelectOptions): void {
     }
     const mine = [...chosen].filter(id => byId().get(id)?.mine).length;
     bar.querySelector('[data-count]')!.textContent = tx('select.count', { n: chosen.size });
-    for (const b of $$<HTMLButtonElement>('[data-act]', bar)) b.disabled = b.dataset.act === 'tag' ? !chosen.size : !mine;
+    for (const b of $$<HTMLButtonElement>('[data-act]', bar)) {
+      b.disabled = b.dataset.act === 'tag' ? !chosen.size : b.dataset.act === 'untag' ? ![...chosen].some(id => byId().get(id)?.tags.length) : !mine;
+    }
   };
   const toggle = (a: HTMLElement): void => {
     if (!a.hasAttribute('data-sel')) return;
@@ -124,7 +128,7 @@ function start(o: SelectOptions): void {
   for (const b of $$<HTMLButtonElement>('[data-act]', bar)) b.onclick = async () => {
     const act = b.dataset.act as BulkRequest['action'];
     const cards = byId(), all = [...chosen], mine = all.filter(id => cards.get(id)?.mine);
-    const ids = act === 'tag' ? all : mine;
+    let ids = act === 'tag' ? all : act === 'untag' ? all.filter(id => cards.get(id)?.tags.length) : mine;
     if (!ids.length) return;
     // The owner's actions leave the others as they are: said in each dialog.
     const left = all.length - ids.length;
@@ -135,14 +139,17 @@ function start(o: SelectOptions): void {
       if (act === 'public') body = await askPublic(ids.length, ids.filter(id => cards.get(id)?.web).length, notMine);
       else if (act === 'private') body = { action: 'private' };
       else if (act === 'share') body = await askShare(ids.length, notMine);
-      else body = await askTags(ids.length);
+      else if (act === 'tag') body = await askTags(ids.length);
+      else {
+        const tag = await askUntag(ids.map(id => cards.get(id)!));
+        // Only those that have it: the message then counts what changed.
+        if (tag) { ids = ids.filter(id => cards.get(id)!.tags.includes(tag)); body = { action: 'untag', tags: [tag] }; }
+      }
     } finally { b.disabled = false; }
     if (!body) return;
     for (const x of $$<HTMLButtonElement>('button', bar)) x.disabled = true;
     try {
-      const r = await apply(ids, body);
-      if (r.failed.length) toast(tx('select.failed', { n: r.failed.length, reason: r.failed[0].error }), 6000, true);
-      else toast(tx('select.done', { n: r.done.length }));
+      reportBulk(await applyBulk(ids, body));
     } catch (e) { toast((e as Error).message, 6000, true); }
     stop();
     o.done();
@@ -152,7 +159,7 @@ function start(o: SelectOptions): void {
 }
 
 /** Sends the selection, a hundred at a time, and puts the answers together. */
-async function apply(ids: string[], body: Omit<BulkRequest, 'ids'>): Promise<BulkResult> {
+export async function applyBulk(ids: string[], body: Omit<BulkRequest, 'ids'>): Promise<BulkResult> {
   const out: BulkResult = { done: [], failed: [] };
   for (let i = 0; i < ids.length; i += CHUNK) {
     const r = await api<BulkResult>('POST', '/recipes/bulk', { ...body, ids: ids.slice(i, i + CHUNK) } satisfies BulkRequest);
@@ -162,11 +169,17 @@ async function apply(ids: string[], body: Omit<BulkRequest, 'ids'>): Promise<Bul
   return out;
 }
 
+/** Says how many changed, or how many could not and why. */
+export function reportBulk(r: BulkResult): void {
+  if (r.failed.length) toast(tx('select.failed', { n: r.failed.length, reason: r.failed[0].error }), 6000, true);
+  else toast(tx('select.done', { n: r.done.length }));
+}
+
 /**
  * A dialog: a title, its content, « Apply » (or another word) and « Cancel ». `read` gives what to send, or a message
  * to show instead (nothing chosen yet). Resolves to what was read, or null when cancelled.
  */
-function ask<T>(title: string, content: string, ok: string, read: (d: HTMLDialogElement) => T | string, setup?: (d: HTMLDialogElement) => void): Promise<T | null> {
+export function ask<T>(title: string, content: string, ok: string, read: (d: HTMLDialogElement) => T | string, setup?: (d: HTMLDialogElement) => void): Promise<T | null> {
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     d.className = 'sdlg';
@@ -210,4 +223,18 @@ async function askTags(n: number): Promise<Omit<BulkRequest, 'ids'> | null> {
     const tags = [...picker!.value(), ...(picker!.pending() ? [picker!.pending()] : [])];
     return tags.length ? { action: 'tag' as const, tags } : tx('select.tagNone');
   }, d => { picker = tagPicker(d.querySelector<HTMLElement>('.bulktags')!, 'bulkTags', []); setTimeout(() => picker!.focus(), 50); });
+}
+
+/** « Remove a category »: one of those the selected recipes have, with how many of them have it. */
+async function askUntag(cards: RecipeCard[]): Promise<string | null> {
+  const counts = new Map<string, number>();
+  for (const t of cards.flatMap(r => r.tags)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const tags = [...counts.keys()].sort((a, b) => new Intl.Collator(locale(lang())).compare(tagLabel(a), tagLabel(b)));
+  // In an object: the dialog reads a plain text as a message to show.
+  const got = await ask<{ tag: string }>(tx('select.untag'), `<div class="untag">${tags.map((t, i) => `<label class="pick"><input type="radio" name="untag" value="${i}">
+    <span>${esc(tagLabel(t))} <small>${counts.get(t)}</small></span></label>`).join('')}</div>`, tx('select.untagOk'), d => {
+    const i = d.querySelector<HTMLInputElement>('input:checked')?.value;
+    return i === undefined ? tx('select.tagNone') : { tag: tags[Number(i)] };
+  });
+  return got?.tag ?? null;
 }

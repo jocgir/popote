@@ -19,6 +19,7 @@ import { homeView, listView } from '../../server/lists.ts';
 import { tagLabels } from '../../server/tags.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, shareRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { bulkRecipes } from '../../server/bulk.ts';
+import { reviewView } from '../../server/review.ts';
 import { getPhoto, putPhoto, deletePhoto } from '../../server/photos.ts';
 import { importRecipe, importLinks, importOne } from '../../server/importer.ts';
 import { askTranslation, translationForm, saveCorrection, translateMine, waitingTranslations, retryTranslations, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
@@ -50,6 +51,8 @@ on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
 on('GET', '/explore', (env, req, b, p, lang) => exploreView(env, req, lang));
 // The categories' names in the page's language (server/tags.ts).
 on('GET', '/tags', (env, req, b, p, lang) => tagLabels(env, req, lang));
+// « Review categories » (server/review.ts); its actions are those of POST /recipes/bulk.
+on('GET', '/categories/review', (env, req, b, p, lang) => reviewView(env, req, lang));
 on('GET', '/share-options', async (env, req, b, p, lang) => json(await shareOptions(env, await needAccount(env, req), lang)));
 on('POST', '/recipes', (env, req, b, p, lang, ctx) => createRecipe(env, req, b, lang, ctx));
 // One action on a list's selection (server/bulk.ts).

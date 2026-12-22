@@ -1115,3 +1115,94 @@ test('several recipes at once: public, private, shared, categories; each one che
 
   for (const [id, who] of [[a, JULES], [b, JULES], [full, JULES], [fan, FANNY], [sam, SAM]]) await ok('DELETE', '/recipes/' + id, null, who);
 });
+
+test('« Review categories »: the recipes one may edit; dismissed for good; all the sure ones; a category removed', async () => {
+  const mk = (body, who = SAM) => ok('POST', '/recipes', { lang: 'fr', ...body }, who).then(r => r.id);
+  const bulk = (body, who = SAM) => ok('POST', '/recipes/bulk', body, who);
+  const review = async (who = SAM) => {
+    const all = [];
+    for (let cursor = ''; cursor !== null;) { const v = await ok('GET', '/categories/review?cursor=' + cursor, null, who); all.push(...v.recipes); cursor = v.next; }
+    return Object.fromEntries(all.map(r => [r.id, r]));
+  };
+  const tagsOf = async (id, who = SAM) => (await read(id, who)).tags;
+  const chicken = ['1 kg de poulet', '1 oignon', '8 tranches de bacon'];
+  assert.equal((await api('GET', '/categories/review')).status, 401);
+  assert.equal((await api('POST', '/recipes/bulk', { ids: ['x'], action: 'sure' })).status, 401);
+
+  const cats = await mk({ title: 'Mes catégories', tags: 'poulet, porc, végétariens, desserts, plats principaux' });
+  const a = await mk({ title: 'Poulet du mardi', ingredients: chicken });
+  const b = await mk({ title: 'Mijoté de lentilles', ingredients: ['2 tasses de lentilles', '1 oignon', '1 l de bouillon de légumes'], tags: 'plats principaux' });
+  const plain = await mk({ title: 'Riz', ingredients: ['1 tasse de riz'] });
+  const full = await mk({ title: 'Poulet garni', ingredients: chicken, tags: 'a1, a2, a3, a4, a5' });
+  const done = await mk({ title: 'Poulet rangé', ingredients: ['1 kg de poulet'], tags: 'poulet, plats principaux' });
+  // Another's recipe, public: Sam reads it, and may not edit it.
+  const jules = await mk({ title: 'Poulet de Jules', ingredients: chicken, public: true }, JULES);
+  let v = await review();
+  assert.deepEqual(v[a], { id: a, title: 'Poulet du mardi', tags: [], apply: ['poulet', 'plats principaux'], suggest: ['porc'] });
+  assert.deepEqual([v[b].apply, v[b].suggest], [[], ['végétariens']]);
+  assert.deepEqual([v[plain].tags, v[plain].apply, v[plain].suggest], [[], [], []], 'without any category, listed even with nothing to suggest');
+  assert.equal(v[done], undefined, 'nothing to review');
+  assert.equal(v[jules], undefined, 'not his');
+
+  // Dismissed: it comes back neither in the view nor in the editor, whoever may edit the recipe.
+  assert.deepEqual(await bulk({ ids: [a], action: 'dismiss', tags: ['porc'] }), { done: [a], failed: [] });
+  assert.deepEqual((await review())[a].suggest, []);
+  assert.deepEqual((await read(a, SAM, undefined, 'original')).dismissed, ['porc']);
+  assert.equal('dismissed' in await read(jules, SAM, undefined, 'original'), false, 'not to a reader');
+  assert.deepEqual(await tagsOf(a), [], 'its categories stay as they are');
+  for (const action of ['dismiss', 'sure', 'untag']) {
+    const r = await bulk({ ids: [jules, 'absente'], action, tags: ['poulet'] });
+    assert.deepEqual([r.done, r.failed.map(f => f.code)], [[], ['recipe.cannotEdit', 'recipe.notFound']], action);
+  }
+  for (const action of ['dismiss', 'untag']) assert.equal((await api('POST', '/recipes/bulk', { ids: [a], action, tags: [] }, SAM)).body.code, 'bulk.bad');
+
+  // All the sure ones: never « vegetarian » nor what is only suggested, 6 categories at most; the server works them out.
+  assert.deepEqual((await bulk({ ids: [a, b, full, jules], action: 'sure', tags: ['desserts'] })).done, [a, b, full]);
+  assert.deepEqual(await tagsOf(a), ['poulet', 'plats principaux']);
+  assert.deepEqual(await tagsOf(b), ['plats principaux']);
+  assert.deepEqual(await tagsOf(full), ['a1', 'a2', 'a3', 'a4', 'a5', 'poulet']);
+  assert.deepEqual(await tagsOf(jules), []);
+  assert.equal((await review())[a], undefined);
+  // One by one.
+  await bulk({ ids: [b], action: 'tag', tags: ['végétariens'] });
+  assert.equal((await review())[b], undefined);
+
+  // Removed: from those that have it, the others as they are; not offered again, but it may be chosen again by hand.
+  assert.deepEqual((await bulk({ ids: [a, b, plain], action: 'untag', tags: ['poulet'] })).done, [a, b, plain]);
+  assert.deepEqual([await tagsOf(a), await tagsOf(b), await tagsOf(plain)], [['plats principaux'], ['plats principaux', 'végétariens'], []]);
+  assert.equal((await review())[a], undefined);
+  await bulk({ ids: [a], action: 'sure' });
+  assert.deepEqual(await tagsOf(a), ['plats principaux'], '« all the sure ones » does not undo it');
+  await bulk({ ids: [a], action: 'tag', tags: ['poulet'] });
+  assert.deepEqual(await tagsOf(a), ['plats principaux', 'poulet']);
+  // Taken off in the editor: the same.
+  const whole = await read(done, SAM, undefined, 'original');
+  await ok('PUT', '/recipes/' + done, { ...whole, tags: ['plats principaux'] }, SAM);
+  assert.equal((await review())[done], undefined);
+  assert.deepEqual((await read(done, SAM, undefined, 'original')).dismissed, ['poulet']);
+
+  // Someone else's recipe one may edit is there too, not one only read.
+  const shared = await mk({ title: 'Poulet partagé', ingredients: chicken, readers: [group('PG')], editors: [person('m-lea')] }, JULES);
+  const catsLea = await mk({ title: 'Catégories de Léa', tags: 'poulet' }, LEA);
+  assert.deepEqual((await review(LEA))[shared].apply, ['poulet']);
+  assert.equal((await review(FANNY))[shared], undefined, 'a reader');
+  assert.deepEqual((await bulk({ ids: [shared], action: 'sure' }, LEA)).done, [shared]);
+  assert.equal((await bulk({ ids: [shared], action: 'untag', tags: ['poulet'] }, FANNY)).failed[0].code, 'recipe.cannotEdit');
+  assert.deepEqual(await tagsOf(shared, JULES), ['poulet']);
+
+  for (const id of [cats, a, b, plain, full, done]) await ok('DELETE', '/recipes/' + id, null, SAM);
+  for (const id of [jules, shared]) await ok('DELETE', '/recipes/' + id, null, JULES);
+  await ok('DELETE', '/recipes/' + catsLea, null, LEA);
+});
+
+test('changing only categories leaves a translation up to date', async () => {
+  const id = (await ok('POST', '/recipes', { title: 'Poulet traduit', lang: 'fr', ingredients: ['1 kg de poulet'], tags: 'poulet' }, SAM)).id;
+  const english = () => until(async () => { const { version } = await read(id, SAM, EN, 'en'); return version.lang === 'en' && version; }, 'the English version');
+  assert.equal((await english()).stale, false);
+  for (const body of [{ action: 'untag', tags: ['poulet'] }, { action: 'tag', tags: ['lot'] }, { action: 'dismiss', tags: ['porc'] }, { action: 'sure' }]) {
+    await ok('POST', '/recipes/bulk', { ids: [id], ...body }, SAM);
+    const v = await english();
+    assert.deepEqual([v.stale, v.review, v.pending], [false, false, []], body.action);
+  }
+  await ok('DELETE', '/recipes/' + id, null, SAM);
+});

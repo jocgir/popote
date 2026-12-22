@@ -9,7 +9,7 @@
 import { isLang, type Lang } from 'descaps-common';
 import { AUTO_LANGS } from '../shared/translation.ts';
 import { cleanTags } from '../shared/recipe.ts';
-import { SITE_TAGS, siteTags } from '../shared/tags.ts';
+import { SITE_TAGS, siteTags, type NamedTag } from '../shared/tags.ts';
 import { ruledTags } from '../shared/tagrules.ts';
 import type { RecipeInput, TagLabels } from '../shared/api.ts';
 import { json, now, placeholders } from './util.ts';
@@ -78,19 +78,25 @@ export async function canonicalTags(env: Env, tagsJson: string): Promise<string>
   return JSON.stringify([...new Set(out)]);
 }
 
-/**
- * A web import's categories, among those in one's reach only: those the site's own ones name, the most used first when
- * several would do (the others are dropped, shared/tags.ts), then those its title and ingredients call for
- * (shared/tagrules.ts), SITE_TAGS at most. So another account's private tag never shows either.
- */
-export async function importedTags(env: Env, me: Account, recipe: RecipeInput & { tags: string[] }): Promise<string[]> {
+/** The categories in one's reach, the most used first, with their names in every language: what the rules look among. */
+export async function knownTags(env: Env, me: Account): Promise<NamedTag[]> {
   const counts = await tagsInReach(env, me);
   const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
   if (!tags.length) return [];
   const labels = new Map<string, string[]>(tags.map(t => [t, []]));
   for (const r of (await env.DB.prepare('SELECT tag, label FROM tag_labels WHERE tag IN (SELECT value FROM json_each(?))').bind(JSON.stringify(tags))
     .all<{ tag: string; label: string }>()).results) labels.get(r.tag)?.push(r.label);
-  const known = tags.map(tag => ({ tag, labels: labels.get(tag) ?? [] }));
+  return tags.map(tag => ({ tag, labels: labels.get(tag) ?? [] }));
+}
+
+/**
+ * A web import's categories, among those in one's reach only: those the site's own ones name, the most used first when
+ * several would do (the others are dropped, shared/tags.ts), then those its title and ingredients call for
+ * (shared/tagrules.ts), SITE_TAGS at most. So another account's private tag never shows either.
+ */
+export async function importedTags(env: Env, me: Account, recipe: RecipeInput & { tags: string[] }): Promise<string[]> {
+  const known = await knownTags(env, me);
+  if (!known.length) return [];
   const ruled = ruledTags({ title: recipe.title, ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [], lang: recipe.lang }, known);
   return [...new Set([...siteTags(recipe.tags, known), ...ruled.apply])].slice(0, SITE_TAGS);
 }

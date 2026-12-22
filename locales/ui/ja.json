@@ -61,6 +61,8 @@
   "select.private": "非公開にする",
   "select.share": "共有先…",
   "select.tag": "カテゴリーを追加",
+  "select.untag": "カテゴリーを外す",
+  "select.untagOk": "外す",
   "select.locked": "このレシピは変更できません。",
   "select.confirmPublic": "{n, plural, other {# 件のレシピ}}を公開しますか？",
   "select.publicHint": "{n, plural, other {アカウントがなくても誰でも読むことができ、「みつける」に表示されます。}}",
@@ -316,5 +318,15 @@
   "queue.working": "処理中",
   "queue.tomorrow": "明日再開",
   "queue.reason.answer": "受け取った翻訳が不完全でした",
-  "queue.reason.service": "翻訳サービスから応答がありませんでした"
+  "queue.reason.service": "翻訳サービスから応答がありませんでした",
+  "review.title": "カテゴリーの見直し",
+  "review.suggested": "提案（{n}）",
+  "review.untagged": "カテゴリーなし（{n}）",
+  "review.acceptAll": "確実なものをすべて承認",
+  "review.none": "見直すものはありません",
+  "review.dismiss": "「{name}」を今後提案しない",
+  "review.choose": "選ぶ…",
+  "review.confirm": "{n, plural, other {# 件のレシピ}}に {c, plural, other {# 件のカテゴリー}}を追加しますか？",
+  "review.confirmHint": "ルールで確実と判断されたものだけです。ほかの提案は残り、一つずつ承認できます。",
+  "review.accept": "承認"
 }
