@@ -11,6 +11,8 @@ updates:
     # Leaves time for a broken or malicious release to be withdrawn.
     cooldown:
       default-days: 7
+      # Our own libraries need no such wait.
+      exclude: ["descaps-*"]
     # One pull request for everything minor; each major version gets its own.
     groups:
       minor-and-patch:
