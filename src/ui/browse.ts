@@ -2,10 +2,10 @@
 // filter, the latest recipes, Explore. The lists save what they show (ids and titles in order, and for a paged list
 // how to load more); the recipe page offers the previous and next ones, going round from the last to the first. On a
 // touch screen, a swipe: the page follows the finger with the neighbour drawn beside it, as it will look. With a mouse,
-// ‹ › in the row of actions and the arrow keys. Moving replaces the address, so « back » still returns to the list.
-import type { ListView, RecipeCard } from '../../shared/api.ts';
+// ‹ › in the row of actions and the arrow keys; Home and End go to the list's first and last. Moving replaces the address, so « back » still returns to the list.
+import type { ListNames, ListView, RecipeCard } from '../../shared/api.ts';
 import { api } from './api.ts';
-import { app, esc } from './dom.ts';
+import { app, esc, toast } from './dom.ts';
 
 const KEY = 'popote.browse';
 const SLIDE = 'popote.slide';
@@ -50,24 +50,42 @@ export function goBack(b: Back): void {
 
 /** A neighbour: its id, title (empty if unknown) and place in the list. */
 export interface Near { id: string; title: string; index: number }
-/** Where a recipe stands in the list it came from: its neighbours, and its place (« 3 / 24 », the total once all are loaded). */
-export interface Place { prev: Near | null; next: Near | null; index: number; total: number | null }
+/** Where a recipe stands in the list it came from: its id and neighbours, its place (« 3 / 24 », the total once all are loaded), and the list's first recipe. */
+export interface Place { id: string; prev: Near | null; next: Near | null; index: number; total: number | null; first: string }
+
+/**
+ * Adds the list's next page to what is saved: the next cards, or with `names` the ids and titles of all that remains
+ * (up to 1000 at a time). Not saved if another list was opened, or this one loaded further, in the meantime.
+ */
+async function loadNext(b: Browse, names = false): Promise<void> {
+  const from = b.next;
+  if (!b.query || !from) return;
+  const more = await api<ListView | ListNames>('GET', `/recipes?${b.query}&cursor=${encodeURIComponent(from)}${names ? '&names=1' : ''}`);
+  const have = new Set(b.ids), add = more.recipes.filter(r => !have.has(r.id));
+  b.ids = [...b.ids, ...add.map(r => r.id)];
+  b.titles = { ...b.titles, ...Object.fromEntries(add.map(r => [r.id, r.title])) };
+  b.next = more.next;
+  const now = getBrowse();
+  if (now?.query === b.query && now.next === from) save(b);
+}
+
+/** The last recipe of the saved list, loading what remains of it first (its names only: one request, but for a huge list). */
+export async function lastOf(): Promise<string | null> {
+  const b = getBrowse();
+  if (!b) return null;
+  while (b.query && b.next) await loadNext(b, true);
+  return b.ids.at(-1) ?? null;
+}
 
 /** The recipe's place in the saved list, loading the list's next page when it is the last one loaded; null if not in it. */
 export async function placeOf(id: string): Promise<Place | null> {
   const b = getBrowse();
   if (!b) return null;
-  let i = b.ids.indexOf(id);
+  const i = b.ids.indexOf(id);
   if (i < 0) return null;
   if (i === b.ids.length - 1 && b.query && b.next) {
     try {
-      const more = await api<ListView>('GET', `/recipes?${b.query}&cursor=${encodeURIComponent(b.next)}`);
-      const add = more.recipes.filter(r => !b.ids.includes(r.id));
-      b.ids = [...b.ids, ...add.map(r => r.id)];
-      b.titles = { ...b.titles, ...Object.fromEntries(add.map(r => [r.id, r.title])) };
-      b.next = more.next;
-      save(b);
-      i = b.ids.indexOf(id);
+      await loadNext(b);
     } catch { /* offline: the end of what is loaded */ }
   }
   // Round from the last to the first and back, once the whole list is known (a paged list's end may not be loaded).
@@ -76,7 +94,7 @@ export async function placeOf(id: string): Promise<Place | null> {
     const k = whole ? (j + n) % n : j;
     return k >= 0 && k < n && k !== i ? { id: b.ids[k], title: b.titles?.[b.ids[k]] || '', index: k + 1 } : null;
   };
-  return { prev: near(i - 1), next: near(i + 1), index: i + 1, total: b.next ? null : n };
+  return { id, prev: near(i - 1), next: near(i + 1), index: i + 1, total: b.next ? null : n, first: b.ids[0] };
 }
 
 /** « 3 / 24 », or « 3 » while the list's end is not loaded. */
@@ -101,17 +119,37 @@ export function slideIn(root: HTMLElement): void {
  * Wires the keys and swipes of a recipe page to its neighbours. A swipe starts once the finger moves mostly sideways;
  * the page then follows it with the neighbour beside it, drawn by `peek` beforehand (its photo loaded too), or its
  * title at the edge if it could not be drawn. Where there is no neighbour the page is held back. Let go past a quarter
- * of the screen, or with a quick flick, and the neighbour takes the page's place; otherwise the page comes back. Keys
+ * of the screen, or with a quick flick, and the neighbour takes the page's place; otherwise the page comes back. Home
+ * and End go to the list's first and last recipes, and are left to the browser (the page's top and bottom) there. Keys
  * are ignored while typing, with a modifier, or with a dialog open; neither works in cooking mode. Returns the unwiring.
  */
 export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; next: string }, peek?: (id: string) => Promise<string | null>): () => void {
   const cooking = (): boolean => document.body.classList.contains('cook');
   const go = (n: Near | null, side: 'next' | 'prev'): void => { if (n && !cooking()) openRecipe(n.id, side); };
   const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable], dialog');
+  const busy = (): boolean => cooking() || !!document.querySelector('dialog[open]');
+  // To the last recipe, once the rest of the list is loaded; not if the reader went elsewhere or started something else.
+  let ending = false, left = false;
+  const toLast = async (): Promise<void> => {
+    if (ending) return;
+    ending = true;
+    try {
+      const id = await lastOf();
+      if (left || busy() || typing(document.activeElement)) return;
+      // This one after all (the rest of the list is gone): what the browser would have done.
+      if (!id || id === p.id) scrollTo(0, document.documentElement.scrollHeight);
+      else openRecipe(id, 'next');
+    } catch (e) { if (!left) toast((e as Error).message); }
+    finally { ending = false; }
+  };
   const onKey = (e: KeyboardEvent): void => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e.target) || document.querySelector('dialog[open]')) return;
     if (e.key === 'ArrowLeft' && p.prev) { e.preventDefault(); go(p.prev, 'prev'); }
     else if (e.key === 'ArrowRight' && p.next) { e.preventDefault(); go(p.next, 'next'); }
+    else if (cooking()) return;
+    else if (e.key === 'Home' && p.index > 1) { e.preventDefault(); openRecipe(p.first, 'prev'); }
+    // Without a total, the list goes on after what is loaded.
+    else if (e.key === 'End' && p.index !== p.total) { e.preventDefault(); void toLast(); }
   };
 
   // The neighbours as they will look, kept out of sight until a swipe; no ids (the page's own stay unique), not reachable.
@@ -212,6 +250,7 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
   root.addEventListener('touchend', end, { passive: true });
   root.addEventListener('touchcancel', end, { passive: true });
   const off = (): void => {
+    left = true;
     document.removeEventListener('keydown', onKey);
     root.removeEventListener('touchstart', start);
     root.removeEventListener('touchmove', move);

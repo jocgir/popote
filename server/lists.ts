@@ -5,7 +5,7 @@
 // people) or s:<sub-group> (shared with a sub-group of one of its groups, what Potluck calls a family). Every filter
 // keeps to what the reader may read (sharing.ts). Filtering, counting and paging are done in SQL, indexed: nothing
 // loads every recipe at once.
-import type { Category, FilterGroup, HomeView, ListView, RecipeFilter } from '../shared/api.ts';
+import type { Category, FilterGroup, HomeView, ListNames, ListView, RecipeFilter } from '../shared/api.ts';
 import { locale, type Lang } from 'descaps-common';
 import { json, fail } from './util.ts';
 import { account, groupNames, type Account } from './account.ts';
@@ -14,8 +14,8 @@ import { CARD_COLUMNS, CARD_JOIN, TITLE, card, search, type CardRow } from './re
 import { photoAddress } from './photos.ts';
 import type { Env } from './types.ts';
 
-/** Recipes per page of a list, by default and at most; the home page's recent row. */
-export const PAGE = 48, MAX_PAGE = 100, RECENT = 8;
+/** Recipes per page of a list, by default and at most; names alone (names=1); the home page's recent row. */
+export const PAGE = 48, MAX_PAGE = 100, MAX_NAMES = 1000, RECENT = 8;
 const inJson = 'IN (SELECT value FROM json_each(?))';
 const SHARED = '(SELECT COUNT(*) FROM recipe_shares s WHERE s.recipe_id=r.id) shared';
 
@@ -87,6 +87,8 @@ function decode(c: string): [string, string] {
  * category (tag; an empty tag: those without one) or found by title, tag, author or ingredient (q, in any of their
  * languages). Sorted by title,
  * or the latest changed first; the next page starts after the last row (keyset), so a page costs the same anywhere.
+ * With names=1, ids and titles only, in much larger pages (MAX_NAMES unless limit says less): the whole of a list in
+ * one request, for going to its last recipe.
  */
 export async function listView(env: Env, req: Request, lang: Lang): Promise<Response> {
   const me = await account(env, req);
@@ -108,15 +110,24 @@ export async function listView(env: Env, req: Request, lang: Lang): Promise<Resp
     if (recent) { conds.push('(r.updated < ? OR (r.updated = ? AND r.id < ?))'); vals.push(k, k, id); }
     else { conds.push(`(${TITLE} > ? COLLATE NOCASE OR (${TITLE} = ? COLLATE NOCASE AND r.id > ?))`); vals.push(k, k, id); }
   }
-  const limit = Math.min(Math.max(Number(p.get('limit')) || PAGE, 1), MAX_PAGE);
+  const names = p.get('names') === '1', most = names ? MAX_NAMES : MAX_PAGE;
+  const limit = Math.min(Math.max(Number(p.get('limit')) || (names ? MAX_NAMES : PAGE), 1), most);
   // By title in the reader's language: a translated recipe sorts by its translated title.
   const order = recent ? 'r.updated DESC, r.id DESC' : `${TITLE} COLLATE NOCASE, r.id`;
-  const rows = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r ${CARD_JOIN} WHERE ${conds.join(' AND ')} ORDER BY ${order} LIMIT ?`)
-    .bind(lang, ...vals, limit + 1).all<CardRow>()).results;
-  const page = rows.slice(0, limit), last = page.at(-1);
+  const read = async <T extends Pick<CardRow, 'id' | 'title' | 'updated'>>(columns: string): Promise<{ page: T[]; next: string | null }> => {
+    const rows = (await env.DB.prepare(`SELECT ${columns} FROM recipes r ${CARD_JOIN} WHERE ${conds.join(' AND ')} ORDER BY ${order} LIMIT ?`)
+      .bind(lang, ...vals, limit + 1).all<T>()).results;
+    const page = rows.slice(0, limit), last = page.at(-1);
+    return { page, next: rows.length > limit && last ? encode([recent ? last.updated : last.title, last.id]) : null };
+  };
+  if (names) {
+    const { page, next } = await read(`r.id, ${TITLE} title, r.updated`);
+    return json({ recipes: page.map(r => ({ id: r.id, title: r.title })), next } satisfies ListNames);
+  }
+  const { page, next } = await read<CardRow>(`${CARD_COLUMNS}, ${SHARED}`);
   // Which ones the reader may change, for the list's selection (src/ui/select.ts).
   const editable = await editableIds(env, page.map(r => r.id), at);
-  const out: ListView = { recipes: page.map(r => card(r, me, editable)), next: rows.length > limit && last ? encode([recent ? last.updated : last.title, last.id]) : null };
+  const out: ListView = { recipes: page.map(r => card(r, me, editable)), next };
   if (!cursor && me) out.filters = await filters(env, me, at, lang);
   return json(out);
 }
