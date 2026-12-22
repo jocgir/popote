@@ -15,6 +15,7 @@
   "photo.empty": "फ़ोटो खाली है।",
   "photo.tooBig": "फ़ोटो बहुत बड़ी है।",
   "photo.badType": "यह फ़ाइल फ़ोटो नहीं है (JPEG, PNG, WebP या GIF)।",
+  "photo.tooMany": "एक रेसिपी में ज़्यादा से ज़्यादा {max, number} फ़ोटो हो सकती हैं।",
   "photo.none": "इस रेसिपी की कोई फ़ोटो नहीं है।",
   "photo.notFetched": "फ़ोटो नहीं लाई जा सकी।",
   "import.badUrl": "यह वेब पता मान्य नहीं है।",

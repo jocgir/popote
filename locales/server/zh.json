@@ -15,6 +15,7 @@
   "photo.empty": "照片是空的。",
   "photo.tooBig": "照片太大了。",
   "photo.badType": "这个文件不是照片（JPEG、PNG、WebP 或 GIF）。",
+  "photo.tooMany": "每个食谱最多 {max, number} 张照片。",
   "photo.none": "这道食谱没有照片。",
   "photo.notFetched": "无法获取照片。",
   "import.badUrl": "这个网址无效。",

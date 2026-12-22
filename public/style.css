@@ -125,6 +125,19 @@ a.chip{text-decoration:none}
 .rhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:center}
 .rhead.nophoto{grid-template-columns:1fr}
 .hero-ph{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:22px;display:block}
+/* Several photos: the others in the main one's corner, larger in a dialog (src/ui/photoview.ts). */
+.phs-hero{position:relative}
+.phs-hero button{border:0;padding:0;background:none;cursor:zoom-in;display:block}
+.phs-hero>button{width:100%;border-radius:22px}
+.phth{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:6px;justify-content:flex-end;pointer-events:none}
+.phth button{pointer-events:auto;flex:0 1 52px;aspect-ratio:1;border:2px solid #fff;border-radius:11px;overflow:hidden;box-shadow:0 2px 8px #0006;background:var(--tint)}
+.phth img{width:100%;height:100%;object-fit:cover;display:block}
+.phdlg{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(20,10,4,.92);overscroll-behavior:contain;touch-action:pinch-zoom}
+.phdlg img{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;object-fit:contain}
+.phdlg .ib{position:absolute;width:46px;height:46px;border-radius:99px;background:rgba(255,255,255,.85);color:#2b1a10;cursor:pointer}
+.phdlg [data-close]{top:max(10px,env(safe-area-inset-top));right:10px}
+.phdlg [data-by]{top:calc(50% - 23px);font-size:26px;line-height:1}
+.phdlg [data-by="-1"]{left:10px}.phdlg [data-by="1"]{right:10px}
 .rhead h1{margin:10px 0 6px}
 .lead{font-size:18px;margin:0 0 6px}
 .by{color:var(--soft);margin:0}
@@ -164,7 +177,7 @@ a.chip{text-decoration:none}
 .vars{margin:4px 0 0;padding-left:20px}
 .exit{display:none}
 /* Cooking mode: big text, no distractions */
-body.cook .top,body.cook footer,body.cook .acts,body.cook .meta,body.cook .hero-ph,body.cook .lead,body.cook .by,body.cook .bd{display:none}
+body.cook .top,body.cook footer,body.cook .acts,body.cook .meta,body.cook .hero-ph,body.cook .phs-hero,body.cook .lead,body.cook .by,body.cook .bd{display:none}
 body.cook .rhead{grid-template-columns:1fr}
 body.cook .recipe{font-size:21px;max-width:1300px}
 body.cook .rhead h1{font-size:30px}
@@ -172,10 +185,21 @@ body.cook .exit{display:inline-flex;position:fixed;top:12px;right:12px;z-index:2
 body.cook .steps li{padding-top:14px;padding-bottom:14px}
 body.cook .steps li::before{top:12px}
 /* The editor */
-.phedit{display:flex;gap:14px;align-items:center}
-.phedit .ph{width:120px;aspect-ratio:4/3;border-radius:12px;background:var(--tint);overflow:hidden;flex:none}
-.phedit .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.phedit>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+/* Its photos (src/ui/photoedit.ts): in order, the main one first, each with its buttons under it. */
+.phedit{border-radius:14px;outline:2px dashed transparent;outline-offset:6px}
+.phedit.over{outline-color:var(--acc);background:var(--tint)}
+.phl{display:flex;flex-wrap:wrap;gap:12px;list-style:none;margin:0 0 10px;padding:0}
+.phl:empty{display:none}
+.phl li{width:120px}
+.phl .ph{position:relative;aspect-ratio:4/3;border-radius:12px;background:var(--tint);overflow:hidden}
+.phl .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.phl .ph small{position:absolute;left:6px;bottom:6px;padding:1px 8px;border-radius:99px;background:var(--card);color:var(--ink);font-weight:800;font-size:12px}
+.phb{display:flex;justify-content:center;gap:6px;margin-top:6px}
+.phb .ib{width:36px;height:36px;font-size:15px;cursor:pointer}
+.phb .ib:disabled{opacity:.3;cursor:default}
+.phedit .row .hint{margin:0}
+.phedit .btn:disabled,.phedit .btn:disabled+input+.hint{opacity:.4}
+@media (pointer:coarse){.phedit .row .hint{display:none}}
 fieldset.share{border:1px solid var(--line);border-radius:14px;padding:6px 16px 12px;margin:20px 0 0}
 fieldset.share legend{font-weight:800;padding:0 6px}
 /* The sharing pickers: per group, the whole group, then its families and its people as small boxes. */
@@ -214,7 +238,7 @@ fieldset.share legend{font-weight:800;padding:0 6px}
   .cols,.rhead,.rbody{grid-template-columns:1fr}.card{padding:18px;border-radius:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
   .nav{gap:10px}.copy{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media print{.top,footer,.acts,.exit,details.danger,.srv .ib,.ings input{display:none!important}
+@media print{.top,footer,.acts,.exit,.phth,details.danger,.srv .ib,.ings input{display:none!important}
   body{background:#fff;color:#000}.card{border:0;padding:0}.rbody{grid-template-columns:1fr 1.4fr}.hero-ph{max-height:220px;width:auto}}
 /* Importing a Recipe Keeper export */
 .titles{columns:2 220px;margin:8px 0 0;padding-left:20px;font-size:14px}

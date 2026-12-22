@@ -15,6 +15,7 @@
   "photo.empty": "The photo is empty.",
   "photo.tooBig": "The photo is too large.",
   "photo.badType": "This file is not a photo (JPEG, PNG, WebP or GIF).",
+  "photo.tooMany": "A recipe has at most {max, number} photos.",
   "photo.none": "This recipe has no photo.",
   "photo.notFetched": "The photo could not be fetched.",
   "import.badUrl": "This web address is not valid.",

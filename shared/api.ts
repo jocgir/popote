@@ -64,7 +64,7 @@ export interface RecipeCard {
   summary: string | null;
   author: string;
   tags: string[];
-  /** The photo's address, or null. */
+  /** Its main photo's address, or null. */
   photo: string | null;
   /** Total time in minutes (preparation and cooking), or null. */
   time: number | null;
@@ -84,6 +84,8 @@ export interface RecipeLink { id: string; title: string; author: string }
 
 /** GET /api/recipes/:id */
 export interface Recipe extends RecipeCard {
+  /** The addresses of all its photos, the main one first. */
+  photos: string[];
   servings: number | null;
   yield: string | null;
   prep: number | null;
@@ -177,10 +179,12 @@ export interface RecipeInput {
   readers?: ShareTarget[];
   /** Who may also edit its content. When missing, they stay as they are. */
   editors?: ShareTarget[];
-  /** A photo to fetch from the web (from an import), when there is none yet. */
+  /** A photo to fetch from the web (from an import), for a new recipe. */
   photoUrl?: string | null;
   /** Where an imported recipe comes from (« recipekeeper:<id> »): set on creation only, never shown. */
   origin?: string | null;
+  /** With an origin: the hashes of its photos as exported, in order. The answer says which ones to send (missing). */
+  photoHashes?: string[];
 }
 
 /**
@@ -268,11 +272,18 @@ export interface SourceRead {
   photoUrl: string | null;
 }
 
+/** PUT and POST /api/recipes/:id/photo: the address of the photo added (or of the same one, already there). */
+export interface PhotoAdded { photo: string }
+/** PUT /api/recipes/:id/photos { order, remove }: the addresses of its photos as they are now, the main one first. */
+export interface PhotosArranged { photos: string[] }
+
 /** POST /api/recipes, POST /api/recipes/:id/copy */
 export interface Created {
   id: string;
   /** The photo from photoUrl was fetched. */
   photo?: boolean;
+  /** The photoHashes the recipe does not have, to send with PUT /api/recipes/:id/photo?origin=<hash>. None for a recipe edited since its import. */
+  missing?: string[];
   /** A recipe with this origin was already in the book: nothing was created, id is that recipe. */
   existing?: boolean;
   /** That recipe, untouched since its import, took the contents just sent (they differed). */
