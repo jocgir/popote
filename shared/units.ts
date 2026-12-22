@@ -55,6 +55,27 @@ const METRIC = new Set(['ml', 'l', 'g', 'kg']);
 const SMALLER: Record<string, [string, number, number]> = { cup: ['tbsp', 0.25, 16], tbsp: ['tsp', 1, 3] };
 /** Units whose size in parentheses belongs to them (« 1 boîte (796 ml) »), not an equivalent amount. */
 const CONTAINERS = new Set(['can', 'bottle', 'package', 'packet']);
+/** What a unit measures, in ml or g; an ounce is a weight or a volume, which a line rarely says. */
+const VOLUME: Record<string, number> = { ml: 1, l: 1000, tsp: 5, tbsp: 15, cup: 250, oz: 30 };
+const WEIGHT: Record<string, number> = { g: 1, kg: 1000, lb: 454, oz: 28.35 };
+/**
+ * Whether two measures are the same amount: in the same unit, exactly; in two units of volume or of weight, about (a
+ * cup is 240 or 250 ml, ⅓ cup is written 75 or 80). Null when they do not compare: a can and grams, cups and grams.
+ */
+export function sameAmount(a: Measure, b: Measure): boolean | null {
+  if (a.q === undefined || b.q === undefined) return null;
+  const close = (x: number, y: number, by: number): boolean => {
+    const [lowA, lowB] = [a.q! * x, b.q! * y], [topA, topB] = [(a.q2 ?? a.q!) * x, (b.q2 ?? b.q!) * y];
+    return lowA <= topB * (1 + by) && lowB <= topA * (1 + by);
+  };
+  if (a.u === b.u) return close(1, 1, 0.03);
+  if (!a.u || !b.u) return null;
+  const sizes = [VOLUME, WEIGHT].filter(s => s[a.u!] && s[b.u!]);
+  if (!sizes.length) return null;
+  if (sizes.some(s => close(s[a.u!], s[b.u!], 0.12))) return true;
+  // « 14 oz » of condensed milk is a weight: it is not another amount than 300 ml.
+  return sizes[0] === VOLUME && (a.u === 'oz' || b.u === 'oz') ? null : false;
+}
 
 /** Languages that write the ingredient first (小麦粉 2カップ, мука — 2 стакана), and between what. */
 const NAME_FIRST: Partial<Record<Lang, string>> = { zh: ' ', ja: ' ', ko: ' ', ru: ' — ' };
@@ -62,6 +83,8 @@ const NAME_FIRST: Partial<Record<Lang, string>> = { zh: ' ', ja: ' ', ko: ' ', r
 const TIGHT = new Set<Lang>(['zh', 'ja', 'ko']);
 /** « ou » in each language: what the editor writes between two choices (isAlternative reads them all). */
 export const OR_WORD: Record<Lang, string> = { fr: 'ou', en: 'or', es: 'o', pt: 'ou', de: 'oder', it: 'oppure', zh: '或', ja: 'または', ru: 'или', ko: '또는', hi: 'या', ht: 'oswa' };
+/** « or » before a second measure (« 125 mL ou 1/2 tasse »). */
+const OR_START = new RegExp(`^(?:${[...new Set(Object.values(OR_WORD))].join('|')})(?:\\s+|(?=\\d))`, 'i');
 
 const plurals = new Map<Lang, Intl.PluralRules>();
 /** The plural category of a quantity. Below one, the singular: « ½ tasse », « ½ cup ». */
@@ -203,7 +226,8 @@ export function guessLang(texts: string[]): Lang | null {
 /**
  * A text line read as a measured line: its leading quantity, then a unit it knows (in any language), then the
  * ingredient, its « de »/« of » dropped (it is written back as the language wants). A size in parentheses after the
- * unit goes after the name (« 1 boîte de tomates (796 ml) »). Null when the line does not start with a quantity.
+ * unit goes after the name (« 1 boîte de tomates (796 ml) »). The same amount in a second measure (« 125 mL ou 1/2
+ * tasse farine ») is dropped, and given in `also`. Null when the line does not start with a quantity.
  */
 /**
  * A measured line read before its unit was known (« 4 » + « t. de cassonade », « 1 » + « demiard de crème »): the
@@ -217,7 +241,7 @@ export function withUnit(m: Measure, lang: Lang): Measure {
   return { ...rest, u: p.u, t: p.t };
 }
 
-export function parseIngredient(line: string, lang: Lang): Measure | null {
+export function parseIngredient(line: string, lang: Lang, also?: Measure[]): Measure | null {
   // A list bullet before the quantity (« • 2 œufs », « - 1 tasse ») is not part of the line.
   const lead = leadingAmount(line.trim().replace(/^[•·▪◦●‣*–—-]\s+/u, ''));
   if (!lead) return null;
@@ -235,15 +259,29 @@ export function parseIngredient(line: string, lang: Lang): Measure | null {
     rest = rest.slice(um[0].length).trim();
     // What follows the unit: a size in parentheses, kept after the name for a container (« boîte (796 ml) »); the same
     // amount in another unit (« (500 ml) », « / 50 g »), dropped, since it would not follow the servings.
+    const second = (text: string): { m: Measure; rest: string } | null => {
+      const n = leadingAmount(text), after = n?.rest.trim() ?? '', w = after.match(UNIT_RE);
+      const u = w && aliases.find(([a]) => a === w[1].toLocaleLowerCase())?.[1];
+      return n && w && u ? { m: { q: n.q, ...(n.q2 !== null ? { q2: n.q2 } : {}), u, t: '' }, rest: after.slice(w[0].length).trim() } : null;
+    };
     let size = '';
     const pm = rest.match(/^(\([^)]{1,40}\))\s*/);
     if (pm) {
       rest = rest.slice(pm[0].length);
+      const inside = second(pm[1].slice(1, -1).trim());
+      if (inside) also?.push(inside.m);
       if (CONTAINERS.has(out.u) || !/^\(\s*[\d½¼¾⅓⅔⅛]/.test(pm[1])) size = pm[1].replace(/\(\s+/, '(').replace(/\s+\)/, ')');
     } else if (rest.startsWith('/')) {
-      const other = leadingAmount(rest.slice(1).trim());
-      const ou = other && other.rest.trim().match(UNIT_RE);
-      if (other && ou) rest = other.rest.trim().slice(ou[0].length).trim();
+      const other = second(rest.slice(1).trim());
+      if (other) { also?.push(other.m); rest = other.rest; }
+    }
+    // « 125 mL ou 1/2 tasse farine », « 300 mL or 1 can milk »: one amount in two measures. « 1 or 2 cups », « 1 cup or
+    // 1 tbsp », « 1 clove or 1 tsp » are choices.
+    const or = OR_START.exec(rest), other = or && second(rest.slice(or[0].length));
+    const measured = (u: string): boolean => !!VOLUME[u] || !!WEIGHT[u] || CONTAINERS.has(u);
+    if (other && other.m.u !== out.u && measured(out.u) && measured(other.m.u!) && sameAmount(out, other.m) !== false) {
+      also?.push(other.m);
+      rest = other.rest.replace(/^\(\s*[\d½¼¾⅓⅔⅛][^)]{0,40}\)\s*/, '');
     }
     // « 1 t - Eau »: a dash between the unit and the name, as some recipe sites write it.
     rest = rest.replace(/^[-–—]\s+/u, '').replace(/^(?:de\s+|d['’]\s*|d\s+(?=\p{L})|di\s+|of\s+)/iu, '').trim();

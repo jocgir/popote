@@ -10,7 +10,7 @@ import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
 import { h, lang, tx } from './lang.ts';
-import { bindSendHelp, sendHelp } from './sendhelp.ts';
+import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 
 /** What each source gave: its photo, or why there is none. Kept when one opens a recipe and comes back, so no site is asked twice. */
 type Found = { photo: string } | { say: string; refused?: boolean } | { taken: true };
@@ -65,7 +65,7 @@ export async function viewSources(): Promise<void> {
     const li = $$('li[data-id]', box).find(x => x.dataset.id === r.id);
     if (li) $('[data-state]', li).innerHTML = html;
   };
-  /** How to send a page oneself, once a site has refused the app; and nothing left to read. */
+  /** How to send a page oneself, once the app could not read one; and nothing left to read. */
   const rest = (): void => {
     read.hidden = !left().length;
     const help = $('#help');
@@ -87,7 +87,7 @@ export async function viewSources(): Promise<void> {
       } catch (e) {
         // Popote itself did not answer: the source stays to be read.
         if (!(e instanceof ApiError) || !e.code.startsWith('import.')) { if (here()) { say(r); toast((e as Error).message, 6000, true); read.disabled = false; } return; }
-        found.set(key(r), { say: e.message, refused: e.code === 'import.refused' });
+        found.set(key(r), { say: e.message, refused: browserMay(e) });
       }
       if (!here()) return;
       say(r);

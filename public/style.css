@@ -249,6 +249,7 @@ fieldset.share legend{font-weight:800;padding:0 6px}
 .bulk small{display:block;color:var(--soft);font-size:13px}
 .bulk small b{color:var(--ink)}
 .bulk.res li{display:flex;gap:12px;align-items:flex-start;padding:10px 0}
+.bulk .t .row{margin-top:8px}
 .bulk .st{flex:none;width:22px;text-align:center;font-weight:800;color:var(--soft)}
 .bulk .now .st{color:var(--acc)}
 .bulk .ok .st{color:var(--herb)}

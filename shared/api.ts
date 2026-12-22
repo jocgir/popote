@@ -226,12 +226,17 @@ export interface ListNames {
 /** GET /api/explore?q=…: public recipes. */
 export interface ExploreView { recipes: RecipeCard[] }
 
+/**
+ * A recipe one may edit that a site's one looks like (server/similar.ts), for the person to say whether it is the same.
+ * `known`: it has this very source.
+ */
+export interface SimilarRecipe { id: string; title: string; known?: true }
 /** POST /api/import: a recipe read on a web page, to review before saving. */
-export interface ImportedRecipe extends RecipeInput { photoUrl: string | null; sourceUrl: string }
+export interface ImportedRecipe extends RecipeInput { photoUrl: string | null; sourceUrl: string; similar?: SimilarRecipe }
 
 /** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,
- * and my recipe imported from it already, if any. */
-export interface BulkLink { url: string; title: string | null; existing: string | null }
+ * and my recipe imported from it already, if any, else the one with its title. */
+export interface BulkLink { url: string; title: string | null; existing: string | null; similar?: SimilarRecipe }
 /** POST /api/import/links: what a bulk import offers, at most LIMITS.bulk. */
 export interface BulkLinks {
   links: BulkLink[];
@@ -247,8 +252,11 @@ export interface BulkLinks {
   /** They were sent by the « Send to Popote » bookmarklet, from the page as the person's browser showed it. */
   sent?: boolean;
 }
-/** POST /api/import/one: the recipe imported, or mine already imported from that address (existing). */
-export interface BulkImported { id: string; title: string; existing: boolean; photo?: boolean }
+/**
+ * POST /api/import/one: the recipe imported, or mine already imported from that address (existing); or, nothing
+ * created, the one it looks like (similar).
+ */
+export type BulkImported = { id: string; title: string; existing: boolean; photo?: boolean; similar?: undefined } | { title: string; similar: SimilarRecipe }
 
 /** POST /api/import/sent: my recipe that has the page sent as its source, to compare; else the recipe read on it. */
 export type SentRecipe = { existing: string } | { existing: null; recipe: ImportedRecipe };
@@ -256,12 +264,15 @@ export type SentRecipe = { existing: string } | { existing: null; recipe: Import
 /** GET /api/sources: my recipes with a source address and no photo, but those dismissed (« Check the sources »). */
 export interface SourcesView { recipes: { id: string; title: string; url: string }[] }
 /**
- * POST /api/recipes/:id/source (nothing, or what the bookmarklet sent: { page, recipe }): what a recipe's source says
+ * POST /api/recipes/:id/source (nothing, what the bookmarklet sent: { page, recipe }, or { url }, an address that is not
+ * its source yet): what a recipe's source says
  * now, to compare (shared/compare.ts). What the page does not give is null or empty.
  */
 export interface SourceRead {
   /** The language of its text, as read; its ingredients are read in it. */
   lang: Lang | null;
+  /** The source's name: its author and its site. */
+  source: string | null;
   servings: number | null;
   yield: string | null;
   prep: number | null;

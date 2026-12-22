@@ -8,7 +8,7 @@ import type { SourceRead } from '../shared/api.ts';
 const ing = (lines: string[], lang: 'fr' | 'en' = 'fr') => cleanIngredients(lines, lang, 150, 400);
 const mine = { lang: 'fr' as const, servings: 4, prep: 15, cook: null, ingredients: ing(['Pâte :', '1/2 tasse de farine', '', '2 œufs']), steps: ['Mélanger.', 'Cuire 10 minutes.'] };
 const source = (x: Partial<SourceRead> = {}): SourceRead =>
-  ({ lang: 'fr', servings: 4, yield: null, prep: 15, cook: null, ingredients: mine.ingredients, steps: mine.steps, photoUrl: null, ...x });
+  ({ lang: 'fr', source: null, servings: 4, yield: null, prep: 15, cook: null, ingredients: mine.ingredients, steps: mine.steps, photoUrl: null, ...x });
 
 test('the same recipe: nothing differs, however its lines are written or cut', () => {
   assert.deepEqual(compareSource(mine, source()), { differs: [], otherLang: false, missing: [] });

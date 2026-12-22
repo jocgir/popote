@@ -1,31 +1,36 @@
 // Importing recipes from the web.
 //   POST /api/import { url }: fetches a recipe page and reads its recipe (server/extract.ts), for the editor to show
 //     before anything is saved. The photo is fetched only when the recipe is saved (photoUrl).
+//     When one of my recipes has that source, or looks like it (server/similar.ts), the answer says which.
 //     Here as in /api/import/one, its categories are existing ones only: those the site's name, and those its title and
 //     ingredients call for (server/tags.ts).
 //   POST /api/import/links { url }, { urls } or { page, lines }: the recipes a bulk import offers (#bulk): the recipe
 //     links of an article that lists recipes (server/links.ts), following its next pages (at most MAX_PAGES), or the
 //     page itself when it is one recipe; or the addresses pasted, one per line; or the links a page showed in the
 //     person's browser, sent by the « Send to Popote » bookmarklet (read here, nothing fetched). Each says whether it
-//     is already in my book (same source address).
-//   POST /api/import/one { url, readers? }: imports one of them, as it is: a recipe already in my book (same source
+//     is already in my book (same source address), or has the title of one of my recipes: ingredients are not known yet.
+//   POST /api/import/one { url, readers?, create? }: imports one of them, as it is: a recipe already in my book (same source
 //     address) is not imported again. Private, or shared with the groups chosen; never public (other sites' content).
+//     Nor is one that looks like a recipe of mine: the answer says which, and create: true imports it all the same.
 //     The page asks for them one at a time: that keeps each request short and the sites' servers spared.
 //   POST /api/import/sent { page, recipe }: a recipe the « Send to Popote » bookmarklet read in the person's browser, on
 //     a site that may refuse this server (nothing fetched): my recipe that has this source, to compare, or the recipe
-//     for the editor.
+//     for the editor, and the one of mine it looks like.
 // A recipe is known by its source address (server/links.ts samePage), or by the one it leads to now (source_reads).
-import type { BulkImported, BulkLinks, Created, ImportedRecipe, SentRecipe } from '../shared/api.ts';
+import type { BulkImported, BulkLinks, Created, ImportedRecipe, SentRecipe, SimilarRecipe } from '../shared/api.ts';
 import { LIMITS } from '../shared/recipe.ts';
-import { json, fail, safeUrl } from './util.ts';
-import { needAccount } from './account.ts';
-import { recipeFromHtml, sentRecipe } from './extract.ts';
+import { guessLang } from '../shared/units.ts';
+import { json, fail, safeUrl, parseIngredients } from './util.ts';
+import { needAccount, type Account } from './account.ts';
+import { reach } from './sharing.ts';
+import { closeTitle, likeness, sameTitle } from './similar.ts';
+import { recipeFromHtml, sentRecipe, type SiteRecipe } from './extract.ts';
 import { readArticle, samePage, sentLinks, sourceKey, type FoundLink } from './links.ts';
 import { createRecipe } from './recipes.ts';
 import { importedTags } from './tags.ts';
 import type { Ctx } from './translations.ts';
 import type { Body, Env } from './types.ts';
-import type { Lang } from 'descaps-common';
+import { isLang, type Lang } from 'descaps-common';
 
 const MAX_PAGE = 4_000_000;
 /** An article's pages a bulk import reads at most: itself and its next ones, one at a time. */
@@ -64,7 +69,33 @@ export async function importRecipe(env: Env, req: Request, b: Body): Promise<Res
   const me = await needAccount(env, req);
   const { url, html } = await fetchPage(req, b.url);
   const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
-  return json({ ...recipe, tags: await importedTags(env, me, recipe) } satisfies ImportedRecipe);
+  const known = (await knownSources(env, me.id, [url])).get(url);
+  const similar = known ? { ...known, known: true as const } : await similarRecipe(env, me, recipe);
+  return json({ ...recipe, tags: await importedTags(env, me, recipe), ...(similar ? { similar } : {}) } satisfies ImportedRecipe);
+}
+
+/** The recipes I may edit, by title: those without a source first, then mine, then the oldest. */
+async function editableTitles(env: Env, me: Account): Promise<SimilarRecipe[]> {
+  return (await env.DB.prepare(`SELECT r.id, r.title FROM recipes r WHERE r.owner=? OR r.id IN
+    (SELECT recipe_id FROM recipe_shares WHERE role='edit' AND target IN (SELECT value FROM json_each(?))) ORDER BY r.source_url IS NOT NULL, r.owner<>?, r.created`)
+    .bind(me.id, JSON.stringify((await reach(env, me)).targets), me.id).all<SimilarRecipe>()).results;
+}
+/** The recipe I may edit that a site's one looks most like, if any, one without a source rather. Ingredients are read only for the close titles. */
+async function similarRecipe(env: Env, me: Account, found: SiteRecipe): Promise<SimilarRecipe | null> {
+  const close = new Map((await editableTitles(env, me)).filter(r => closeTitle(found.title, r.title)).map(r => [r.id, r]));
+  if (!close.size) return null;
+  const rows = new Map((await env.DB.prepare('SELECT id, ingredients, lang, source_url FROM recipes WHERE id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify([...close.keys()])).all<{ id: string; ingredients: string; lang: string | null; source_url: string | null }>()).results.map(r => [r.id, r]));
+  const ingredients = found.ingredients as string[];
+  const lang = guessLang([found.title, ...ingredients, ...found.steps as string[]]) ?? found.lang ?? 'fr';
+  let best: SimilarRecipe | null = null, top = 0;
+  for (const [id, r] of close) {
+    const row = rows.get(id);
+    const score = row ? likeness({ ingredients, lang }, { ingredients: parseIngredients(row.ingredients), lang: isLang(row.lang) ? row.lang : lang }) : 0;
+    const rank = score && !row?.source_url ? score + 1 : score;
+    if (rank > top) { best = r; top = rank; }
+  }
+  return best;
 }
 
 /** My recipes that have these addresses as their source, by address. */
@@ -82,11 +113,12 @@ async function knownSources(env: Env, owner: string, urls: string[]): Promise<Ma
 export async function importSent(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
   const url = sourceKey(safeUrl(b.page) || fail(400, 'import.badUrl'));
-  const recipe = (typeof b.recipe === 'string' && b.recipe.length <= MAX_SENT && sentRecipe(b.recipe, url)) || fail(422, 'import.noRecipe');
+  const recipe = (typeof b.recipe === 'string' && b.recipe.length <= MAX_SENT && sentRecipe(b.recipe, url)) || fail(422, 'import.sentNoRecipe');
   const known = (await knownSources(env, me.id, [url])).get(url);
   if (known) return json({ existing: known.id } satisfies SentRecipe);
-  if (!recipe.title) fail(422, 'import.noRecipe');
-  return json({ existing: null, recipe: { ...recipe, tags: await importedTags(env, me, recipe) } } satisfies SentRecipe);
+  if (!recipe.title) fail(422, 'import.sentNoRecipe');
+  const similar = await similarRecipe(env, me, recipe);
+  return json({ existing: null, recipe: { ...recipe, tags: await importedTags(env, me, recipe), ...(similar ? { similar } : {}) } } satisfies SentRecipe);
 }
 
 /** An article's recipe links, its next pages followed: until none is left, MAX_PAGES are read or enough are found. */
@@ -109,7 +141,7 @@ async function articleLinks(req: Request, url: string, html: string): Promise<{ 
 /** POST /api/import/links { url } (an article, or one recipe), { urls } (pasted addresses) or { page, lines } (sent). */
 export async function importLinks(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
-  let links: FoundLink[], article = false, pages: number | undefined, listed: number | null = null, sent = false;
+  let links: FoundLink[], article = false, pages: number | undefined, listed: number | null = null, sent = false, alone: SiteRecipe | null = null;
   if (Array.isArray(b.urls)) {
     const seen = new Set<string>();
     links = [];
@@ -129,7 +161,7 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
   } else {
     const { url, html } = await fetchPage(req, b.url);
     const own = recipeFromHtml(html, url);
-    if (own) links = [{ url: sourceKey(url), title: own.title }];
+    if (own) { links = [{ url: sourceKey(url), title: own.title }]; alone = own; }
     else { ({ links, pages, listed } = await articleLinks(req, url, html)); article = true; }
     if (!links.length) fail(422, 'import.noLinks');
   }
@@ -137,8 +169,15 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
   const truncated = found > LIMITS.bulk;
   links = links.slice(0, LIMITS.bulk);
   const known = await knownSources(env, me.id, links.map(l => l.url));
+  // A page read is compared whole; the others by their titles only, the same ones.
+  const mine = !alone && links.some(l => l.title) ? await editableTitles(env, me) : [];
+  const like = alone ? await similarRecipe(env, me, alone) : null;
+  const similar = (title: string | null): SimilarRecipe | null => like ?? (title && mine.find(r => sameTitle(title, r.title)) || null);
   return json({
-    links: links.map(l => ({ url: l.url, title: l.title, existing: known.get(l.url)?.id ?? null })),
+    links: links.map(l => {
+      const existing = known.get(l.url)?.id ?? null, s = existing ? null : similar(l.title);
+      return { url: l.url, title: l.title, existing, ...(s ? { similar: s } : {}) };
+    }),
     article, truncated,
     ...(pages ? { pages } : {}),
     ...(listed && listed > found ? { listed } : {}),
@@ -146,7 +185,7 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
   } satisfies BulkLinks);
 }
 
-/** POST /api/import/one { url, readers? }: one recipe of a bulk import. */
+/** POST /api/import/one { url, readers?, create? }: one recipe of a bulk import. */
 export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await needAccount(env, req);
   const url = sourceKey(safeUrl(b.url) || fail(400, 'import.badUrl'));
@@ -158,6 +197,8 @@ export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx
   const there = at === url ? undefined : (await knownSources(env, me.id, [at])).get(at);
   if (there) return json({ id: there.id, title: there.title, existing: true } satisfies BulkImported);
   const recipe = recipeFromHtml(page.html, at) || fail(422, 'import.noRecipe');
+  const similar = b.create === true ? null : await similarRecipe(env, me, recipe);
+  if (similar) return json({ title: recipe.title, similar } satisfies BulkImported);
   const tags = await importedTags(env, me, recipe);
   // Saved as a recipe written by hand is (its language, its categories, its translations queued, its photo fetched),
   // never public; shared only with the groups chosen (checked there).
