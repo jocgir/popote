@@ -19,7 +19,7 @@
   "import.badUrl": "这个网址无效。",
   "import.unreachable": "无法读取该网页{status, select, 0 {} other {（错误 {status}）}}。",
   "import.noRecipe": "这个网页上没有找到食谱。你可以手动复制过来。",
-  "import.noLinks": "此页面上没有找到指向食谱的链接。你可以改为粘贴食谱的网址。",
+  "import.noLinks": "此页面上没有找到指向食谱的链接。你可以改为粘贴食谱的网址；如果文章在滚动时才加载列表，请用本页的按钮从浏览器发送。",
   "list.badFilter": "此筛选不存在，或不属于你。",
   "list.badCursor": "列表的这一页已失效。请重新加载列表。",
   "mail.appName": "Pie",

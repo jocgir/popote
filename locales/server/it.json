@@ -19,7 +19,7 @@
   "import.badUrl": "Questo indirizzo web non è valido.",
   "import.unreachable": "Non è stato possibile leggere la pagina{status, select, 0 {} other { (errore {status})}}.",
   "import.noRecipe": "Nessuna ricetta trovata in questa pagina. Puoi copiarla a mano.",
-  "import.noLinks": "In questa pagina non è stato trovato alcun link a una ricetta. Puoi incollare gli indirizzi delle ricette.",
+  "import.noLinks": "In questa pagina non è stato trovato alcun link a una ricetta. Puoi incollare gli indirizzi delle ricette oppure, se l'articolo carica l'elenco mentre scorri, inviarlo dal tuo browser con il pulsante di questa pagina.",
   "list.badFilter": "Questo filtro non esiste o non è tuo.",
   "list.badCursor": "Questa pagina dell'elenco non è più valida. Ricarica l'elenco.",
   "mail.appName": "Pie",

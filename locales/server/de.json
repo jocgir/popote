@@ -19,7 +19,7 @@
   "import.badUrl": "Diese Webadresse ist ungültig.",
   "import.unreachable": "Die Seite konnte nicht gelesen werden{status, select, 0 {} other { (Fehler {status})}}.",
   "import.noRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben.",
-  "import.noLinks": "Auf dieser Seite wurden keine Links zu Rezepten gefunden. Du kannst die Adressen der Rezepte einfügen.",
+  "import.noLinks": "Auf dieser Seite wurden keine Links zu Rezepten gefunden. Du kannst die Adressen der Rezepte einfügen oder, wenn der Artikel seine Liste beim Scrollen lädt, ihn mit der Schaltfläche auf dieser Seite aus deinem Browser senden.",
   "list.badFilter": "Diesen Filter gibt es nicht, oder er gehört nicht dir.",
   "list.badCursor": "Diese Seite der Liste ist nicht mehr gültig. Lade die Liste neu.",
   "mail.appName": "Pie",

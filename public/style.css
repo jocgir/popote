@@ -328,3 +328,6 @@ body.selecting{padding-bottom:150px}
 .bulktags{margin-top:6px}
 /* The categories' suggestions may reach past the short dialog. */
 .sdlg:has(.bulktags){overflow:visible}
+details.send summary{cursor:pointer;font-weight:600}
+details.send .steps{padding-left:22px}
+details.send .steps li{margin:6px 0}

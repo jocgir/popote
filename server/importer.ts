@@ -1,9 +1,11 @@
 // Importing recipes from the web.
 //   POST /api/import { url }: fetches a recipe page and reads its recipe (server/extract.ts), for the editor to show
 //     before anything is saved. The photo is fetched only when the recipe is saved (photoUrl).
-//   POST /api/import/links { url } or { urls }: the recipes a bulk import offers (#bulk): the recipe links of an article
-//     that lists recipes (server/links.ts), or the page itself when it is one recipe; or the addresses pasted, one per
-//     line. Each says whether it is already in my book (same source address).
+//   POST /api/import/links { url }, { urls } or { page, lines }: the recipes a bulk import offers (#bulk): the recipe
+//     links of an article that lists recipes (server/links.ts), following its next pages (at most MAX_PAGES), or the
+//     page itself when it is one recipe; or the addresses pasted, one per line; or the links a page showed in the
+//     person's browser, sent by the « Send to Popote » bookmarklet (read here, nothing fetched). Each says whether it
+//     is already in my book (same source address).
 //   POST /api/import/one { url, readers? }: imports one of them, as it is: a recipe already in my book (same source
 //     address) is not imported again. Private, or shared with the groups chosen; never public (other sites' content).
 //     The page asks for them one at a time: that keeps each request short and the sites' servers spared.
@@ -12,13 +14,17 @@ import { LIMITS } from '../shared/recipe.ts';
 import { json, fail, safeUrl, placeholders, HttpError } from './util.ts';
 import { needAccount } from './account.ts';
 import { recipeFromHtml } from './extract.ts';
-import { recipeLinks, sourceKey, type FoundLink } from './links.ts';
+import { readArticle, sentLinks, sourceKey, type FoundLink } from './links.ts';
 import { createRecipe } from './recipes.ts';
 import type { Ctx } from './translations.ts';
 import type { Body, Env } from './types.ts';
 import type { Lang } from 'descaps-common';
 
 const MAX_PAGE = 4_000_000;
+/** An article's pages a bulk import reads at most: itself and its next ones, one at a time. */
+const MAX_PAGES = 10;
+/** What the « Send to Popote » bookmarklet sends at most (it sends less: it goes in an address's #fragment). */
+const MAX_SENT = 400_000;
 
 /** A web page's HTML, or a refusal to show: the address is not valid or the page could not be read. */
 async function fetchPage(req: Request, raw: unknown): Promise<{ url: string; html: string }> {
@@ -56,10 +62,27 @@ async function knownSources(env: Env, owner: string, urls: string[]): Promise<Ma
   return out;
 }
 
-/** POST /api/import/links { url } (an article, or one recipe) or { urls } (pasted addresses). */
+/** An article's recipe links, its next pages followed: until none is left, MAX_PAGES are read or enough are found. */
+async function articleLinks(req: Request, url: string, html: string): Promise<{ links: FoundLink[]; pages: number; listed: number | null }> {
+  const first = readArticle(html, url);
+  const links = first.links, seen = new Set([sourceKey(url)]), have = new Set(links.map(l => l.url));
+  let next = first.next, pages = 1;
+  while (next && !seen.has(next) && pages < MAX_PAGES && links.length <= LIMITS.bulk) {
+    seen.add(next);
+    let page;
+    try { page = await fetchPage(req, next); } catch { break; }
+    pages++;
+    const more = readArticle(page.html, page.url);
+    for (const l of more.links) if (!have.has(l.url)) { have.add(l.url); links.push(l); }
+    next = more.next;
+  }
+  return { links, pages, listed: first.listed };
+}
+
+/** POST /api/import/links { url } (an article, or one recipe), { urls } (pasted addresses) or { page, lines } (sent). */
 export async function importLinks(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
-  let links: FoundLink[], article = false;
+  let links: FoundLink[], article = false, pages: number | undefined, listed: number | null = null, sent = false;
   if (Array.isArray(b.urls)) {
     const seen = new Set<string>();
     links = [];
@@ -70,19 +93,29 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
       if (!seen.has(url)) { seen.add(url); links.push({ url, title: null }); }
     }
     if (!links.length) fail(400, 'import.badUrl');
+  } else if (typeof b.lines === 'string') {
+    // The bookmarklet's: the page's links as the person's browser showed them, filtered and named here.
+    const page = safeUrl(b.page) || fail(400, 'import.badUrl');
+    links = sentLinks(b.lines.slice(0, MAX_SENT), page);
+    article = sent = true;
+    if (!links.length) fail(422, 'import.noLinks');
   } else {
     const { url, html } = await fetchPage(req, b.url);
     const own = recipeFromHtml(html, url);
     if (own) links = [{ url: sourceKey(url), title: own.title }];
-    else { links = recipeLinks(html, url); article = true; }
+    else { ({ links, pages, listed } = await articleLinks(req, url, html)); article = true; }
     if (!links.length) fail(422, 'import.noLinks');
   }
-  const truncated = links.length > LIMITS.bulk;
+  const found = links.length;
+  const truncated = found > LIMITS.bulk;
   links = links.slice(0, LIMITS.bulk);
   const known = await knownSources(env, me.id, links.map(l => l.url));
   return json({
     links: links.map(l => ({ url: l.url, title: l.title, existing: known.get(l.url)?.id ?? null })),
-    article, truncated
+    article, truncated,
+    ...(pages ? { pages } : {}),
+    ...(listed && listed > found ? { listed } : {}),
+    ...(sent ? { sent } : {})
   } satisfies BulkLinks);
 }
 
