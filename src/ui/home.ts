@@ -13,6 +13,7 @@ import { card, cardList, PLATE } from './cards.ts';
 import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
+import { importLinks } from './importlinks.ts';
 import { setBrowse } from './browse.ts';
 import { wireSelect } from './select.ts';
 import { locale } from 'descaps-common/i18n';
@@ -114,7 +115,7 @@ export async function viewRecipes(p: Place): Promise<void> {
 async function home(s: SessionView, p: Place): Promise<void> {
   document.title = `${tx('nav.recipes')} · ${tx('layout.appName')}`;
   app.innerHTML = top(navLinks(s, 'recipes')) + `<main class="wrap"><div class="head"><h1>${h('home.title')}</h1>
-    <p class="hint">${h('home.hint')} <a href="#import">${h('keeper.link')}</a> · <a href="#bulk">${h('bulk.link')}</a></p></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
+    <p class="hint">${h('home.hint')}</p></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
   let v: HomeView;
   try { v = await api<HomeView>('GET', '/home?' + filterParam(p)); }
   catch (e) {
@@ -122,7 +123,8 @@ async function home(s: SessionView, p: Place): Promise<void> {
     if (p.f !== 'all') { sessionStorage.removeItem(FILTER); go('f=all'); return; }
     fatal((e as Error).message, navLinks(s)); return;
   }
-  const empty = p.f === 'all' || p.f === 'mine' ? h('home.empty') : h('home.emptyFilter');
+  // No recipe yet: the imports are offered here too; otherwise they are only on the new recipe's page (edit.ts).
+  const empty = p.f === 'all' || p.f === 'mine' ? `${h('home.empty')}<br>${importLinks()}` : h('home.emptyFilter');
   $('#body').innerHTML = `${chips(v.filters, p)}${searchBox()}
     ${v.total ? `<div class="row between hsec"><h2>${h('home.recent')}</h2>${selectButton(v.recent)}</div><div class="recent" id="recent">${cards(v.recent)}</div>
       <div class="row between hsec"><h2>${h('home.categories')}</h2><a href="#${esc(hashOf({ f: p.f, all: true }))}">${h('home.seeAll', { n: v.total })}</a></div>
