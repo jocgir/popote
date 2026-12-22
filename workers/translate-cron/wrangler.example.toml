@@ -2,6 +2,8 @@
 name = "popote-translate-cron"
 main = "index.ts"
 compatibility_date = "2026-11-01"
+# Only runs on its schedule: no public workers.dev address.
+workers_dev = false
 
 [triggers]
 crons = ["17 * * * *"]
