@@ -13,6 +13,7 @@ import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
 import { bindLangPickers } from 'descaps-common/ui';
 import { bindAppSwitchers } from 'descaps-common/ui/apps';
+import { bindAccountMenus } from 'descaps-common/ui/account-menu';
 import { startPwa } from 'descaps-common/ui/pwa';
 import { lang, setLang, useLang, onLang, tx } from './lang.ts';
 import { api } from './api.ts';
@@ -57,6 +58,7 @@ addEventListener('hashchange', route);
 const describe = (): void => { document.querySelector('meta[name="description"]')?.setAttribute('content', tx('layout.description')); };
 // The logo's menu of the other apps of descaps.ca, drawn again with every view: bound once.
 bindAppSwitchers();
+bindAccountMenus();
 // The language menu of the top bar: the page is drawn again in the chosen language (the API answers in it too).
 // Logged in, the choice is kept on the account too, so it follows the person to their other devices and apps.
 bindLangPickers(async l => {

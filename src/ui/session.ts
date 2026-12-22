@@ -2,12 +2,13 @@
 // The accounts are descaps.ca's shared accounts: Popote serves sign-up and sign-in itself (#signin, signin.ts) and the
 // account page (#account, account.ts). The session cookie is for the whole domain, so a sign-in in another app of
 // descaps.ca is valid here too.
+import { accountMenu } from 'descaps-common/ui/account-menu';
 import { signOut } from 'descaps-common/ui/signin';
 import type { SessionView } from '../../shared/api.ts';
 import { api } from './api.ts';
 import { app, esc } from './dom.ts';
 import { go } from './nav.ts';
-import { h, lang, choose, useLang } from './lang.ts';
+import { h, tx, lang, choose, useLang } from './lang.ts';
 
 let session: SessionView | null = null;
 /** Popote's sign-in page, coming back to this page once signed in. */
@@ -53,36 +54,34 @@ export async function signOutNow(): Promise<void> {
   go('');
 }
 // Every « Sign out » (the account menu's, the account page's): one handler.
-// The account menu closes on a click elsewhere.
 app.addEventListener('click', e => {
   const t = e.target as Element;
-  for (const m of document.querySelectorAll<HTMLDetailsElement>('details.menu[open]')) if (!m.contains(t)) m.open = false;
   if (!t.closest('[data-signout]')) return;
   e.preventDefault();
   signOutNow();
 });
 
-/** « Manage the group », for each group the account manages (its other groups get no link). */
-const managed = (s: SessionView): string => s.groups.filter(g => g.admin)
-  .map(g => `\n    <a class="mi" href="#manage=${encodeURIComponent(g.id)}">${h('nav.manageGroup', { name: g.name })}</a>`).join('');
-
-/** The account menu of the top bar: the account's image for Popote (if any), who is signed in, My account, « Waiting
- *  translations », « Review categories », « Manage the group » for each group it manages, Sign out. */
-function accountMenu(s: SessionView, on: boolean): string {
-  const face = s.image ? `<img class="face" src="${esc(s.image)}" alt="" width="28" height="28">` : '';
-  return `<details class="menu"><summary class="l${on ? ' on' : ''}${face ? ' has-face' : ''}" aria-label="${h('nav.accountMenu')}">${face}${h('nav.account')}</summary>
-    <div class="pop">${s.email ? `<p class="who">${esc(s.email)}</p>` : ''}
-    <a class="mi" href="#account"${on && /^#account\b/.test(location.hash) ? ' aria-current="page"' : ''}>${h('nav.account')}</a>
-    <a class="mi" href="#translations">${h('queue.title')}</a>
-    <a class="mi" href="#review">${h('review.title')}</a>${managed(s)}
-    <button class="mi" type="button" data-signout>${h('nav.signOut')}</button></div></details>`;
+/** The account's menu, last in the top bar (descaps-common/ui/account-menu, the same in every app): My account,
+ *  « Waiting translations », « Review categories », « Manage the group » for each group it manages (its other groups
+ *  get no link), Sign out. Nothing signed out. */
+export function accountSlot(): string {
+  if (!session?.signedIn) return '';
+  return accountMenu({
+    lang: lang(), image: session.image, email: session.email,
+    account: { href: '#account', current: /^#account\b/.test(location.hash) },
+    items: [
+      { label: tx('queue.title'), href: '#translations', current: location.hash === '#translations' },
+      { label: tx('review.title'), href: '#review', current: location.hash === '#review' },
+      ...session.groups.filter(g => g.admin).map(g => ({ label: tx('nav.manageGroup', { name: g.name }), href: '#manage=' + encodeURIComponent(g.id) })),
+    ],
+  });
 }
 
-/** The top bar's links: the recipes, Explore, a new recipe and the account menu; or Explore and signing in. */
+/** The top bar's links: the recipes, Explore, a new recipe; or Explore and signing in. (The account menu: accountSlot().) */
 export function navLinks(s: SessionView | null, here: 'recipes' | 'explore' | 'account' | '' = ''): string {
   const a = (href: string, key: Parameters<typeof h>[0], on: boolean) => `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;
   if (s?.email) return a('#', 'nav.recipes', here === 'recipes') + a('#explore', 'nav.explore', here === 'explore')
-    + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>` + accountMenu(s, here === 'account');
-  if (s?.signedIn) return a('#explore', 'nav.explore', here === 'explore') + accountMenu(s, here === 'account');
+    + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>`;
+  if (s?.signedIn) return a('#explore', 'nav.explore', here === 'explore');
   return a('#explore', 'nav.explore', here === 'explore') + (s?.enabled ? `<a class="btn sm gold" href="${esc(loginUrl(s))}">${h('nav.login')}</a>` : '');
 }

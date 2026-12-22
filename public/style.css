@@ -28,6 +28,8 @@ button{cursor:pointer}
 .nav a.l.on,.nav a.l:hover{opacity:1;border-color:#fff}
 .nav .lang{width:auto;min-height:0;flex:none;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:99px;padding:4px 10px;font-weight:800;font-size:13px}
 .nav .lang:hover,.nav .lang[aria-expanded=true]{background:rgba(255,255,255,.14)}
+/* On a phone, two rows: the logo, the language and the account, as in every app, then the links. */
+@media(max-width:640px){.nav{gap:10px 14px}.nav .as{order:-3}.nav .lp{order:-2}.nav .am{order:-1}.nav:has(a.l)::before{content:"";flex-basis:100%;height:0;margin-top:-10px}}
 .lp{--lp-bg:var(--card);--lp-ink:var(--ink);--lp-line:var(--line);--lp-active:var(--tint)}
 .hero{max-width:1100px;margin:0 auto;padding:6px 18px 64px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
 .hero p{font-size:18px;opacity:.95;max-width:34em}
@@ -83,18 +85,6 @@ footer{color:var(--soft);font-size:14px;text-align:center;padding:24px 18px 40px
 .link{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline;font-weight:700;font-size:14px}
 .dev{background:var(--tint);border-radius:10px;padding:8px 12px}
 .notice{background:color-mix(in srgb,var(--gold) 22%,var(--card));border:1px solid var(--gold);border-radius:14px;padding:12px 16px;font-weight:600}
-/* The account menu of the top bar */
-details.menu{position:relative}
-.top:has(details.menu[open]){overflow:visible;z-index:30}
-details.menu summary{list-style:none;cursor:pointer}
-details.menu summary::-webkit-details-marker{display:none}
-details.menu summary::after{content:" ▾";font-size:12px}
-details.menu summary.has-face{display:inline-flex;align-items:center;gap:8px}
-details.menu .face{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 2px rgb(255 255 255/.6)}
-.pop{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:min(300px,calc(100vw - 36px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 12px 32px rgba(60,30,10,.25)}
-.pop .who{margin:2px 8px 8px;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
-.pop .mi{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 8px;border-radius:10px;font-weight:800;color:var(--ink);text-decoration:none;font-size:15px}
-.pop .mi:hover{background:var(--tint)}
 details.danger{border-top:1px solid var(--line);padding-top:12px}
 details.danger summary{cursor:pointer;font-weight:700;color:light-dark(#b3261e,#ff8a80)}
 /* Lists of recipes */
@@ -222,9 +212,7 @@ fieldset.share legend{font-weight:800;padding:0 6px}
 .imp{background:var(--tint);border-color:transparent}
 @media(max-width:760px){.hero{grid-template-columns:1fr;padding-bottom:50px}.hero .art{order:-1;max-width:260px;margin:0 auto}
   .cols,.rhead,.rbody{grid-template-columns:1fr}.card{padding:18px;border-radius:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
-  .nav{gap:10px}.copy{flex-direction:column}
-  /* The bar wraps: its account menu opens under the bar, whole, wherever « My account » falls. */
-  details.menu{position:static}.pop{right:18px;top:calc(100% - 14px)}}
+  .nav{gap:10px}.copy{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.top,footer,.acts,.exit,details.danger,.srv .ib,.ings input{display:none!important}
   body{background:#fff;color:#000}.card{border:0;padding:0}.rbody{grid-template-columns:1fr 1.4fr}.hero-ph{max-height:220px;width:auto}}
