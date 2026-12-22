@@ -2,6 +2,7 @@
 // The accounts are descaps.ca's shared accounts: Popote serves sign-up and sign-in itself (#signin, signin.ts) and the
 // account page (#account, account.ts). The session cookie is for the whole domain, so a sign-in in another app of
 // descaps.ca is valid here too.
+import { signOut } from 'descaps-common/ui/signin';
 import type { SessionView } from '../../shared/api.ts';
 import { api } from './api.ts';
 import { app, esc } from './dom.ts';
@@ -47,7 +48,7 @@ export const forget = (): void => { session = null; };
 
 /** Signs out of every app of descaps.ca (the server removes the cookie for the whole domain and this host), then home. */
 export async function signOutNow(): Promise<void> {
-  await api('POST', '/auth/signout').catch(() => {});
+  await signOut('/api/auth');
   session = null;
   go('');
 }
