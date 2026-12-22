@@ -170,7 +170,10 @@ Then open http://localhost:8790 and sign up with any address: with `DEV=1` and n
 ```bash
 npm test
 npm run typecheck
+npm run lint
 ```
+
+`npm run lint` checks the code's style and common mistakes with [Biome](https://biomejs.dev) (`biome.json`); `npm run format` fixes what it can.
 
 - `test/quantity.test.ts` checks scaling: whole numbers, decimals with a point or a comma, fractions, ranges, lines without a quantity.
 - `test/browse.test.mjs` checks going through a list from the keyboard, without a browser: ← → and round the ends, Home and End, the rest of a long list loaded in one request and kept, the keys left to the browser (already there, no list, a modifier, typing, a dialog, cooking mode), and a list left or changed while it loads.
@@ -259,4 +262,4 @@ No migration: the screen uses the shared database's tables as they are. descaps-
 
 ## Contributing
 
-Fork, branch, then open a PR. Before sending it, `npm test` and `npm run typecheck` must pass. Never add real data (names, recipes from a family, emails) to the repository, not even in tests: `test/` only uses made-up data. A new text gets a key in every catalog of its side (`locales/server/` or `locales/ui/`), French first; `npm test` says what is missing.
+Fork, branch, then open a PR. Before sending it, `npm test`, `npm run typecheck` and `npm run lint` must pass. Never add real data (names, recipes from a family, emails) to the repository, not even in tests: `test/` only uses made-up data. A new text gets a key in every catalog of its side (`locales/server/` or `locales/ui/`), French first; `npm test` says what is missing.

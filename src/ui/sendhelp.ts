@@ -24,6 +24,9 @@ export function bindSendHelp(): void {
   const link = document.querySelector<HTMLAnchorElement>('#sendLink');
   if (!link) return;
   // Here it would only send this page: it is to be dragged to the bookmarks, or copied.
-  link.onclick = e => { e.preventDefault(); toast(tx('bulk.send.notHere', { name: link.textContent || '' })); };
+  link.onclick = e => {
+    e.preventDefault();
+    toast(tx('bulk.send.notHere', { name: link.textContent || '' }));
+  };
   $('#sendCopy').onclick = () => copy(bookmarklet(location.origin), tx('bulk.send.copied'));
 }

@@ -3,13 +3,26 @@ import type { Lang } from 'descaps-common';
 import { cleanMeasure, isMeasure, parseIngredient, withUnit, type Ingredient } from './units.ts';
 
 export const LIMITS = {
-  title: 120, summary: 600, author: 80, yield: 60, source: 200, url: 600, notes: 6000,
-  line: 400, ingredients: 150, step: 3000, steps: 80, tag: 30, tags: 12, servings: 1000, minutes: 100000,
+  title: 120,
+  summary: 600,
+  author: 80,
+  yield: 60,
+  source: 200,
+  url: 600,
+  notes: 6000,
+  line: 400,
+  ingredients: 150,
+  step: 3000,
+  steps: 80,
+  tag: 30,
+  tags: 12,
+  servings: 1000,
+  minutes: 100000,
   photoBytes: 1_900_000,
   /** Photos per recipe, the main one included. */
   photos: 6,
   /** Recipes a bulk import takes at once (#bulk). */
-  bulk: 100
+  bulk: 100,
 } as const;
 
 /** A line ending with ':' is a section heading (« Glaçage : »), neither an ingredient nor a step. */
@@ -33,15 +46,23 @@ export const isAlternative = (line: string): boolean =>
  * A line that only numbers a step (« ÉTAPE 1 », « Étape 2 : », « STEP 3 », « 4. »), as recipe sites write above each
  * step: it says nothing the list's own numbers do not, so it is not a step.
  */
-const STEP_LABEL = /^(?:(?:é|e)tapes?|steps?|pasos?|passos?|schritt|etapa|etap|шаг|단계|ステップ|步骤|चरण)\s*(?:n[°º.]?\s*)?\d{0,3}\s*[:.)\-–]?$/iu;
+const STEP_LABEL =
+  /^(?:(?:é|e)tapes?|steps?|pasos?|passos?|schritt|etapa|etap|шаг|단계|ステップ|步骤|चरण)\s*(?:n[°º.]?\s*)?\d{0,3}\s*[:.)\-–]?$/iu;
 export const isStepLabel = (l: string): boolean => STEP_LABEL.test(l.trim()) || /^\d{1,3}\s*[.)]?$/.test(l.trim());
 /** A recipe's steps, checked and clipped, without the lines that only number them. */
 export const cleanSteps = (raw: unknown, max: number, each: number): string[] =>
-  cleanLines(raw, max + 200, each).filter(l => !isStepLabel(l)).slice(0, max);
+  cleanLines(raw, max + 200, each)
+    .filter(l => !isStepLabel(l))
+    .slice(0, max);
 
 export function cleanLines(raw: unknown, max: number, each: number, gaps = false): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : [];
-  const lines = list.map(x => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each));
+  const lines = list.map(x =>
+    String(x ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, each),
+  );
   if (!gaps) return lines.filter(Boolean).slice(0, max);
   const out: string[] = [];
   for (const l of lines) {
@@ -49,7 +70,9 @@ export function cleanLines(raw: unknown, max: number, each: number, gaps = false
     else if (out.length && out[out.length - 1] && !isHeading(out[out.length - 1])) out.push('');
   }
   // A gap before a heading or at the end separates nothing.
-  return out.filter((l, i) => l || (i + 1 < out.length && !isHeading(out[i + 1]))).slice(0, max)
+  return out
+    .filter((l, i) => l || (i + 1 < out.length && !isHeading(out[i + 1])))
+    .slice(0, max)
     .filter((l, i, a) => l || i + 1 < a.length);
 }
 /**
@@ -66,12 +89,19 @@ export function cleanIngredients(raw: unknown, lang: Lang, max: number, each: nu
     if (x !== null && typeof x === 'object' && !isMeasure(x)) continue;
     if (isMeasure(x)) item = cleanMeasure(withUnit(x, lang), each);
     else {
-      const l = String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, each);
+      const l = String(x ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, each);
       const m = !l || isHeading(l) || isAlternative(l) ? null : parseIngredient(l, lang);
-      item = m ? cleanMeasure(m, each) ?? l : l;
+      item = m ? (cleanMeasure(m, each) ?? l) : l;
     }
     if (item === null) continue;
-    if (item === '') { const p = last(); if (p !== undefined && p !== '' && !(typeof p === 'string' && isHeading(p))) out.push(''); continue; }
+    if (item === '') {
+      const p = last();
+      if (p !== undefined && p !== '' && !(typeof p === 'string' && isHeading(p))) out.push('');
+      continue;
+    }
     if (typeof item === 'string' && isHeading(item) && last() === '') out.pop();
     out.push(item);
   }
@@ -80,8 +110,19 @@ export function cleanIngredients(raw: unknown, lang: Lang, max: number, each: nu
   // colon (« Glace au citron » in a Recipe Keeper import): it becomes a heading, and the blank line goes.
   for (let i = 1; i + 1 < out.length; i++) {
     const l = out[i];
-    if (out[i - 1] === '' && typeof l === 'string' && l && !isHeading(l) && !isAlternative(l) && isMeasure(out[i + 1])
-      && l.length <= 40 && !/[\d,;.()]/.test(l)) { out.splice(i - 1, 2, l + ' :'); i--; }
+    if (
+      out[i - 1] === '' &&
+      typeof l === 'string' &&
+      l &&
+      !isHeading(l) &&
+      !isAlternative(l) &&
+      isMeasure(out[i + 1]) &&
+      l.length <= 40 &&
+      !/[\d,;.()]/.test(l)
+    ) {
+      out.splice(i - 1, 2, l + ' :');
+      i--;
+    }
   }
   const kept = out.slice(0, max);
   if (kept[kept.length - 1] === '') kept.pop();
@@ -92,7 +133,11 @@ export function cleanTags(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,;#\n]/) : [];
   const out: string[] = [];
   for (const x of list) {
-    const t = String(x ?? '').replace(/\s+/g, ' ').trim().toLocaleLowerCase().slice(0, LIMITS.tag);
+    const t = String(x ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLocaleLowerCase()
+      .slice(0, LIMITS.tag);
     if (t && !out.includes(t)) out.push(t);
   }
   return out.slice(0, LIMITS.tags);
@@ -116,29 +161,47 @@ const isBound = (l: string): boolean => !l || isHeading(l);
  */
 export function ingredientItems(all: Ingredient[]): IngredientItem[] {
   // Measured lines are ordinary lines here; their text is set aside, and put back on their items.
-  const lines = all.map(x => typeof x === 'string' ? x : '\u0000');
+  const lines = all.map(x => (typeof x === 'string' ? x : '\u0000'));
   const out: IngredientItem[] = [];
-  const item = (l: string, k: number): IngredientItem => l === '\u0000' ? { kind: 'line', text: '', measure: all[k] }
-    : !l ? { kind: 'gap' } : isHeading(l) ? { kind: 'heading', text: l } : { kind: 'line', text: l };
+  const item = (l: string, k: number): IngredientItem =>
+    l === '\u0000'
+      ? { kind: 'line', text: '', measure: all[k] }
+      : !l
+        ? { kind: 'gap' }
+        : isHeading(l)
+          ? { kind: 'heading', text: l }
+          : { kind: 'line', text: l };
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
     const prev = out[out.length - 1];
     const next = lines[i + 1];
-    if (!isAlternative(l) || !prev || next === undefined || isAlternative(next) || !next) { out.push(isAlternative(l) ? { kind: 'line', text: l } : item(l, i)); i++; continue; }
+    if (!isAlternative(l) || !prev || next === undefined || isAlternative(next) || !next) {
+      out.push(isAlternative(l) ? { kind: 'line', text: l } : item(l, i));
+      i++;
+      continue;
+    }
     // The side after: a whole section after a heading, else the lines up to the next blank line, heading or « ou ».
     let end = i + 1;
-    if (isHeading(next)) { end++; while (end < lines.length && lines[end] && !isHeading(lines[end]) && !isAlternative(lines[end])) end++; }
-    else {
+    if (isHeading(next)) {
+      end++;
+      while (end < lines.length && lines[end] && !isHeading(lines[end]) && !isAlternative(lines[end])) end++;
+    } else {
       while (end < lines.length && !isBound(lines[end]) && !isAlternative(lines[end])) end++;
       if (end === lines.length && end - i > 2) end = i + 2;
     }
     const after = lines.slice(i + 1, end).map((x, k) => item(x, i + 1 + k));
-    if (prev.kind === 'choice') { prev.or.push(l); prev.options.push(after); i = end; continue; }
+    if (prev.kind === 'choice') {
+      prev.or.push(l);
+      prev.options.push(after);
+      i = end;
+      continue;
+    }
     // The side before: taken back from what is already read.
     let from = out.length;
     if (prev.kind === 'gap') {
-      out.pop(); from = out.length;
+      out.pop();
+      from = out.length;
       while (from > 0 && out[from - 1].kind !== 'gap' && out[from - 1].kind !== 'heading') from--;
       if (from > 0 && out[from - 1].kind === 'heading') from--;
     } else {

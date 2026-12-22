@@ -2,12 +2,21 @@
 // the unit agreeing with the quantity once scaled. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanMeasure, formatIngredient, guessLang, parseIngredient, sameAmount, unitName, withUnit, type Measure } from '../shared/units.ts';
+import {
+  cleanMeasure,
+  formatIngredient,
+  guessLang,
+  parseIngredient,
+  sameAmount,
+  unitName,
+  withUnit,
+  type Measure,
+} from '../shared/units.ts';
 import { cleanIngredients } from '../shared/recipe.ts';
 
 test('a line is read into its quantity, unit and ingredient, whatever the spelling', () => {
   assert.deepEqual(parseIngredient('2 tasses de jus de canneberges', 'fr'), { q: 2, u: 'cup', t: 'jus de canneberges' });
-  assert.deepEqual(parseIngredient("1/2 cuil. à thé d'extrait de vanille", 'fr'), { q: 0.5, u: 'tsp', t: "extrait de vanille" });
+  assert.deepEqual(parseIngredient("1/2 cuil. à thé d'extrait de vanille", 'fr'), { q: 0.5, u: 'tsp', t: 'extrait de vanille' });
   assert.deepEqual(parseIngredient('2 cuillères à table huile', 'fr'), { q: 2, u: 'tbsp', t: 'huile' });
   assert.deepEqual(parseIngredient('2½ cups of flour', 'en'), { q: 2.5, u: 'cup', t: 'flour' });
   assert.deepEqual(parseIngredient('3/4 de tasse de margarine', 'fr'), { q: 0.75, u: 'cup', t: 'margarine' });
@@ -72,21 +81,27 @@ test('each language its own order and agreement', () => {
 test('stored lines are checked; text lines read on saving; the language is guessed only when clear', () => {
   assert.deepEqual(cleanMeasure({ q: -1, u: 'nope', t: '  sel  ', p: 'sel' }, 50), { t: 'sel' });
   assert.equal(cleanMeasure({ q: 2 }, 50), null);
-  assert.deepEqual(cleanIngredients(['2 tasses de farine', '', 'Glaçage:', '1 tasse de sucre', 'ou', { q: 1, u: 'cup', t: 'miel' }, 'Sel'], 'fr', 50, 200), [
-    { q: 2, u: 'cup', t: 'farine' }, 'Glaçage:', { q: 1, u: 'cup', t: 'sucre' }, 'ou', { q: 1, u: 'cup', t: 'miel' }, 'Sel'
-  ]);
+  assert.deepEqual(
+    cleanIngredients(['2 tasses de farine', '', 'Glaçage:', '1 tasse de sucre', 'ou', { q: 1, u: 'cup', t: 'miel' }, 'Sel'], 'fr', 50, 200),
+    [{ q: 2, u: 'cup', t: 'farine' }, 'Glaçage:', { q: 1, u: 'cup', t: 'sucre' }, 'ou', { q: 1, u: 'cup', t: 'miel' }, 'Sel'],
+  );
   assert.equal(guessLang(['2 cups of flour', 'Mix the butter and sugar until fluffy.']), 'en');
   assert.equal(guessLang(['2 tasses de farine', 'Mélanger le beurre et le sucre.']), 'fr');
   assert.equal(guessLang(['Punch']), null);
 });
 
 test('a lone short line after a blank line, before measured lines, is a heading', () => {
-  assert.deepEqual(cleanIngredients(['1 tasse de sucre', '', 'Glace au citron', '½ tasse de sucre en poudre', '', 'Sel, au goût'], 'fr', 50, 200), [
-    { q: 1, u: 'cup', t: 'sucre' }, 'Glace au citron :', { q: 0.5, u: 'cup', t: 'sucre en poudre' }, '', 'Sel, au goût'
-  ]);
+  assert.deepEqual(
+    cleanIngredients(['1 tasse de sucre', '', 'Glace au citron', '½ tasse de sucre en poudre', '', 'Sel, au goût'], 'fr', 50, 200),
+    [{ q: 1, u: 'cup', t: 'sucre' }, 'Glace au citron :', { q: 0.5, u: 'cup', t: 'sucre en poudre' }, '', 'Sel, au goût'],
+  );
   // Not when no measured line follows, nor at the very start.
   assert.deepEqual(cleanIngredients(['Beurre', '1 tasse de sucre', '', 'Sel', 'Poivre'], 'fr', 50, 200), [
-    'Beurre', { q: 1, u: 'cup', t: 'sucre' }, '', 'Sel', 'Poivre'
+    'Beurre',
+    { q: 1, u: 'cup', t: 'sucre' },
+    '',
+    'Sel',
+    'Poivre',
   ]);
 });
 
@@ -105,7 +120,11 @@ test('older spellings: « t. », « demiard », « on. », « cuil. a soupe », 
 
 test('a measured line saved before its unit was known gets it', () => {
   assert.deepEqual(withUnit({ q: 4, t: 't. de cassonade' }, 'fr'), { q: 4, u: 'cup', t: 'cassonade' });
-  assert.deepEqual(withUnit({ q: 1, t: 'demiard de crème à fouetter', p: 'demiards de crème à fouetter' }, 'fr'), { q: 1, u: 'cup', t: 'crème à fouetter' });
+  assert.deepEqual(withUnit({ q: 1, t: 'demiard de crème à fouetter', p: 'demiards de crème à fouetter' }, 'fr'), {
+    q: 1,
+    u: 'cup',
+    t: 'crème à fouetter',
+  });
   const egg = { q: 2, t: 'oeuf', p: 'oeufs' };
   assert.equal(withUnit(egg, 'fr'), egg);
   assert.deepEqual(cleanIngredients([{ q: 0.5, t: 't de sucre' }], 'fr', 50, 200), [{ q: 0.5, u: 'cup', t: 'sucre' }]);
@@ -126,7 +145,11 @@ test('one amount in two measures: the first is kept, with a clean name', () => {
   assert.deepEqual(parseIngredient('125 mL ou 1/2 tasse farine', 'fr'), { q: 125, u: 'ml', t: 'farine' });
   assert.deepEqual(parseIngredient('300 mL or 1 can condensed milk', 'en'), { q: 300, u: 'ml', t: 'condensed milk' });
   assert.deepEqual(parseIngredient('125 ml ou 1/2 tasse (115 g) de beurre', 'fr'), { q: 125, u: 'ml', t: 'beurre' });
-  assert.deepEqual(parseIngredient('1 mL ou 1/4 c. à thé à thé poudre à pâte', 'fr'), { q: 1, u: 'ml', t: 'poudre à pâte' }, 'rounded, and doubled words');
+  assert.deepEqual(
+    parseIngredient('1 mL ou 1/4 c. à thé à thé poudre à pâte', 'fr'),
+    { q: 1, u: 'ml', t: 'poudre à pâte' },
+    'rounded, and doubled words',
+  );
   assert.deepEqual(parseIngredient('2 c. à soupe à soupe de miel', 'fr'), { q: 2, u: 'tbsp', t: 'miel' });
   const also: Measure[] = [];
   parseIngredient('1 tasse (250 ml) de lait', 'fr', also);
@@ -138,7 +161,27 @@ test('one amount in two measures: the first is kept, with a clean name', () => {
 });
 test('the same amount in two units', () => {
   const same = (a: string, b: string) => sameAmount(parseIngredient(a + ' x', 'en')!, parseIngredient(b + ' x', 'en')!);
-  for (const [a, b] of [['1 cup', '240 ml'], ['1/3 cup', '75 ml'], ['1 lb', '454 g'], ['2 tbsp', '1 oz'], ['2-3 cups', '3 cups'], ['1/2 tsp', '2 ml']]) assert.equal(same(a, b), true, `${a} = ${b}`);
-  for (const [a, b] of [['1 cup', '1 tbsp'], ['1 cup', '3/4 cup'], ['1 lb', '300 g'], ['2 eggs', '3 eggs']]) assert.equal(same(a, b), false, `${a} ≠ ${b}`);
-  for (const [a, b] of [['14 oz', '300 ml'], ['1 cup', '120 g'], ['1 can', '300 ml'], ['2 eggs', '1 cup']]) assert.equal(same(a, b), null, `${a} ? ${b}`);
+  for (const [a, b] of [
+    ['1 cup', '240 ml'],
+    ['1/3 cup', '75 ml'],
+    ['1 lb', '454 g'],
+    ['2 tbsp', '1 oz'],
+    ['2-3 cups', '3 cups'],
+    ['1/2 tsp', '2 ml'],
+  ])
+    assert.equal(same(a, b), true, `${a} = ${b}`);
+  for (const [a, b] of [
+    ['1 cup', '1 tbsp'],
+    ['1 cup', '3/4 cup'],
+    ['1 lb', '300 g'],
+    ['2 eggs', '3 eggs'],
+  ])
+    assert.equal(same(a, b), false, `${a} ≠ ${b}`);
+  for (const [a, b] of [
+    ['14 oz', '300 ml'],
+    ['1 cup', '120 g'],
+    ['1 can', '300 ml'],
+    ['2 eggs', '1 cup'],
+  ])
+    assert.equal(same(a, b), null, `${a} ? ${b}`);
 });

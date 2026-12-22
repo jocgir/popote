@@ -10,7 +10,6 @@
 //   #compare=…[&link=<address>] a recipe beside what its source says now, or beside a page to link as its source · #sources « Check the sources »
 //   #send&page=…&recipe=… a recipe sent by the « Send to Popote » bookmarklet
 //   #manage=<group> « Manage the group »
-import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
 import { bindLangPickers } from 'descaps-common/ui';
@@ -36,34 +35,84 @@ import { viewCompare, viewSent } from './compare.ts';
 import { viewSources } from './sources.ts';
 
 // The categories' names in the page's language come first (src/ui/tags.ts): the views show them.
-function route(): void { void loadTags().finally(show); }
+function route(): void {
+  void loadTags().finally(show);
+}
 function show(): void {
   const h = new URLSearchParams(location.hash.slice(1));
   scrollTo(0, 0);
-  const r = h.get('r'), edit = h.get('edit');
-  if (r) { viewRecipe(r, h.get('v')); return; }
+  const r = h.get('r'),
+    edit = h.get('edit');
+  if (r) {
+    void viewRecipe(r, h.get('v'));
+    return;
+  }
   const tr = h.get('tr');
-  if (tr) { viewTranslation(tr, h.get('l') || ''); return; }
-  if (edit) { viewEdit(edit); return; }
-  if (h.has('new')) { viewEdit(null); return; }
-  if (h.has('import')) { viewImport(); return; }
-  if (h.has('bulk')) { viewBulk(); return; }
-  if (h.has('signin')) { viewSignIn(); return; }
-  if (h.has('account')) { viewAccount(); return; }
-  if (h.has('translations')) { viewWaiting(); return; }
-  if (h.has('review')) { viewReview(); return; }
+  if (tr) {
+    void viewTranslation(tr, h.get('l') || '');
+    return;
+  }
+  if (edit) {
+    void viewEdit(edit);
+    return;
+  }
+  if (h.has('new')) {
+    void viewEdit(null);
+    return;
+  }
+  if (h.has('import')) {
+    void viewImport();
+    return;
+  }
+  if (h.has('bulk')) {
+    void viewBulk();
+    return;
+  }
+  if (h.has('signin')) {
+    void viewSignIn();
+    return;
+  }
+  if (h.has('account')) {
+    void viewAccount();
+    return;
+  }
+  if (h.has('translations')) {
+    void viewWaiting();
+    return;
+  }
+  if (h.has('review')) {
+    void viewReview();
+    return;
+  }
   const compare = h.get('compare');
-  if (compare) { viewCompare(compare, h.get('link')); return; }
-  if (h.has('sources')) { viewSources(); return; }
-  if (h.has('send')) { viewSent(); return; }
+  if (compare) {
+    void viewCompare(compare, h.get('link'));
+    return;
+  }
+  if (h.has('sources')) {
+    void viewSources();
+    return;
+  }
+  if (h.has('send')) {
+    void viewSent();
+    return;
+  }
   const manage = h.get('manage');
-  if (manage) { viewManage(manage); return; }
-  if (h.has('explore')) { viewExplore(h.get('q') || ''); return; }
-  viewRecipes(placeFrom(h));
+  if (manage) {
+    void viewManage(manage);
+    return;
+  }
+  if (h.has('explore')) {
+    void viewExplore(h.get('q') || '');
+    return;
+  }
+  void viewRecipes(placeFrom(h));
 }
 setRouter(route);
 addEventListener('hashchange', route);
-const describe = (): void => { document.querySelector('meta[name="description"]')?.setAttribute('content', tx('layout.description')); };
+const describe = (): void => {
+  document.querySelector('meta[name="description"]')?.setAttribute('content', tx('layout.description'));
+};
 // The logo's menu of the other apps of descaps.ca, drawn again with every view: bound once.
 bindAppSwitchers();
 bindAccountMenus();

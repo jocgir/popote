@@ -5,8 +5,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
-import { DAILY_CAP, MAX_TRIES, PRIORITY, STUCK_MS, afterSave, budget, claim, drain, enqueue, estimate, fakeTranslator, readAnswer, reserve, saveTranslation, stateOf, textOf,
-  today, work, type Translator } from '../server/translate.ts';
+import {
+  DAILY_CAP,
+  MAX_TRIES,
+  PRIORITY,
+  STUCK_MS,
+  afterSave,
+  budget,
+  claim,
+  drain,
+  enqueue,
+  estimate,
+  fakeTranslator,
+  readAnswer,
+  reserve,
+  saveTranslation,
+  stateOf,
+  textOf,
+  today,
+  work,
+  type Translator,
+} from '../server/translate.ts';
 import { segments, sourceHash } from '../shared/translation.ts';
 import type { Env, RecipeRow } from '../server/types.ts';
 
@@ -14,29 +33,53 @@ import type { Env, RecipeRow } from '../server/types.ts';
 function d1(db: DatabaseSync): D1Database {
   const stmt = (sql: string, args: SQLInputValue[] = []): unknown => ({
     bind: (...a: SQLInputValue[]) => stmt(sql, a),
-    first: async () => { const r = db.prepare(sql).get(...args); return r ? { ...r } : null; },
-    all: async () => ({ results: db.prepare(sql).all(...args).map(r => ({ ...r })) }),
-    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } })
+    first: async () => {
+      const r = db.prepare(sql).get(...args);
+      return r ? { ...r } : null;
+    },
+    all: async () => ({
+      results: db
+        .prepare(sql)
+        .all(...args)
+        .map(r => ({ ...r })),
+    }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
   });
   return { prepare: (sql: string) => stmt(sql) } as unknown as D1Database;
 }
 const DIR = new URL('../migrations/', import.meta.url);
 function setup(extra: Partial<Env> = {}): { env: Env; db: DatabaseSync } {
   const db = new DatabaseSync(':memory:');
-  for (const f of readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(f, DIR), 'utf8'));
+  for (const f of readdirSync(DIR)
+    .filter(f => f.endsWith('.sql'))
+    .sort())
+    db.exec(readFileSync(new URL(f, DIR), 'utf8'));
   return { db, env: { DB: d1(db), DEV: '1', ...extra } };
 }
 let n = 0;
 function recipe(db: DatabaseSync, fields: Partial<RecipeRow> = {}): string {
-  const id = fields.id ?? `r${++n}`, t = new Date().toISOString();
-  db.prepare(`INSERT INTO recipes (id, owner, author, title, ingredients, steps, lang, created, updated) VALUES (?,?,?,?,?,?,?,?,?)`)
-    .run(id, 'a1', 'A', fields.title ?? 'Soupe aux pois', fields.ingredients ?? JSON.stringify([{ q: 2, u: 'cup', t: 'pois jaunes' }, 'Sel']),
-      fields.steps ?? JSON.stringify(['Faire tremper les pois.', 'Mijoter trois heures.']), fields.lang === undefined ? 'fr' : fields.lang, t, t);
+  const id = fields.id ?? `r${++n}`,
+    t = new Date().toISOString();
+  db.prepare(`INSERT INTO recipes (id, owner, author, title, ingredients, steps, lang, created, updated) VALUES (?,?,?,?,?,?,?,?,?)`).run(
+    id,
+    'a1',
+    'A',
+    fields.title ?? 'Soupe aux pois',
+    fields.ingredients ?? JSON.stringify([{ q: 2, u: 'cup', t: 'pois jaunes' }, 'Sel']),
+    fields.steps ?? JSON.stringify(['Faire tremper les pois.', 'Mijoter trois heures.']),
+    fields.lang === undefined ? 'fr' : fields.lang,
+    t,
+    t,
+  );
   return id;
 }
-const requests = (db: DatabaseSync): unknown[] => db.prepare('SELECT recipe_id, lang, priority, status FROM translation_requests ORDER BY id').all().map(r => ({ ...r }));
-const row = (db: DatabaseSync, id: string, lang: string) => db.prepare('SELECT * FROM recipe_translations WHERE recipe_id=? AND lang=?').get(id, lang) as
-  Record<string, unknown> | undefined;
+const requests = (db: DatabaseSync): unknown[] =>
+  db
+    .prepare('SELECT recipe_id, lang, priority, status FROM translation_requests ORDER BY id')
+    .all()
+    .map(r => ({ ...r }));
+const row = (db: DatabaseSync, id: string, lang: string) =>
+  db.prepare('SELECT * FROM recipe_translations WHERE recipe_id=? AND lang=?').get(id, lang) as Record<string, unknown> | undefined;
 
 test('a new recipe queues its other automatic language; reading it makes it', async () => {
   const { env, db } = setup();
@@ -57,13 +100,25 @@ test('a new recipe queues its other automatic language; reading it makes it', as
 
 test('an older recipe without a language gets the one its text is in, kept', async () => {
   const { env, db } = setup();
-  const id = recipe(db, { lang: null, title: 'Pea soup', ingredients: JSON.stringify(['2 cups of yellow peas', 'Salt and pepper']), steps: JSON.stringify(['Soak the peas overnight.', 'Simmer for three hours with the ham.']) });
+  const id = recipe(db, {
+    lang: null,
+    title: 'Pea soup',
+    ingredients: JSON.stringify(['2 cups of yellow peas', 'Salt and pepper']),
+    steps: JSON.stringify(['Soak the peas overnight.', 'Simmer for three hours with the ham.']),
+  });
   await afterSave(env, id);
   assert.equal(db.prepare('SELECT lang FROM recipes WHERE id=?').get(id)?.lang, 'en');
-  assert.deepEqual(requests(db).map(r => (r as { lang: string }).lang), ['fr']);
+  assert.deepEqual(
+    requests(db).map(r => (r as { lang: string }).lang),
+    ['fr'],
+  );
   const unclear = recipe(db, { lang: null, title: 'Xyz', ingredients: '[]', steps: '[]' });
   await afterSave(env, unclear);
-  assert.equal(db.prepare('SELECT lang FROM recipes WHERE id=?').get(unclear)?.lang, 'fr', 'unclear: French, the language of those recipes');
+  assert.equal(
+    db.prepare('SELECT lang FROM recipes WHERE id=?').get(unclear)?.lang,
+    'fr',
+    'unclear: French, the language of those recipes',
+  );
 });
 
 test('the queue: the most urgent first, then the oldest; a request stuck working is taken again', async () => {
@@ -97,12 +152,22 @@ test('the budget: a call reserves its neurons, and nothing runs past the day’s
   const other = recipe(db);
   await afterSave(env, other);
   assert.deepEqual(await drain(env, 5), [], 'spent: nothing is taken');
-  const left = (): unknown[] => db.prepare('SELECT status, tries FROM translation_requests ORDER BY id').all().map(r => ({ ...r }));
-  assert.deepEqual(left(), [{ status: 'queued', tries: 0 }, { status: 'queued', tries: 0 }]);
+  const left = (): unknown[] =>
+    db
+      .prepare('SELECT status, tries FROM translation_requests ORDER BY id')
+      .all()
+      .map(r => ({ ...r }));
+  assert.deepEqual(left(), [
+    { status: 'queued', tries: 0 },
+    { status: 'queued', tries: 0 },
+  ]);
   // Some left, but less than this recipe would cost: the request goes back to the queue as it was.
   db.prepare('UPDATE translation_budget SET neurons=99.5 WHERE day=?').run(today());
   assert.equal(await work(env, (await claim(env))!, { ...fakeTranslator, model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' }), 'budget');
-  assert.deepEqual(left(), [{ status: 'queued', tries: 0 }, { status: 'queued', tries: 0 }]);
+  assert.deepEqual(left(), [
+    { status: 'queued', tries: 0 },
+    { status: 'queued', tries: 0 },
+  ]);
   assert.equal(row(db, id, 'en'), undefined);
   assert.equal((await budget(env)).neurons, 99.5, 'nothing spent');
   // The default cap: a fifth of the free 10,000 neurons, and never above them.
@@ -114,7 +179,10 @@ test('the actual use replaces the estimate', async () => {
   const { env, db } = setup();
   const id = recipe(db);
   const r = db.prepare('SELECT * FROM recipes WHERE id=?').get(id) as unknown as RecipeRow;
-  const cheap: Translator = { model: fakeTranslator.model, translate: async (s, f, t) => ({ ...await fakeTranslator.translate(s, f, t), input: 0, output: 0 }) };
+  const cheap: Translator = {
+    model: fakeTranslator.model,
+    translate: async (s, f, t) => ({ ...(await fakeTranslator.translate(s, f, t)), input: 0, output: 0 }),
+  };
   assert.ok(estimate('@cf/google/gemma-4-26b-a4b-it', segments(textOf(r)), 'en') > 0);
   await enqueue(env, id, 'en', 1, null);
   assert.equal(await work(env, (await claim(env))!, cheap), 'translated');
@@ -129,9 +197,15 @@ test('editing: a machine translation is made again, a human one is marked to rev
   await drain(env, 1);
   const r = db.prepare('SELECT * FROM recipes WHERE id=?').get(id) as unknown as RecipeRow;
   await saveTranslation(env, id, 'de', { ...textOf(r), title: 'Erbsensuppe' }, await sourceHash(textOf(r), 'fr'), { human: 'a1' });
-  db.prepare("UPDATE recipes SET steps=? WHERE id=?").run(JSON.stringify(['Faire tremper les pois la veille.', 'Mijoter trois heures.']), id);
+  db.prepare('UPDATE recipes SET steps=? WHERE id=?').run(
+    JSON.stringify(['Faire tremper les pois la veille.', 'Mijoter trois heures.']),
+    id,
+  );
   await afterSave(env, id);
-  assert.deepEqual(requests(db).filter(q => (q as { status: string }).status === 'queued'), [{ recipe_id: id, lang: 'en', priority: PRIORITY.auto, status: 'queued' }]);
+  assert.deepEqual(
+    requests(db).filter(q => (q as { status: string }).status === 'queued'),
+    [{ recipe_id: id, lang: 'en', priority: PRIORITY.auto, status: 'queued' }],
+  );
   assert.equal(row(db, id, 'de')!.review, 1);
   await drain(env, 5);
   assert.equal(JSON.parse(String(row(db, id, 'en')!.steps))[0], '[en] Faire tremper les pois la veille.');
@@ -144,7 +218,7 @@ test('editing: a machine translation is made again, a human one is marked to rev
   assert.equal(await saveTranslation(env, id, 'de', { ...textOf(r), title: '[de] x' }, 'h', { model: 'm' }), false);
   // A quantity changed only: the translations stay up to date.
   const before = requests(db).length;
-  db.prepare("UPDATE recipes SET ingredients=? WHERE id=?").run(JSON.stringify([{ q: 3, u: 'cup', t: 'pois jaunes' }, 'Sel']), id);
+  db.prepare('UPDATE recipes SET ingredients=? WHERE id=?').run(JSON.stringify([{ q: 3, u: 'cup', t: 'pois jaunes' }, 'Sel']), id);
   await afterSave(env, id);
   assert.equal(requests(db).length, before);
 });
@@ -164,7 +238,8 @@ test('a model’s answer that does not fit is tried again, then given up', async
 });
 
 test('a request’s state: one left working by an interrupted run waits, like the queued ones', () => {
-  const now = new Date().toISOString(), old = new Date(Date.now() - STUCK_MS - 1000).toISOString();
+  const now = new Date().toISOString(),
+    old = new Date(Date.now() - STUCK_MS - 1000).toISOString();
   assert.equal(stateOf({ status: 'working', updated: now }, true), 'working');
   assert.equal(stateOf({ status: 'working', updated: old }, false), 'queued');
   assert.equal(stateOf({ status: 'working', updated: old }, true), 'tomorrow');

@@ -4,7 +4,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keeperRecipes, headingOf, mergeTag } from '../server/recipekeeper.ts';
 
-const recipe = (o: { id: string; name: string; course?: string; cats?: string[]; source?: string; yield?: string; prep?: string; cook?: string; ing?: string[]; dir?: string[]; notes?: string[]; photos?: number; rating?: number }) => `
+const recipe = (o: {
+  id: string;
+  name: string;
+  course?: string;
+  cats?: string[];
+  source?: string;
+  yield?: string;
+  prep?: string;
+  cook?: string;
+  ing?: string[];
+  dir?: string[];
+  notes?: string[];
+  photos?: number;
+  rating?: number;
+}) => `
     <div class="recipe-details">
         <meta content="${o.id}" itemprop="recipeId">
         <meta content="${o.rating ?? 0}" itemprop="recipeRating">
@@ -26,15 +40,29 @@ const recipe = (o: { id: string; name: string; course?: string; cats?: string[];
         ${o.photos ? `<h3>Photos</h3>${Array.from({ length: o.photos }, (_, i) => `<div class="recipe-photos-div"><img src="images/${o.id}_${i}.jpg" class="recipe-photos" itemprop=photo${i} /></div>`).join('')}` : ''}
         <hr />
     </div>`;
-const page = (...blocks: string[]) => `<!DOCTYPE html><html><head><style>.recipe-details h2 {color: #d24400}</style></head><body>${blocks.join('\n')}</body></html>`;
+const page = (...blocks: string[]) =>
+  `<!DOCTYPE html><html><head><style>.recipe-details h2 {color: #d24400}</style></head><body>${blocks.join('\n')}</body></html>`;
 
 test('a full recipe: times, yield, sections, numbered steps, notes, a linked source, tags and photos', () => {
-  const [r] = keeperRecipes(page(recipe({
-    id: 'aaa-1', name: 'Tarte &#224; l&#39;&#233;rable', course: 'Dessert', cats: ['Tarte', '&#201;rable'], yield: '8',
-    source: '<a href="https://recettes.example/tarte">https://recettes.example/tarte</a>', prep: 'PT20M', cook: 'PT1H5M',
-    ing: ['1 abaisse', '', 'GARNITURE', '1 tasse de sirop d&#39;&#233;rable', 'Glaçage :', '2 c. &#224; soupe de beurre'],
-    dir: ['', '1. Pr&#233;chauffer le four.', '', '2) Cuire 45 minutes.'], notes: ['Meilleure le lendemain.', 'Se cong&#232;le.'], photos: 2, rating: 5
-  })));
+  const [r] = keeperRecipes(
+    page(
+      recipe({
+        id: 'aaa-1',
+        name: 'Tarte &#224; l&#39;&#233;rable',
+        course: 'Dessert',
+        cats: ['Tarte', '&#201;rable'],
+        yield: '8',
+        source: '<a href="https://recettes.example/tarte">https://recettes.example/tarte</a>',
+        prep: 'PT20M',
+        cook: 'PT1H5M',
+        ing: ['1 abaisse', '', 'GARNITURE', '1 tasse de sirop d&#39;&#233;rable', 'Glaçage :', '2 c. &#224; soupe de beurre'],
+        dir: ['', '1. Pr&#233;chauffer le four.', '', '2) Cuire 45 minutes.'],
+        notes: ['Meilleure le lendemain.', 'Se cong&#232;le.'],
+        photos: 2,
+        rating: 5,
+      }),
+    ),
+  );
   assert.equal(r.keeperId, 'aaa-1');
   assert.equal(r.title, "Tarte à l'érable");
   assert.equal(r.servings, 8);
@@ -52,10 +80,12 @@ test('a full recipe: times, yield, sections, numbered steps, notes, a linked sou
 });
 
 test('a bare recipe: a text source, a yield with words, no times, no photo; one without a name is skipped', () => {
-  const list = keeperRecipes(page(
-    recipe({ id: 'bbb-2', name: 'Biscuits', source: 'Vieille carte de Mamie', yield: '4 douzaines', ing: ['2 tasses de farine'] }),
-    recipe({ id: 'ccc-3', name: '' })
-  ));
+  const list = keeperRecipes(
+    page(
+      recipe({ id: 'bbb-2', name: 'Biscuits', source: 'Vieille carte de Mamie', yield: '4 douzaines', ing: ['2 tasses de farine'] }),
+      recipe({ id: 'ccc-3', name: '' }),
+    ),
+  );
   assert.equal(list.length, 1);
   const [r] = list;
   assert.equal(r.source, 'Vieille carte de Mamie');
@@ -81,6 +111,14 @@ test('headings and merged tags', () => {
 });
 
 test('blank lines group the ingredients, and « ou » stays a choice, not a heading', () => {
-  const [r] = keeperRecipes(page(recipe({ id: 'p', name: 'Punch', ing: ['2 tasses de jus', '', '4 tasses de limonade', 'OU', '3 tasses d&#39;eau', '', 'optionnel:', 'Cerises', ''] })));
+  const [r] = keeperRecipes(
+    page(
+      recipe({
+        id: 'p',
+        name: 'Punch',
+        ing: ['2 tasses de jus', '', '4 tasses de limonade', 'OU', '3 tasses d&#39;eau', '', 'optionnel:', 'Cerises', ''],
+      }),
+    ),
+  );
   assert.deepEqual(r.ingredients, ['2 tasses de jus', '', '4 tasses de limonade', 'OU', "3 tasses d'eau", 'optionnel:', 'Cerises']);
 });

@@ -11,9 +11,18 @@ const KEY = 'popote.browse';
 const SLIDE = 'popote.slide';
 
 /** A list as it was shown: its recipes in order with their titles, and for a paged list (/api/recipes?…), the query and next cursor. */
-export interface Browse { ids: string[]; titles?: Record<string, string>; query?: string | null; next?: string | null; back?: Back }
+export interface Browse {
+  ids: string[];
+  titles?: Record<string, string>;
+  query?: string | null;
+  next?: string | null;
+  back?: Back;
+}
 /** The list's address (its hash, without #) and name, for the recipe page's link back to it. */
-export interface Back { hash: string; label: string }
+export interface Back {
+  hash: string;
+  label: string;
+}
 
 /** Saves the list being shown (kept for the tab only). */
 export function setBrowse(list: Pick<RecipeCard, 'id' | 'title'>[], more: { query?: string; next?: string | null } = {}): void {
@@ -22,9 +31,20 @@ export function setBrowse(list: Pick<RecipeCard, 'id' | 'title'>[], more: { quer
   const b: Browse = { ids: list.map(r => r.id), titles: Object.fromEntries(list.map(r => [r.id, r.title])), ...more, back };
   save(b);
 }
-const save = (b: Browse): void => { try { sessionStorage.setItem(KEY, JSON.stringify(b)); } catch { /* private mode: no browsing */ } };
+const save = (b: Browse): void => {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(b));
+  } catch {
+    /* private mode: no browsing */
+  }
+};
 const getBrowse = (): Browse | null => {
-  try { const b = JSON.parse(sessionStorage.getItem(KEY) || 'null'); return b && Array.isArray(b.ids) ? b : null; } catch { return null; }
+  try {
+    const b = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    return b && Array.isArray(b.ids) ? b : null;
+  } catch {
+    return null;
+  }
 };
 
 /** The list a recipe was opened from, if it is in it: for « ‹ Desserts » on its page. */
@@ -49,9 +69,20 @@ export function goBack(b: Back): void {
 }
 
 /** A neighbour: its id, title (empty if unknown) and place in the list. */
-export interface Near { id: string; title: string; index: number }
+export interface Near {
+  id: string;
+  title: string;
+  index: number;
+}
 /** Where a recipe stands in the list it came from: its id and neighbours, its place (« 3 / 24 », the total once all are loaded), and the list's first recipe. */
-export interface Place { id: string; prev: Near | null; next: Near | null; index: number; total: number | null; first: string }
+export interface Place {
+  id: string;
+  prev: Near | null;
+  next: Near | null;
+  index: number;
+  total: number | null;
+  first: string;
+}
 
 /**
  * Adds the list's next page to what is saved: the next cards, or with `names` the ids and titles of all that remains
@@ -61,7 +92,8 @@ async function loadNext(b: Browse, names = false): Promise<void> {
   const from = b.next;
   if (!b.query || !from) return;
   const more = await api<ListView | ListNames>('GET', `/recipes?${b.query}&cursor=${encodeURIComponent(from)}${names ? '&names=1' : ''}`);
-  const have = new Set(b.ids), add = more.recipes.filter(r => !have.has(r.id));
+  const have = new Set(b.ids),
+    add = more.recipes.filter(r => !have.has(r.id));
   b.ids = [...b.ids, ...add.map(r => r.id)];
   b.titles = { ...b.titles, ...Object.fromEntries(add.map(r => [r.id, r.title])) };
   b.next = more.next;
@@ -86,10 +118,13 @@ export async function placeOf(id: string): Promise<Place | null> {
   if (i === b.ids.length - 1 && b.query && b.next) {
     try {
       await loadNext(b);
-    } catch { /* offline: the end of what is loaded */ }
+    } catch {
+      /* offline: the end of what is loaded */
+    }
   }
   // Round from the last to the first and back, once the whole list is known (a paged list's end may not be loaded).
-  const n = b.ids.length, whole = !b.next && n > 1;
+  const n = b.ids.length,
+    whole = !b.next && n > 1;
   const near = (j: number): Near | null => {
     const k = whole ? (j + n) % n : j;
     return k >= 0 && k < n && k !== i ? { id: b.ids[k], title: b.titles?.[b.ids[k]] || '', index: k + 1 } : null;
@@ -98,20 +133,30 @@ export async function placeOf(id: string): Promise<Place | null> {
 }
 
 /** « 3 / 24 », or « 3 » while the list's end is not loaded. */
-export const placeText = (index: number, total: number | null): string => total ? `${index} / ${total}` : String(index);
+export const placeText = (index: number, total: number | null): string => (total ? `${index} / ${total}` : String(index));
 
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Opens a neighbour in place of this recipe: « back » returns to the list, not to each recipe seen. */
 export function openRecipe(id: string, from?: 'next' | 'prev' | 'shown'): void {
-  if (from) try { sessionStorage.setItem(SLIDE, from); } catch { /* no slide-in */ }
+  if (from)
+    try {
+      sessionStorage.setItem(SLIDE, from);
+    } catch {
+      /* no slide-in */
+    }
   location.replace('#r=' + encodeURIComponent(id));
 }
 
 /** On a recipe page just opened by a swipe or ‹ ›, slides it in from the side it came from. */
 export function slideIn(root: HTMLElement): void {
   let from: string | null = null;
-  try { from = sessionStorage.getItem(SLIDE); sessionStorage.removeItem(SLIDE); } catch { /* none */ }
+  try {
+    from = sessionStorage.getItem(SLIDE);
+    sessionStorage.removeItem(SLIDE);
+  } catch {
+    /* none */
+  }
   if ((from === 'next' || from === 'prev') && !still()) root.classList.add(from === 'next' ? 'in-next' : 'in-prev');
 }
 
@@ -123,13 +168,22 @@ export function slideIn(root: HTMLElement): void {
  * and End go to the list's first and last recipes, and are left to the browser (the page's top and bottom) there. Keys
  * are ignored while typing, with a modifier, or with a dialog open; neither works in cooking mode. Returns the unwiring.
  */
-export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; next: string }, peek?: (id: string) => Promise<string | null>): () => void {
+export function wireBrowse(
+  root: HTMLElement,
+  p: Place,
+  labels: { prev: string; next: string },
+  peek?: (id: string) => Promise<string | null>,
+): () => void {
   const cooking = (): boolean => document.body.classList.contains('cook');
-  const go = (n: Near | null, side: 'next' | 'prev'): void => { if (n && !cooking()) openRecipe(n.id, side); };
-  const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable], dialog');
+  const go = (n: Near | null, side: 'next' | 'prev'): void => {
+    if (n && !cooking()) openRecipe(n.id, side);
+  };
+  const typing = (t: EventTarget | null): boolean =>
+    t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable], dialog');
   const busy = (): boolean => cooking() || !!document.querySelector('dialog[open]');
   // To the last recipe, once the rest of the list is loaded; not if the reader went elsewhere or started something else.
-  let ending = false, left = false;
+  let ending = false,
+    left = false;
   const toLast = async (): Promise<void> => {
     if (ending) return;
     ending = true;
@@ -139,39 +193,54 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
       // This one after all (the rest of the list is gone): what the browser would have done.
       if (!id || id === p.id) scrollTo(0, document.documentElement.scrollHeight);
       else openRecipe(id, 'next');
-    } catch (e) { if (!left) toast((e as Error).message); }
-    finally { ending = false; }
+    } catch (e) {
+      if (!left) toast((e as Error).message);
+    } finally {
+      ending = false;
+    }
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e.target) || document.querySelector('dialog[open]')) return;
-    if (e.key === 'ArrowLeft' && p.prev) { e.preventDefault(); go(p.prev, 'prev'); }
-    else if (e.key === 'ArrowRight' && p.next) { e.preventDefault(); go(p.next, 'next'); }
-    else if (cooking()) return;
-    else if (e.key === 'Home' && p.index > 1) { e.preventDefault(); openRecipe(p.first, 'prev'); }
+    if (e.key === 'ArrowLeft' && p.prev) {
+      e.preventDefault();
+      go(p.prev, 'prev');
+    } else if (e.key === 'ArrowRight' && p.next) {
+      e.preventDefault();
+      go(p.next, 'next');
+    } else if (cooking()) return;
+    else if (e.key === 'Home' && p.index > 1) {
+      e.preventDefault();
+      openRecipe(p.first, 'prev');
+    }
     // Without a total, the list goes on after what is loaded.
-    else if (e.key === 'End' && p.index !== p.total) { e.preventDefault(); void toLast(); }
+    else if (e.key === 'End' && p.index !== p.total) {
+      e.preventDefault();
+      void toLast();
+    }
   };
 
   // The neighbours as they will look, kept out of sight until a swipe; no ids (the page's own stay unique), not reachable.
   const sides: Record<'next' | 'prev', HTMLElement | null> = { next: null, prev: null };
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (peek && touch) for (const side of ['next', 'prev'] as const) {
-    const n = p[side];
-    if (!n || (side === 'prev' && p.next?.id === n.id && sides.next)) continue;
-    void peek(n.id).then(html => {
-      if (!html || !root.isConnected) return;
-      const el = document.createElement('div');
-      el.className = 'peek';
-      el.setAttribute('aria-hidden', 'true');
-      el.inert = true;
-      el.innerHTML = html;
-      el.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
-      document.body.append(el);
-      sides[side] = el;
-    });
-  }
+  if (peek && touch)
+    for (const side of ['next', 'prev'] as const) {
+      const n = p[side];
+      if (!n || (side === 'prev' && p.next?.id === n.id && sides.next)) continue;
+      void peek(n.id).then(html => {
+        if (!html || !root.isConnected) return;
+        const el = document.createElement('div');
+        el.className = 'peek';
+        el.setAttribute('aria-hidden', 'true');
+        el.inert = true;
+        el.innerHTML = html;
+        el.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+        document.body.append(el);
+        sides[side] = el;
+      });
+    }
   // Two recipes in the list: the same one on both sides.
-  const sideEl = (side: 'next' | 'prev'): HTMLElement | null => sides[side] ?? (p.next?.id === p.prev?.id ? sides.next ?? sides.prev : null);
+  const sideEl = (side: 'next' | 'prev'): HTMLElement | null =>
+    sides[side] ?? (p.next?.id === p.prev?.id ? (sides.next ?? sides.prev) : null);
 
   // Without a drawing: which recipe comes, and its place, at the edge.
   const hint = document.createElement('div');
@@ -179,10 +248,17 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
   hint.setAttribute('aria-hidden', 'true');
   document.body.append(hint);
 
-  let x0 = 0, y0 = 0, t0 = 0, dx = 0, top = 0, state: 'idle' | 'maybe' | 'drag' | 'scroll' = 'idle';
-  let shown: HTMLElement | null = null, leaving: HTMLElement | null = null;
+  let x0 = 0,
+    y0 = 0,
+    t0 = 0,
+    dx = 0,
+    top = 0,
+    state: 'idle' | 'maybe' | 'drag' | 'scroll' = 'idle';
+  let shown: HTMLElement | null = null,
+    leaving: HTMLElement | null = null;
   const place = (side: 'next' | 'prev', d: number): void => {
-    const el = sideEl(side), n = p[side];
+    const el = sideEl(side),
+      n = p[side];
     if (shown && shown !== el) shown.style.visibility = 'hidden';
     shown = el;
     if (el && n) {
@@ -192,24 +268,39 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
       hint.style.opacity = '0';
     } else {
       hint.className = `swhint ${side}${n ? '' : ' none'}`;
-      hint.innerHTML = n ? `<small>${esc(side === 'next' ? labels.next : labels.prev)} · ${placeText(n.index, p.total)}</small><b>${esc(n.title)}</b>` : '';
+      hint.innerHTML = n
+        ? `<small>${esc(side === 'next' ? labels.next : labels.prev)} · ${placeText(n.index, p.total)}</small><b>${esc(n.title)}</b>`
+        : '';
       hint.style.opacity = String(n ? Math.min(1, Math.abs(d) / 90) : 0);
     }
   };
   const clear = (): void => {
     document.documentElement.classList.remove('swiping');
-    for (const el of [sides.next, sides.prev]) if (el) { el.style.transition = ''; el.style.visibility = 'hidden'; }
+    for (const el of [sides.next, sides.prev])
+      if (el) {
+        el.style.transition = '';
+        el.style.visibility = 'hidden';
+      }
     hint.style.opacity = '0';
   };
 
   const start = (e: TouchEvent): void => {
-    if (e.touches.length !== 1 || typing(e.target) || cooking()) { state = 'idle'; return; }
-    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); dx = 0; state = 'maybe';
+    if (e.touches.length !== 1 || typing(e.target) || cooking()) {
+      state = 'idle';
+      return;
+    }
+    x0 = e.touches[0].clientX;
+    y0 = e.touches[0].clientY;
+    t0 = Date.now();
+    dx = 0;
+    state = 'maybe';
     root.style.transition = '';
   };
   const move = (e: TouchEvent): void => {
     if (state === 'idle' || state === 'scroll') return;
-    const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+    const t = e.touches[0],
+      mx = t.clientX - x0,
+      my = t.clientY - y0;
     if (state === 'maybe') {
       if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
       state = Math.abs(mx) > Math.abs(my) * 1.5 ? 'drag' : 'scroll';
@@ -226,18 +317,31 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
     place(side, dx);
   };
   const end = (): void => {
-    if (state !== 'drag') { state = 'idle'; return; }
+    if (state !== 'drag') {
+      state = 'idle';
+      return;
+    }
     state = 'idle';
-    const side = dx < 0 ? 'next' : 'prev', n = p[side], el = sideEl(side);
+    const side = dx < 0 ? 'next' : 'prev',
+      n = p[side],
+      el = sideEl(side);
     const fast = Math.abs(dx) > 50 && Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.5;
     const ease = still() ? '' : 'transform .2s ease-out';
     root.style.transition = ease;
     if (el) el.style.transition = ease;
     if (n && (Math.abs(dx) > innerWidth / 4 || fast)) {
       root.style.transform = `translateX(${dx < 0 ? -innerWidth : innerWidth}px)`;
-      if (el) { el.style.transform = 'translateX(0)'; leaving = el; }
+      if (el) {
+        el.style.transform = 'translateX(0)';
+        leaving = el;
+      }
       // The drawing is already in place: the new page appears where it is, without sliding in again.
-      setTimeout(() => { if (!cooking()) openRecipe(n.id, el ? 'shown' : side); }, still() ? 0 : 200);
+      setTimeout(
+        () => {
+          if (!cooking()) openRecipe(n.id, el ? 'shown' : side);
+        },
+        still() ? 0 : 200,
+      );
     } else {
       root.style.transform = '';
       if (el) el.style.transform = `translateX(${side === 'next' ? innerWidth : -innerWidth}px)`;
@@ -262,11 +366,17 @@ export function wireBrowse(root: HTMLElement, p: Place, labels: { prev: string; 
     hint.remove();
     if (leaving) {
       const el = leaving;
-      const gone = (): void => { watch.disconnect(); el.remove(); };
+      const gone = (): void => {
+        watch.disconnect();
+        el.remove();
+      };
       const watch = new MutationObserver(() => requestAnimationFrame(gone));
       // Already drawn (the neighbour was fetched beforehand): gone at the next frame; else once it is.
       if (!root.isConnected) requestAnimationFrame(gone);
-      else { watch.observe(app, { childList: true }); setTimeout(gone, 4000); }
+      else {
+        watch.observe(app, { childList: true });
+        setTimeout(gone, 4000);
+      }
     }
     removeEventListener('hashchange', off);
   };

@@ -7,10 +7,26 @@ export const onRequestGet: PagesFunction<PwaEnv> = async ({ request, env }) => {
   if (!page.ok || !(page.headers.get('Content-Type') || '').includes('text/html')) return page;
   const { lang, manifest, name } = await langPageInfo(env, request);
   const rewritten = new HTMLRewriter()
-    .on('link[rel="manifest"]', { element: e => { e.setAttribute('href', manifest); } })
-    .on('meta[name="apple-mobile-web-app-title"]', { element: e => { if (name) e.setAttribute('content', name); } })
-    .on('title', { element: e => { if (name) e.setInnerContent(name); } })
-    .on('html', { element: e => { e.setAttribute('lang', lang); } })
+    .on('link[rel="manifest"]', {
+      element: e => {
+        e.setAttribute('href', manifest);
+      },
+    })
+    .on('meta[name="apple-mobile-web-app-title"]', {
+      element: e => {
+        if (name) e.setAttribute('content', name);
+      },
+    })
+    .on('title', {
+      element: e => {
+        if (name) e.setInnerContent(name);
+      },
+    })
+    .on('html', {
+      element: e => {
+        e.setAttribute('lang', lang);
+      },
+    })
     .transform(page);
   // Kept by the service worker as the shell: revalidated, never private (server/pwa-lang.ts).
   return byLanguage(rewritten, undefined, true);

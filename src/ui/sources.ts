@@ -22,43 +22,72 @@ const PAUSE = 1500;
 /** The view drawn last: an older one draws nothing more, and reads nothing more. */
 let viewing = 0;
 
-const site = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const site = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
 
 export async function viewSources(): Promise<void> {
   const mine = ++viewing;
   const here = (): boolean => mine === viewing && /^#sources\b/.test(location.hash);
   const s = await getSession();
   if (s === 'away' || !here()) return;
-  if (s === 'down') { fatal(tx('common.serverDown')); return; }
-  if (!s.signedIn) { go(loginUrl(s).slice(1)); return; }
+  if (s === 'down') {
+    fatal(tx('common.serverDown'));
+    return;
+  }
+  if (!s.signedIn) {
+    go(loginUrl(s).slice(1));
+    return;
+  }
   document.title = `${tx('sources.title')} · ${tx('layout.appName')}`;
-  app.innerHTML = top(navLinks(s, 'account')) + `<main class="wrap narrow"><h1>${h('sources.title')}</h1>
+  app.innerHTML =
+    top(navLinks(s, 'account')) +
+    `<main class="wrap narrow"><h1>${h('sources.title')}</h1>
     <div class="card mt" id="sources"><p class="hint" role="status">${h('common.loading')}</p></div></main>${footer()}`;
   const box = $('#sources');
   let list: Line[];
-  try { list = (await api<SourcesView>('GET', '/sources')).recipes; }
-  catch (e) { if (here()) box.innerHTML = `<p class="err" role="alert">${esc((e as Error).message)}</p>`; return; }
+  try {
+    list = (await api<SourcesView>('GET', '/sources')).recipes;
+  } catch (e) {
+    if (here()) box.innerHTML = `<p class="err" role="alert">${esc((e as Error).message)}</p>`;
+    return;
+  }
   if (!here()) return;
   const cmp = new Intl.Collator(locale(lang())).compare;
   // One whose photo was taken, then removed: to read again.
-  for (const r of list) { const f = found.get(key(r)); if (f && 'taken' in f) found.delete(key(r)); }
+  for (const r of list) {
+    const f = found.get(key(r));
+    if (f && 'taken' in f) found.delete(key(r));
+  }
   list.sort((a, b) => cmp(a.title, b.title));
-  if (!list.length) { box.innerHTML = `<p class="lead">${h('sources.none')}</p>`; return; }
+  if (!list.length) {
+    box.innerHTML = `<p class="lead">${h('sources.none')}</p>`;
+    return;
+  }
 
   const state = (r: Line): string => {
     const f = found.get(key(r));
     if (!f) return '';
     if ('taken' in f) return `<small>✓ ${h('sources.taken')}</small>`;
     const no = `<button class="btn sm ghost" type="button" data-no aria-label="${h('sources.dismiss')} : ${esc(r.title)}" title="${h('sources.dismiss')}">×</button>`;
-    return 'photo' in f ? `<div class="found"><img src="${esc(f.photo)}" alt="" referrerpolicy="no-referrer"><div class="row"><button class="btn sm" type="button" data-take>${h('sources.take')}</button>${no}</div></div>`
+    return 'photo' in f
+      ? `<div class="found"><img src="${esc(f.photo)}" alt="" referrerpolicy="no-referrer"><div class="row"><button class="btn sm" type="button" data-take>${h('sources.take')}</button>${no}</div></div>`
       : `<small>${esc(f.say)}</small><div class="row">${f.refused ? `<a class="btn sm ghost" href="${esc(r.url)}" target="_blank" rel="noopener">${h('compare.openSource')}</a>` : ''}${no}</div>`;
   };
   /** Those still without a photo. */
   const without = (): number => list.filter(r => !('taken' in (found.get(key(r)) ?? {}))).length;
   const left = (): Line[] => list.filter(r => !found.has(key(r)));
   box.innerHTML = `<p id="count">${h('sources.count', { n: list.length })}</p><button class="btn" type="button" id="read">${h('sources.read')}</button>
-    <ul class="bulk review">${list.map(r => `<li data-id="${esc(r.id)}"><a href="#r=${encodeURIComponent(r.id)}">${esc(r.title)}</a>
-      <small><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(site(r.url))}</a> · <a href="#compare=${encodeURIComponent(r.id)}">${h('compare.link')}</a></small><div data-state aria-live="polite">${state(r)}</div></li>`).join('')}</ul>
+    <ul class="bulk review">${list
+      .map(
+        r => `<li data-id="${esc(r.id)}"><a href="#r=${encodeURIComponent(r.id)}">${esc(r.title)}</a>
+      <small><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(site(r.url))}</a> · <a href="#compare=${encodeURIComponent(r.id)}">${h('compare.link')}</a></small><div data-state aria-live="polite">${state(r)}</div></li>`,
+      )
+      .join('')}</ul>
     <div id="help"></div>`;
   const read = $<HTMLButtonElement>('#read');
   const say = (r: Line, html = state(r)): void => {
@@ -69,7 +98,16 @@ export async function viewSources(): Promise<void> {
   const rest = (): void => {
     read.hidden = !left().length;
     const help = $('#help');
-    if (!help.innerHTML && list.some(r => { const f = found.get(key(r)); return f && 'refused' in f && f.refused; })) { help.innerHTML = sendHelp(false); bindSendHelp(); }
+    if (
+      !help.innerHTML &&
+      list.some(r => {
+        const f = found.get(key(r));
+        return f && 'refused' in f && f.refused;
+      })
+    ) {
+      help.innerHTML = sendHelp(false);
+      bindSendHelp();
+    }
   };
   rest();
 
@@ -86,7 +124,14 @@ export async function viewSources(): Promise<void> {
         found.set(key(r), photoUrl ? { photo: photoUrl } : { say: tx('sources.noPhoto') });
       } catch (e) {
         // Popote itself did not answer: the source stays to be read.
-        if (!(e instanceof ApiError) || !e.code.startsWith('import.')) { if (here()) { say(r); toast((e as Error).message, 6000, true); read.disabled = false; } return; }
+        if (!(e instanceof ApiError) || !e.code.startsWith('import.')) {
+          if (here()) {
+            say(r);
+            toast((e as Error).message, 6000, true);
+            read.disabled = false;
+          }
+          return;
+        }
         found.set(key(r), { say: e.message, refused: browserMay(e) });
       }
       if (!here()) return;
@@ -97,7 +142,8 @@ export async function viewSources(): Promise<void> {
   };
   box.addEventListener('click', async e => {
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-take],[data-no]');
-    const r = b && list.find(x => x.id === b.closest<HTMLElement>('li')!.dataset.id), f = r && found.get(key(r));
+    const r = b && list.find(x => x.id === b.closest<HTMLElement>('li')!.dataset.id),
+      f = r && found.get(key(r));
     if (!b || !r || !f) return;
     const at = `/recipes/${encodeURIComponent(r.id)}`;
     b.disabled = true;
@@ -108,7 +154,8 @@ export async function viewSources(): Promise<void> {
         say(r);
       } else {
         await api('PUT', at + '/source/dismissed');
-        const li = b.closest('li')!, next = (li.nextElementSibling ?? li.previousElementSibling)?.querySelector<HTMLElement>('button,a');
+        const li = b.closest('li')!,
+          next = (li.nextElementSibling ?? li.previousElementSibling)?.querySelector<HTMLElement>('button,a');
         list = list.filter(x => x !== r);
         found.delete(key(r));
         li.remove();
@@ -116,6 +163,9 @@ export async function viewSources(): Promise<void> {
       }
       if (!list.length) box.innerHTML = `<p class="lead">${h('sources.none')}</p>`;
       else $('#count').textContent = without() ? tx('sources.count', { n: without() }) : '';
-    } catch (x) { toast((x as Error).message, 6000, true); b.disabled = false; }
+    } catch (x) {
+      toast((x as Error).message, 6000, true);
+      b.disabled = false;
+    }
   });
 }

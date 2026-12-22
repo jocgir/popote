@@ -20,11 +20,27 @@ export interface KeeperRecipe extends RecipeInput {
  * the key (lowercased) becomes the value. Recipe Keeper's French course names are the plural ones.
  */
 export const TAG_MERGES: Record<string, string> = {
-  'dessert': 'desserts', 'collation': 'collations', 'plat principal': 'plats principaux', 'entrée': 'entrées',
-  'accompagnement': 'accompagnements', 'breuvage': 'breuvages', 'petit-déjeuner': 'déjeuners', 'déjeuner': 'déjeuners',
-  'gâteau': 'gâteaux', 'tarte': 'tartes', 'biscuit': 'biscuits et galettes', 'biscuits': 'biscuits et galettes',
-  'barres': 'barres et carrés', 'carrés': 'barres et carrés', 'muffins': 'muffins et pains', 'sauces': 'sauces et tartinades',
-  'salade': 'salades', 'soupe': 'soupes', 'pain': 'pains', 'pouding': 'poudings', 'végétarien': 'végétariens'
+  dessert: 'desserts',
+  collation: 'collations',
+  'plat principal': 'plats principaux',
+  entrée: 'entrées',
+  accompagnement: 'accompagnements',
+  breuvage: 'breuvages',
+  'petit-déjeuner': 'déjeuners',
+  déjeuner: 'déjeuners',
+  gâteau: 'gâteaux',
+  tarte: 'tartes',
+  biscuit: 'biscuits et galettes',
+  biscuits: 'biscuits et galettes',
+  barres: 'barres et carrés',
+  carrés: 'barres et carrés',
+  muffins: 'muffins et pains',
+  sauces: 'sauces et tartinades',
+  salade: 'salades',
+  soupe: 'soupes',
+  pain: 'pains',
+  pouding: 'poudings',
+  végétarien: 'végétariens',
 };
 export const mergeTag = (t: string): string => TAG_MERGES[t.trim().toLocaleLowerCase()] ?? t.trim().toLocaleLowerCase();
 
@@ -40,7 +56,13 @@ const paragraphs = (html: string | null, gaps = false): string[] =>
 export function headingOf(line: string): string {
   if (!line || isHeading(line) || isAlternative(line)) return line;
   const letters = line.replace(/[^\p{L}]/gu, '');
-  if (letters.length >= 3 && line.length <= 40 && !/\d/.test(line) && letters === letters.toLocaleUpperCase() && letters !== letters.toLocaleLowerCase()) {
+  if (
+    letters.length >= 3 &&
+    line.length <= 40 &&
+    !/\d/.test(line) &&
+    letters === letters.toLocaleUpperCase() &&
+    letters !== letters.toLocaleLowerCase()
+  ) {
     const low = line.toLocaleLowerCase();
     return low.charAt(0).toLocaleUpperCase() + low.slice(1) + ':';
   }
@@ -62,24 +84,33 @@ export function keeperRecipe(block: string): KeeperRecipe | null {
   const courses = [...block.matchAll(/itemprop="recipeCourse">([\s\S]*?)<\/span>/g)].map(m => plain(m[1]));
   const keeperId = attr(block, 'recipeId')[0] || '';
   return {
-    keeperId, title,
+    keeperId,
+    title,
     servings,
     // A bare number is the servings; anything more (« 24 biscuits », « 6 à 8 ») is kept as the yield.
     yield: yieldText && !/^\d+(?:[.,]\d+)?$/.test(yieldText) ? yieldText.slice(0, LIMITS.yield) : null,
     prep: minutes(attr(block, 'prepTime')[0]),
     cook: minutes(attr(block, 'cookTime')[0]),
     ingredients: cleanLines(paragraphs(inner(block, 'recipeIngredients'), true).map(headingOf), LIMITS.ingredients, LIMITS.line, true),
-    steps: cleanSteps(paragraphs(inner(block, 'recipeDirections')).map(l => headingOf(l.replace(/^\s*\d+\s*[.)-]\s+/, ''))), LIMITS.steps, LIMITS.step),
+    steps: cleanSteps(
+      paragraphs(inner(block, 'recipeDirections')).map(l => headingOf(l.replace(/^\s*\d+\s*[.)-]\s+/, ''))),
+      LIMITS.steps,
+      LIMITS.step,
+    ),
     notes: paragraphs(inner(block, 'recipeNotes')).join('\n').slice(0, LIMITS.notes) || null,
     source: source ? source.slice(0, LIMITS.source) : null,
     sourceUrl,
     tags: cleanTags([...courses, ...attr(block, 'recipeCategory')].map(mergeTag)),
     rating: Number(attr(block, 'recipeRating')[0]) || 0,
     // The main photo first, then the others, each once.
-    photos: [...new Set([...block.matchAll(/<img\s+src="(images\/[^"]+)"/g)].map(m => plain(m[1])))]
+    photos: [...new Set([...block.matchAll(/<img\s+src="(images\/[^"]+)"/g)].map(m => plain(m[1])))],
   };
 }
 
 /** Every recipe of a Recipe Keeper recipes.html. */
 export const keeperRecipes = (html: string): KeeperRecipe[] =>
-  html.split(/<div class="recipe-details">/).slice(1).map(keeperRecipe).filter((r): r is KeeperRecipe => !!r);
+  html
+    .split(/<div class="recipe-details">/)
+    .slice(1)
+    .map(keeperRecipe)
+    .filter((r): r is KeeperRecipe => !!r);

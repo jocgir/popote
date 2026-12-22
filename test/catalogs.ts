@@ -18,4 +18,7 @@ export type UiKey = keyof typeof fr;
 export const UI_CATALOGS = { fr, en, es, pt, de, it, zh, ja, ru, ko, hi, ht };
 const ui = createI18n<UiKey>(UI_CATALOGS);
 /** The UI's tx() for a language. */
-export const uiText = (lang: Lang) => (key: UiKey, params?: Params): string => ui.t(lang, key, params);
+export const uiText =
+  (lang: Lang) =>
+  (key: UiKey, params?: Params): string =>
+    ui.t(lang, key, params);

@@ -15,7 +15,10 @@ import { photoAddress } from './photos.ts';
 import type { Env } from './types.ts';
 
 /** Recipes per page of a list, by default and at most; names alone (names=1); the home page's recent row. */
-export const PAGE = 48, MAX_PAGE = 100, MAX_NAMES = 1000, RECENT = 8;
+export const PAGE = 48,
+  MAX_PAGE = 100,
+  MAX_NAMES = 1000,
+  RECENT = 8;
 const inJson = 'IN (SELECT value FROM json_each(?))';
 const SHARED = '(SELECT COUNT(*) FROM recipe_shares s WHERE s.recipe_id=r.id) shared';
 
@@ -26,16 +29,26 @@ async function scope(env: Env, me: Account | null, at: Reach, raw: string | null
   if (!me) fail(401, 'account.loginRequired');
   if (f === 'mine') return { where: 'r.owner=?', binds: [me.id] };
   // Mine or shared with me: what I read but the public recipes of others.
-  const parts = ['r.owner=?'], binds: string[] = [me.id];
-  if (at.targets.length) { parts.push(`r.id IN (SELECT recipe_id FROM recipe_shares WHERE target ${inJson})`); binds.push(JSON.stringify(at.targets)); }
+  const parts = ['r.owner=?'],
+    binds: string[] = [me.id];
+  if (at.targets.length) {
+    parts.push(`r.id IN (SELECT recipe_id FROM recipe_shares WHERE target ${inJson})`);
+    binds.push(JSON.stringify(at.targets));
+  }
   const base = { where: `(${parts.join(' OR ')})`, binds };
   if (f === 'all') return base;
   if (f.startsWith('g:') && at.groups.includes(f.slice(2)))
-    return { where: `${base.where} AND r.id IN (SELECT recipe_id FROM recipe_shares WHERE group_id=?)`, binds: [...base.binds, f.slice(2)] };
+    return {
+      where: `${base.where} AND r.id IN (SELECT recipe_id FROM recipe_shares WHERE group_id=?)`,
+      binds: [...base.binds, f.slice(2)],
+    };
   if (f.startsWith('s:') && env.PL) {
     const g = await env.PL.prepare('SELECT group_id FROM families WHERE id=?').bind(f.slice(2)).first<{ group_id: string }>();
     if (g && at.groups.includes(g.group_id))
-      return { where: `${base.where} AND r.id IN (SELECT recipe_id FROM recipe_shares WHERE kind='family' AND target=?)`, binds: [...base.binds, f.slice(2)] };
+      return {
+        where: `${base.where} AND r.id IN (SELECT recipe_id FROM recipe_shares WHERE kind='family' AND target=?)`,
+        binds: [...base.binds, f.slice(2)],
+      };
   }
   return fail(400, 'list.badFilter');
 }
@@ -44,12 +57,24 @@ async function scope(env: Env, me: Account | null, at: Reach, raw: string | null
 async function filters(env: Env, me: Account, at: Reach, lang: Lang): Promise<FilterGroup[]> {
   if (!at.groups.length || !env.PL) return [];
   const { where, binds } = readable(me, at);
-  const used = (await env.DB.prepare(`SELECT DISTINCT s.target, s.group_id FROM recipe_shares s JOIN recipes r ON r.id=s.recipe_id
-    WHERE s.kind='family' AND s.group_id ${inJson} AND ${where}`).bind(JSON.stringify(at.groups), ...binds).all<{ target: string; group_id: string }>()).results;
-  const subs = used.length ? (await env.PL.prepare(`SELECT id, group_id, name FROM families WHERE id ${inJson} ORDER BY pos, name`)
-    .bind(JSON.stringify(used.map(u => u.target))).all<{ id: string; group_id: string; name: string }>()).results : [];
-  const names = await groupNames(env, at.groups), cmp = new Intl.Collator(locale(lang)).compare;
-  return at.groups.filter(g => names[g]).map(g => ({ id: g, name: names[g], subgroups: subs.filter(s => s.group_id === g).map(s => ({ id: s.id, name: s.name })) }))
+  const used = (
+    await env.DB.prepare(`SELECT DISTINCT s.target, s.group_id FROM recipe_shares s JOIN recipes r ON r.id=s.recipe_id
+    WHERE s.kind='family' AND s.group_id ${inJson} AND ${where}`)
+      .bind(JSON.stringify(at.groups), ...binds)
+      .all<{ target: string; group_id: string }>()
+  ).results;
+  const subs = used.length
+    ? (
+        await env.PL.prepare(`SELECT id, group_id, name FROM families WHERE id ${inJson} ORDER BY pos, name`)
+          .bind(JSON.stringify(used.map(u => u.target)))
+          .all<{ id: string; group_id: string; name: string }>()
+      ).results
+    : [];
+  const names = await groupNames(env, at.groups),
+    cmp = new Intl.Collator(locale(lang)).compare;
+  return at.groups
+    .filter(g => names[g])
+    .map(g => ({ id: g, name: names[g], subgroups: subs.filter(s => s.group_id === g).map(s => ({ id: s.id, name: s.name })) }))
     .sort((a, b) => cmp(a.name, b.name));
 }
 
@@ -60,25 +85,53 @@ export async function homeView(env: Env, req: Request, lang: Lang): Promise<Resp
   const filter = new URL(req.url).searchParams.get('filter');
   const { where, binds } = await scope(env, me, at, filter);
   // Per tag (and '' for no tag): how many, and the photo of the latest changed recipe that has one (else none).
-  const cats = (await env.DB.prepare(`WITH s AS (SELECT r.id, r.photo, r.updated FROM recipes r WHERE ${where}),
+  const cats = (
+    await env.DB.prepare(`WITH s AS (SELECT r.id, r.photo, r.updated FROM recipes r WHERE ${where}),
     t AS (SELECT COALESCE(rt.tag, '') tag, s.id, s.photo, s.updated FROM s LEFT JOIN recipe_tags rt ON rt.recipe_id=s.id),
     k AS (SELECT tag, id, photo, COUNT(*) OVER (PARTITION BY tag) n, ROW_NUMBER() OVER (PARTITION BY tag ORDER BY photo>0 DESC, updated DESC, id) i FROM t)
-    SELECT tag, n, id, photo FROM k WHERE i=1`).bind(...binds).all<{ tag: string; n: number; id: string; photo: number }>()).results;
+    SELECT tag, n, id, photo FROM k WHERE i=1`)
+      .bind(...binds)
+      .all<{ tag: string; n: number; id: string; photo: number }>()
+  ).results;
   const cmp = new Intl.Collator(locale(lang)).compare;
-  const categories: Category[] = cats.map(c => ({ tag: c.tag, count: c.n, photo: photoAddress(c) }))
+  const categories: Category[] = cats
+    .map(c => ({ tag: c.tag, count: c.n, photo: photoAddress(c) }))
     .sort((a, b) => (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || cmp(a.tag, b.tag));
-  const total = (await env.DB.prepare(`SELECT COUNT(*) n FROM recipes r WHERE ${where}`).bind(...binds).first<{ n: number }>())?.n || 0;
-  const recent = (await env.DB.prepare(`SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r ${CARD_JOIN} WHERE ${where} ORDER BY r.updated DESC, r.id DESC LIMIT ${RECENT}`)
-    .bind(lang, ...binds).all<CardRow>()).results;
-  const editable = await editableIds(env, recent.map(r => r.id), at);
-  return json({ filters: me ? await filters(env, me, at, lang) : [], categories, recent: recent.map(r => card(r, me, editable)), total } satisfies HomeView);
+  const total =
+    (
+      await env.DB.prepare(`SELECT COUNT(*) n FROM recipes r WHERE ${where}`)
+        .bind(...binds)
+        .first<{ n: number }>()
+    )?.n || 0;
+  const recent = (
+    await env.DB.prepare(
+      `SELECT ${CARD_COLUMNS}, ${SHARED} FROM recipes r ${CARD_JOIN} WHERE ${where} ORDER BY r.updated DESC, r.id DESC LIMIT ${RECENT}`,
+    )
+      .bind(lang, ...binds)
+      .all<CardRow>()
+  ).results;
+  const editable = await editableIds(
+    env,
+    recent.map(r => r.id),
+    at,
+  );
+  return json({
+    filters: me ? await filters(env, me, at, lang) : [],
+    categories,
+    recent: recent.map(r => card(r, me, editable)),
+    total,
+  } satisfies HomeView);
 }
 
 /** A page's place in a list: the last row's sort key and id, opaque to the page. */
 const encode = (k: (string | null)[]): string => btoa(encodeURIComponent(JSON.stringify(k)));
 function decode(c: string): [string, string] {
-  try { const v = JSON.parse(decodeURIComponent(atob(c))); if (Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'string')) return v as [string, string]; }
-  catch { /* below */ }
+  try {
+    const v = JSON.parse(decodeURIComponent(atob(c)));
+    if (Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'string')) return v as [string, string];
+  } catch {
+    /* below */
+  }
   return fail(400, 'list.badCursor');
 }
 
@@ -95,29 +148,48 @@ export async function listView(env: Env, req: Request, lang: Lang): Promise<Resp
   const at = await reach(env, me);
   const p = new URL(req.url).searchParams;
   const { where, binds } = await scope(env, me, at, p.get('filter'));
-  const conds = [where], vals: (string | number)[] = [...binds];
+  const conds = [where],
+    vals: (string | number)[] = [...binds];
   if (p.has('tag')) {
     const tag = p.get('tag') || '';
-    if (tag) { conds.push('r.id IN (SELECT recipe_id FROM recipe_tags WHERE tag=?)'); vals.push(tag); }
-    else conds.push('NOT EXISTS (SELECT 1 FROM recipe_tags t WHERE t.recipe_id=r.id)');
+    if (tag) {
+      conds.push('r.id IN (SELECT recipe_id FROM recipe_tags WHERE tag=?)');
+      vals.push(tag);
+    } else conds.push('NOT EXISTS (SELECT 1 FROM recipe_tags t WHERE t.recipe_id=r.id)');
   }
   const q = (p.get('q') || '').trim().slice(0, 60).toLocaleLowerCase();
-  if (q) { const found = search(q); conds.push(found.where); vals.push(...found.binds); }
+  if (q) {
+    const found = search(q);
+    conds.push(found.where);
+    vals.push(...found.binds);
+  }
   const recent = p.get('sort') === 'recent';
   const cursor = p.get('cursor');
   if (cursor) {
     const [k, id] = decode(cursor);
-    if (recent) { conds.push('(r.updated < ? OR (r.updated = ? AND r.id < ?))'); vals.push(k, k, id); }
-    else { conds.push(`(${TITLE} > ? COLLATE NOCASE OR (${TITLE} = ? COLLATE NOCASE AND r.id > ?))`); vals.push(k, k, id); }
+    if (recent) {
+      conds.push('(r.updated < ? OR (r.updated = ? AND r.id < ?))');
+      vals.push(k, k, id);
+    } else {
+      conds.push(`(${TITLE} > ? COLLATE NOCASE OR (${TITLE} = ? COLLATE NOCASE AND r.id > ?))`);
+      vals.push(k, k, id);
+    }
   }
-  const names = p.get('names') === '1', most = names ? MAX_NAMES : MAX_PAGE;
+  const names = p.get('names') === '1',
+    most = names ? MAX_NAMES : MAX_PAGE;
   const limit = Math.min(Math.max(Number(p.get('limit')) || (names ? MAX_NAMES : PAGE), 1), most);
   // By title in the reader's language: a translated recipe sorts by its translated title.
   const order = recent ? 'r.updated DESC, r.id DESC' : `${TITLE} COLLATE NOCASE, r.id`;
-  const read = async <T extends Pick<CardRow, 'id' | 'title' | 'updated'>>(columns: string): Promise<{ page: T[]; next: string | null }> => {
-    const rows = (await env.DB.prepare(`SELECT ${columns} FROM recipes r ${CARD_JOIN} WHERE ${conds.join(' AND ')} ORDER BY ${order} LIMIT ?`)
-      .bind(lang, ...vals, limit + 1).all<T>()).results;
-    const page = rows.slice(0, limit), last = page.at(-1);
+  const read = async <T extends Pick<CardRow, 'id' | 'title' | 'updated'>>(
+    columns: string,
+  ): Promise<{ page: T[]; next: string | null }> => {
+    const rows = (
+      await env.DB.prepare(`SELECT ${columns} FROM recipes r ${CARD_JOIN} WHERE ${conds.join(' AND ')} ORDER BY ${order} LIMIT ?`)
+        .bind(lang, ...vals, limit + 1)
+        .all<T>()
+    ).results;
+    const page = rows.slice(0, limit),
+      last = page.at(-1);
     return { page, next: rows.length > limit && last ? encode([recent ? last.updated : last.title, last.id]) : null };
   };
   if (names) {
@@ -126,7 +198,11 @@ export async function listView(env: Env, req: Request, lang: Lang): Promise<Resp
   }
   const { page, next } = await read<CardRow>(`${CARD_COLUMNS}, ${SHARED}`);
   // Which ones the reader may change, for the list's selection (src/ui/select.ts).
-  const editable = await editableIds(env, page.map(r => r.id), at);
+  const editable = await editableIds(
+    env,
+    page.map(r => r.id),
+    at,
+  );
   const out: ListView = { recipes: page.map(r => card(r, me, editable)), next };
   if (!cursor && me) out.filters = await filters(env, me, at, lang);
   return json(out);

@@ -28,7 +28,13 @@ import { placeOf, placeText, wireBrowse, openRecipe, slideIn, backOf, goBack } f
 async function shareDialog(r: Recipe, from: HTMLButtonElement): Promise<void> {
   from.disabled = true;
   let options: ShareGroup[];
-  try { options = await api<ShareGroup[]>('GET', '/share-options'); } catch (e) { toast((e as Error).message); from.disabled = false; return; }
+  try {
+    options = await api<ShareGroup[]>('GET', '/share-options');
+  } catch (e) {
+    toast((e as Error).message);
+    from.disabled = false;
+    return;
+  }
   from.disabled = false;
   const d = document.createElement('dialog');
   d.className = 'sdlg';
@@ -43,7 +49,9 @@ async function shareDialog(r: Recipe, from: HTMLButtonElement): Promise<void> {
   </form>`;
   document.body.append(d);
   wirePickers(d);
-  d.querySelector<HTMLButtonElement>('[data-link]')?.addEventListener('click', () => share(base() + '#r=' + encodeURIComponent(r.id), r.title));
+  d.querySelector<HTMLButtonElement>('[data-link]')?.addEventListener('click', () =>
+    share(base() + '#r=' + encodeURIComponent(r.id), r.title),
+  );
   d.addEventListener('close', () => d.remove());
   d.querySelector('form')!.addEventListener('submit', async e => {
     if ((e.submitter as HTMLButtonElement | null)?.value !== 'save') return;
@@ -53,7 +61,7 @@ async function shareDialog(r: Recipe, from: HTMLButtonElement): Promise<void> {
     try {
       await api('PUT', `/recipes/${encodeURIComponent(r.id)}/sharing`, {
         public: d.querySelector<HTMLInputElement>('#public')!.checked,
-        ...(options.length ? { readers: pickerValue('read', d), editors: pickerValue('edit', d) } : {})
+        ...(options.length ? { readers: pickerValue('read', d), editors: pickerValue('edit', d) } : {}),
       });
       d.close();
       toast(tx('recipe.shareSaved'));
@@ -68,65 +76,111 @@ async function shareDialog(r: Recipe, from: HTMLButtonElement): Promise<void> {
 
 /** How a version is marked, what is waiting, and what one may ask: « Translated automatically · See the original ». */
 function versionLine(r: Recipe, signedIn: boolean): string {
-  const v = r.version, id = encodeURIComponent(r.id);
+  const v = r.version,
+    id = encodeURIComponent(r.id);
   const page = langOf(lang());
   const parts: string[] = [];
   if (v.origin === 'machine') parts.push(`${h('version.machine')}${v.stale ? ` (${h('version.updating')})` : ''}`);
   if (v.origin === 'human') parts.push(v.review ? h('version.toReview') : h('version.reviewed'));
   if (v.origin !== 'original') parts.push(`<a href="#r=${id}&v=original">${h('version.seeOriginal', { lang: langName(v.original) })}</a>`);
   // Shown in the original on purpose (or by a reading language): the page's language, when there is one, is a click away.
-  else if (v.available.includes(page) && page !== v.original) parts.push(`<a href="#r=${id}&v=${page}">${h('version.seeIn', { lang: langName(page) })}</a>`);
+  else if (v.available.includes(page) && page !== v.original)
+    parts.push(`<a href="#r=${id}&v=${page}">${h('version.seeIn', { lang: langName(page) })}</a>`);
   if (v.origin !== 'original' && r.canEdit) parts.push(`<a href="#tr=${id}&l=${v.lang}">${h('version.correct')}</a>`);
   const waiting = v.pending.map((p: TranslationState) => `<li>${h(`version.${p.status}`, { lang: langName(p.lang) })}</li>`).join('');
   // Not in a language the reader reads, nor translated into theirs yet: the offer, in their language.
-  const offer = !v.readable && signedIn && !v.available.includes(page) && !v.pending.some(p => p.lang === page)
-    ? `<p class="notice tr-offer">${h('version.writtenIn', { lang: langName(v.original) })} <button class="btn sm" data-tr="${page}">${h('version.translateInto', { lang: langName(page) })}</button></p>` : '';
+  const offer =
+    !v.readable && signedIn && !v.available.includes(page) && !v.pending.some(p => p.lang === page)
+      ? `<p class="notice tr-offer">${h('version.writtenIn', { lang: langName(v.original) })} <button class="btn sm" data-tr="${page}">${h('version.translateInto', { lang: langName(page) })}</button></p>`
+      : '';
   // « Translate into … »: the languages it is not in yet, for anyone signed in who reads it.
   const others = LANGS.filter(l => !v.available.includes(l) && !v.pending.some(p => p.lang === l));
-  const menu = signedIn && others.length ? `<details class="tr-menu"><summary>${h('version.translateMenu')}</summary><div class="row">${
-    others.map(l => `<button class="btn sm ghost" data-tr="${l}" lang="${l}">${esc(langName(l))}</button>`).join('')}</div></details>` : '';
-  const versions = v.available.length > 1 ? `<span class="tr-langs">${v.available.filter(l => l !== v.lang)
-    .map(l => `<a href="#r=${id}&v=${l === v.original ? 'original' : l}" lang="${l}">${esc(langName(l))}</a>`).join(' · ')}</span>` : '';
+  const menu =
+    signedIn && others.length
+      ? `<details class="tr-menu"><summary>${h('version.translateMenu')}</summary><div class="row">${others
+          .map(l => `<button class="btn sm ghost" data-tr="${l}" lang="${l}">${esc(langName(l))}</button>`)
+          .join('')}</div></details>`
+      : '';
+  const versions =
+    v.available.length > 1
+      ? `<span class="tr-langs">${v.available
+          .filter(l => l !== v.lang)
+          .map(l => `<a href="#r=${id}&v=${l === v.original ? 'original' : l}" lang="${l}">${esc(langName(l))}</a>`)
+          .join(' · ')}</span>`
+      : '';
   return `<div class="version">${parts.length ? `<p class="tr-mark">${parts.join(' · ')}</p>` : ''}${offer}${waiting ? `<ul class="tr-wait">${waiting}</ul>` : ''}${
-    menu || versions ? `<div class="tr-more">${versions}${menu}</div>` : ''}</div>`;
+    menu || versions ? `<div class="tr-more">${versions}${menu}</div>` : ''
+  }</div>`;
 }
 
 /** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
 const ingredients = (lines: Ingredient[], factor: number, lang: Lang): string => {
   let n = 0;
-  const render = (items: IngredientItem[]): string => items.map(it =>
-    it.kind === 'gap' ? '<li class="gap" aria-hidden="true"></li>'
-    : it.kind === 'heading' ? `<li class="hd">${esc(headingText(it.text))}</li>`
-    : it.kind === 'choice' ? `<li class="choice"><ul>${it.options.map((o, k) =>
-        (k ? `<li class="or">${esc(it.or[k - 1])}</li>` : '') + render(o)).join('')}</ul></li>`
-    : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(it.measure && typeof it.measure !== 'string' ? formatIngredient(it.measure, factor, lang) : scaleLine(it.text, factor))}</span></label></li>`).join('');
+  const render = (items: IngredientItem[]): string =>
+    items
+      .map(it =>
+        it.kind === 'gap'
+          ? '<li class="gap" aria-hidden="true"></li>'
+          : it.kind === 'heading'
+            ? `<li class="hd">${esc(headingText(it.text))}</li>`
+            : it.kind === 'choice'
+              ? `<li class="choice"><ul>${it.options
+                  .map((o, k) => (k ? `<li class="or">${esc(it.or[k - 1])}</li>` : '') + render(o))
+                  .join('')}</ul></li>`
+              : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(it.measure && typeof it.measure !== 'string' ? formatIngredient(it.measure, factor, lang) : scaleLine(it.text, factor))}</span></label></li>`,
+      )
+      .join('');
   return render(ingredientItems(lines));
 };
 /** The steps, numbered; a heading starts a new section and its own numbering. */
 const steps = (lines: string[]): string => {
-  let html = '', open = false, n = 0;
+  let html = '',
+    open = false,
+    n = 0;
   for (const l of lines) {
-    if (isHeading(l)) { if (open) html += '</ol>'; html += `<h3 class="sec">${esc(headingText(l))}</h3>`; open = false; continue; }
-    if (!open) { html += '<ol class="steps">'; open = true; }
+    if (isHeading(l)) {
+      if (open) html += '</ol>';
+      html += `<h3 class="sec">${esc(headingText(l))}</h3>`;
+      open = false;
+      continue;
+    }
+    if (!open) {
+      html += '<ol class="steps">';
+      open = true;
+    }
     html += `<li data-step="${n++}" tabindex="0">${esc(l)}</li>`;
   }
   return html + (open ? '</ol>' : '');
 };
 /** Text with web addresses made links, and line breaks kept. */
-const rich = (s: string): string => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g, '<br>');
+const rich = (s: string): string =>
+  esc(s)
+    .replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)
+    .replace(/\n/g, '<br>');
 
 let wake: WakeLockSentinel | null = null;
 async function cookMode(on: boolean): Promise<void> {
   document.body.classList.toggle('cook', on);
   $('#cook')?.setAttribute('aria-pressed', String(on));
   if (on) {
-    try { wake = await navigator.wakeLock?.request('screen') || null; } catch { wake = null; }
+    try {
+      wake = (await navigator.wakeLock?.request('screen')) || null;
+    } catch {
+      wake = null;
+    }
     toast(tx(wake ? 'recipe.cookOnAwake' : 'recipe.cookOn'));
-  } else { await wake?.release().catch(() => {}); wake = null; }
+  } else {
+    await wake?.release().catch(() => {});
+    wake = null;
+  }
 }
 // Leaving the recipe leaves cooking mode; coming back to the tab asks for the screen again.
-addEventListener('hashchange', () => { if (document.body.classList.contains('cook')) cookMode(false); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) cookMode(true); });
+addEventListener('hashchange', () => {
+  if (document.body.classList.contains('cook')) void cookMode(false);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) void cookMode(true);
+});
 
 /** The recipe page's content, before it is wired: also drawn beside the page while swiping to it (src/ui/browse.ts). */
 function recipeMain(r: Recipe, session: SessionView | null): string {
@@ -134,26 +188,45 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
   const rlang: Lang = r.lang ?? langOf(lang());
   // Back to the list it was opened from, on the line of its tags (no line of its own).
   const back = backOf(r.id);
-  const times = [r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '', r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
-    r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : ''].join('');
-  const by = [h('recipe.by', { author: r.author }), r.parent ? h('recipe.adaptedFrom', { title: r.parent.title, author: r.parent.author }).replace(/<b>(.*?)<\/b>/, `<a href="#r=${encodeURIComponent(r.parent.id)}">$1</a>`) : ''].filter(Boolean).join(' · ');
+  const times = [
+    r.prep ? `<span>${h('recipe.prep')} <b>${esc(duration(r.prep))}</b></span>` : '',
+    r.cook ? `<span>${h('recipe.cook')} <b>${esc(duration(r.cook))}</b></span>` : '',
+    r.prep && r.cook ? `<span>${h('recipe.total')} <b>${esc(duration(r.prep + r.cook))}</b></span>` : '',
+  ].join('');
+  const by = [
+    h('recipe.by', { author: r.author }),
+    r.parent
+      ? h('recipe.adaptedFrom', { title: r.parent.title, author: r.parent.author }).replace(
+          /<b>(.*?)<\/b>/,
+          `<a href="#r=${encodeURIComponent(r.parent.id)}">$1</a>`,
+        )
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const actions = [
     `<button class="btn" id="cook" aria-pressed="false">${h('recipe.cookMode')}</button>`,
     r.canEdit ? `<a class="btn ghost" href="#edit=${encodeURIComponent(r.id)}">${h('recipe.edit')}</a>` : '',
     session?.email ? `<button class="btn ghost" id="copy">${h(r.mine ? 'recipe.duplicate' : 'recipe.myVersion')}</button>` : '',
     // The owner chooses whom it is shared with right here (the dialog also sends a public recipe's link); a reader
     // of a public recipe sends its link.
-    r.mine ? `<button class="btn ghost" id="shareWith">${h('recipe.shareSettings')}</button>`
-      : r.public ? `<button class="btn ghost" id="share">${h('recipe.share')}</button>` : '',
-    `<button class="btn ghost" id="print">${h('recipe.print')}</button>`
+    r.mine
+      ? `<button class="btn ghost" id="shareWith">${h('recipe.shareSettings')}</button>`
+      : r.public
+        ? `<button class="btn ghost" id="share">${h('recipe.share')}</button>`
+        : '',
+    `<button class="btn ghost" id="print">${h('recipe.print')}</button>`,
   ].join('');
   // Who reads it and who may edit it: everything for the owner, else what the reader's own groups have.
   const sharedWith = [
     r.mine && r.public ? h('recipe.whoPublic') : '',
     r.readers.length ? h('recipe.whoRead', { list: shareList(r.readers) }) : '',
     r.editors.length ? h('recipe.whoEdit', { list: shareList(r.editors) }) : '',
-    r.mine && !r.public && !r.readers.length && !r.editors.length ? h('recipe.whoPrivate') : ''
-  ].filter(Boolean).map(p => `<p>${p}</p>`).join('');
+    r.mine && !r.public && !r.readers.length && !r.editors.length ? h('recipe.whoPrivate') : '',
+  ]
+    .filter(Boolean)
+    .map(p => `<p>${p}</p>`)
+    .join('');
 
   return `<main class="wrap recipe">
     <div class="rhead${r.photos.length ? '' : ' nophoto'}">
@@ -169,9 +242,15 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
     <button class="btn exit" id="exit">${h('recipe.cookExit')}</button>
     <div class="rbody">
       <section class="card ing"><div class="row between"><h2>${h('recipe.ingredients')}</h2>
-        ${r.servings ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
+        ${
+          r.servings
+            ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
           <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(r.servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></label>
-          <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>` : r.yield ? `<span class="hint">${esc(r.yield)}</span>` : ''}</div>
+          <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>`
+            : r.yield
+              ? `<span class="hint">${esc(r.yield)}</span>`
+              : ''
+        }</div>
         <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')} <button type="button" class="relink" id="srvReset">${h('recipe.servingsReset', { n: r.servings || 0, count: servingsText(r.servings || 0) })}</button></p>
         ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1, rlang)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
       <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
@@ -197,15 +276,19 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   // A neighbour fetched beforehand (below) is drawn at once: no empty page between two recipes.
   const early = version ? undefined : ahead.get(id);
   ahead.clear();
-  try { r = (early && await early) || await api<Recipe>('GET', path); }
-  catch (e) {
+  try {
+    r = (early && (await early)) || (await api<Recipe>('GET', path));
+  } catch (e) {
     // Not shared with this browser: logging in may be all it takes.
     if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
-      app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('recipe.loginToSee')}</h2>
+      app.innerHTML =
+        top(navLinks(session)) +
+        `<main class="wrap narrow"><div class="card center"><h2>${h('recipe.loginToSee')}</h2>
         <p class="hint">${h('recipe.loginToSeeHint')}</p><a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a></div></main>${footer()}`;
       return;
     }
-    fatal((e as Error).message, navLinks(session)); return;
+    fatal((e as Error).message, navLinks(session));
+    return;
   }
   document.title = `${r.title} · ${tx('layout.appName')}`;
   let servings = r.servings;
@@ -214,24 +297,44 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
 
-  for (const b of $$<HTMLButtonElement>('[data-photo]', $('main'))) b.onclick = () => openPhotos(r.photos, Number(b.dataset.photo), r.title);
+  for (const b of $$<HTMLButtonElement>('[data-photo]', $('main')))
+    b.onclick = () => openPhotos(r.photos, Number(b.dataset.photo), r.title);
 
   // The previous and next recipes of the list it was opened from: buttons, arrow keys (Home and End for its first and last), swipes (src/ui/browse.ts).
   slideIn($('main'));
   const backLink = $<HTMLAnchorElement>('[data-back]');
-  if (backLink) backLink.onclick = e => { const b = backOf(r.id); if (b) { e.preventDefault(); goBack(b); } };
+  if (backLink)
+    backLink.onclick = e => {
+      const b = backOf(r.id);
+      if (b) {
+        e.preventDefault();
+        goBack(b);
+      }
+    };
   void placeOf(r.id).then(p => {
     const nav = $('#rnav');
     if (!p || !nav || (!p.prev && !p.next) || !location.hash.includes(encodeURIComponent(r.id))) return;
     const btn = (id: string, n: typeof p.prev, label: string, mark: string): string =>
       `<button class="ib" id="${id}" ${n ? '' : 'disabled'} aria-label="${esc(label)}" title="${esc(n?.title ? `${label} : ${n.title}` : label)}">${mark}</button>`;
-    nav.innerHTML = btn('rprev', p.prev, tx('recipe.prev'), '‹') + `<span>${placeText(p.index, p.total)}</span>` + btn('rnext', p.next, tx('recipe.next'), '›');
+    nav.innerHTML =
+      btn('rprev', p.prev, tx('recipe.prev'), '‹') +
+      `<span>${placeText(p.index, p.total)}</span>` +
+      btn('rnext', p.next, tx('recipe.next'), '›');
     nav.hidden = false;
-    $('#rprev').onclick = () => { if (p.prev) openRecipe(p.prev.id, 'prev'); };
-    $('#rnext').onclick = () => { if (p.next) openRecipe(p.next.id, 'next'); };
+    $('#rprev').onclick = () => {
+      if (p.prev) openRecipe(p.prev.id, 'prev');
+    };
+    $('#rnext').onclick = () => {
+      if (p.next) openRecipe(p.next.id, 'next');
+    };
     // The neighbours fetched now, so the next one shows at once; on a touch screen, also drawn as they will look,
     // ready beside the page before the finger moves.
-    for (const n of [p.prev, p.next]) if (n && !ahead.has(n.id)) ahead.set(n.id, api<Recipe>('GET', '/recipes/' + encodeURIComponent(n.id)).catch(() => null));
+    for (const n of [p.prev, p.next])
+      if (n && !ahead.has(n.id))
+        ahead.set(
+          n.id,
+          api<Recipe>('GET', '/recipes/' + encodeURIComponent(n.id)).catch(() => null),
+        );
     const peek = async (id: string): Promise<string | null> => {
       const x = await (ahead.get(id) ?? Promise.resolve(null));
       return x ? recipeMain(x, session) : null;
@@ -241,8 +344,13 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
 
   // Servings: the ingredients follow, ticks kept.
   const redrawIngredients = (): void => {
-    const list = $('#ings'); if (!list) return;
-    const ticked = new Set($$<HTMLInputElement>('[data-ing]', list).filter(c => c.checked).map(c => c.dataset.ing));
+    const list = $('#ings');
+    if (!list) return;
+    const ticked = new Set(
+      $$<HTMLInputElement>('[data-ing]', list)
+        .filter(c => c.checked)
+        .map(c => c.dataset.ing),
+    );
     list.innerHTML = ingredients(r.ingredients, factor(), rlang);
     for (const c of $$<HTMLInputElement>('[data-ing]', list)) c.checked = ticked.has(c.dataset.ing);
     // The box is rewritten only when the change came from elsewhere, not under the fingers of someone typing in it.
@@ -252,71 +360,126 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
     $('#scaled').hidden = factor() === 1;
   };
   const reset = $('#srvReset');
-  if (reset) reset.onclick = () => { servings = r.servings; const box = $<HTMLInputElement>('#srv'); if (box) box.value = servingsText(servings || 0); redrawIngredients(); };
-  for (const b of $$<HTMLButtonElement>('[data-srv]')) b.onclick = () => {
-    if (!servings || !r.servings) return;
-    const step = servings < 2 || (servings <= 2 && b.dataset.srv === '-1') ? 0.5 : 1;
-    servings = Math.max(0.5, Math.min(1000, servings + Number(b.dataset.srv) * step));
-    redrawIngredients();
-  };
+  if (reset)
+    reset.onclick = () => {
+      servings = r.servings;
+      const box = $<HTMLInputElement>('#srv');
+      if (box) box.value = servingsText(servings || 0);
+      redrawIngredients();
+    };
+  for (const b of $$<HTMLButtonElement>('[data-srv]'))
+    b.onclick = () => {
+      if (!servings || !r.servings) return;
+      const step = servings < 2 || (servings <= 2 && b.dataset.srv === '-1') ? 0.5 : 1;
+      servings = Math.max(0.5, Math.min(1000, servings + Number(b.dataset.srv) * step));
+      redrawIngredients();
+    };
   // Or typed: « 40 », « 2,5 ». Anything else is ignored while typing and put back when leaving the box.
   const box = $<HTMLInputElement>('#srv');
   if (box) {
     box.oninput = () => {
       const n = Number(box.value.trim().replace(',', '.'));
-      if (box.value.trim() && Number.isFinite(n) && n > 0 && n <= 1000) { servings = n; redrawIngredients(); }
+      if (box.value.trim() && Number.isFinite(n) && n > 0 && n <= 1000) {
+        servings = n;
+        redrawIngredients();
+      }
     };
-    box.onchange = box.onblur = () => { box.value = servingsText(servings || 0); };
+    box.onchange = box.onblur = () => {
+      box.value = servingsText(servings || 0);
+    };
     box.onfocus = () => box.select();
-    box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+    box.onkeydown = e => {
+      if (e.key === 'Enter') box.blur();
+    };
   }
   // A step is ticked off by a click (or Enter / Space), to keep one's place.
-  const tick = (li: HTMLElement): void => { li.classList.toggle('done'); };
+  const tick = (li: HTMLElement): void => {
+    li.classList.toggle('done');
+  };
   for (const li of $$<HTMLElement>('[data-step]')) {
-    li.onclick = e => { if (!(e.target as Element).closest('a')) tick(li); };
-    li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tick(li); } };
+    li.onclick = e => {
+      if (!(e.target as Element).closest('a')) tick(li);
+    };
+    li.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        tick(li);
+      }
+    };
   }
   $('#cook').onclick = () => cookMode(!document.body.classList.contains('cook'));
   $('#exit').onclick = () => cookMode(false);
   $('#print').onclick = () => print();
-  const shareBtn = $('#share'); if (shareBtn) shareBtn.onclick = () => share(base() + '#r=' + encodeURIComponent(r.id), r.title);
-  const shareWith = $<HTMLButtonElement>('#shareWith'); if (shareWith) shareWith.onclick = () => shareDialog(r, shareWith);
+  const shareBtn = $('#share');
+  if (shareBtn) shareBtn.onclick = () => share(base() + '#r=' + encodeURIComponent(r.id), r.title);
+  const shareWith = $<HTMLButtonElement>('#shareWith');
+  if (shareWith) shareWith.onclick = () => shareDialog(r, shareWith);
   const copyBtn = $<HTMLButtonElement>('#copy');
-  if (copyBtn) copyBtn.onclick = async () => {
-    copyBtn.disabled = true;
-    try { const c = await api<Created>('POST', `/recipes/${encodeURIComponent(r.id)}/copy`); toast(tx('recipe.copied')); go('edit=' + encodeURIComponent(c.id)); }
-    catch (e) { toast((e as Error).message); copyBtn.disabled = false; }
-  };
+  if (copyBtn)
+    copyBtn.onclick = async () => {
+      copyBtn.disabled = true;
+      try {
+        const c = await api<Created>('POST', `/recipes/${encodeURIComponent(r.id)}/copy`);
+        toast(tx('recipe.copied'));
+        go('edit=' + encodeURIComponent(c.id));
+      } catch (e) {
+        toast((e as Error).message);
+        copyBtn.disabled = false;
+      }
+    };
   // Asking for a translation: queued first, made in a moment; the page follows until it is there.
-  for (const b of $$<HTMLButtonElement>('[data-tr]')) b.onclick = async () => {
-    b.disabled = true;
-    const l = b.dataset.tr as Lang;
-    try { await api('POST', `/recipes/${encodeURIComponent(r.id)}/translate`, { lang: l }); toast(tx('version.asked', { lang: langName(l) })); follow(r, l); }
-    catch (e) { toast((e as Error).message); b.disabled = false; }
-  };
+  for (const b of $$<HTMLButtonElement>('[data-tr]'))
+    b.onclick = async () => {
+      b.disabled = true;
+      const l = b.dataset.tr as Lang;
+      try {
+        await api('POST', `/recipes/${encodeURIComponent(r.id)}/translate`, { lang: l });
+        toast(tx('version.asked', { lang: langName(l) }));
+        follow(r, l);
+      } catch (e) {
+        toast((e as Error).message);
+        b.disabled = false;
+      }
+    };
   // A translation on its way into the page's language (or one asked here): the page checks back until it is made.
   if (r.version.pending.some(p => p.lang === langOf(lang()) && p.status !== 'failed' && p.status !== 'tomorrow')) follow(r, langOf(lang()));
   const del = $<HTMLButtonElement>('#del');
-  if (del) del.onclick = async () => {
-    del.disabled = true;
-    try { await api('DELETE', '/recipes/' + encodeURIComponent(r.id)); toast(tx('recipe.deleted')); go(''); }
-    catch (e) { toast((e as Error).message); del.disabled = false; }
-  };
+  if (del)
+    del.onclick = async () => {
+      del.disabled = true;
+      try {
+        await api('DELETE', '/recipes/' + encodeURIComponent(r.id));
+        toast(tx('recipe.deleted'));
+        go('');
+      } catch (e) {
+        toast((e as Error).message);
+        del.disabled = false;
+      }
+    };
 }
 
 /** Checks back every few seconds, for two minutes at most, then shows the translation once it is made. */
 let following = 0;
 function follow(r: Recipe, l: Lang): void {
-  const mine = ++following, hash = location.hash;
+  const mine = ++following,
+    hash = location.hash;
   let n = 0;
   const tick = async (): Promise<void> => {
     if (mine !== following || location.hash !== hash || ++n > 30) return;
     try {
       const now = await api<Recipe>('GET', `/recipes/${encodeURIComponent(r.id)}?v=${l}`);
-      if (now.version.available.includes(l)) { go(`r=${encodeURIComponent(r.id)}&v=${l === now.version.original ? 'original' : l}`); return; }
+      if (now.version.available.includes(l)) {
+        go(`r=${encodeURIComponent(r.id)}&v=${l === now.version.original ? 'original' : l}`);
+        return;
+      }
       const p = now.version.pending.find(x => x.lang === l);
-      if (!p || p.status === 'failed' || p.status === 'tomorrow') { viewRecipe(r.id, new URLSearchParams(hash.slice(1)).get('v')); return; }
-    } catch { return; }
+      if (!p || p.status === 'failed' || p.status === 'tomorrow') {
+        void viewRecipe(r.id, new URLSearchParams(hash.slice(1)).get('v'));
+        return;
+      }
+    } catch {
+      return;
+    }
     setTimeout(tick, 4000);
   };
   setTimeout(tick, 3000);

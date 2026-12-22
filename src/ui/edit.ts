@@ -1,7 +1,7 @@
 // Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photos
 // (src/ui/photoedit.ts), its fields, and, for its owner, whom it is shared with (groups, families, people; everyone when public;
 // or nobody) and who may also edit it. One of its editors changes its content only.
-import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup, ShareTarget } from '../../shared/api.ts';
+import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
 import { photoEditor } from './photoedit.ts';
 import { $, app, esc, toast, val } from './dom.ts';
@@ -28,27 +28,45 @@ const text = (id: string, value: string | number | null | undefined, max: number
 /** A recipe the bookmarklet sent, for the next new recipe's form. */
 let sent: ImportedRecipe | null = null;
 /** Opens the editor filled with a recipe read elsewhere, to check before saving; no way back to the page it came by. */
-export function editSent(d: ImportedRecipe): void { sent = d; location.replace('#new'); }
+export function editSent(d: ImportedRecipe): void {
+  sent = d;
+  location.replace('#new');
+}
 
 export async function viewEdit(id: string | null): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
   if (s === 'down' || !s.email) {
     const session = s === 'down' ? null : s;
-    app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('edit.loginFirst')}</h2>
+    app.innerHTML =
+      top(navLinks(session)) +
+      `<main class="wrap narrow"><div class="card center"><h2>${h('edit.loginFirst')}</h2>
       ${session?.enabled && session.login ? `<a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a>` : ''}</div></main>${footer()}`;
     return;
   }
   let r: Partial<Recipe> = { readers: [], editors: [], public: false, author: s.name || '', mine: true };
   if (id) {
     // The original, never a translation: the editor changes what the recipe says.
-    try { r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id) + '?v=original'); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
-    if (!r.canEdit) { fatal(tx('edit.notYours'), navLinks(s)); return; }
+    try {
+      r = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id) + '?v=original');
+    } catch (e) {
+      fatal((e as Error).message, navLinks(s));
+      return;
+    }
+    if (!r.canEdit) {
+      fatal(tx('edit.notYours'), navLinks(s));
+      return;
+    }
   }
   // The owner's groups, with their families and people, for the sharing pickers; an editor does not choose them.
   let options: ShareGroup[] = [];
   if (r.mine && s.groups.length) {
-    try { options = await api<ShareGroup[]>('GET', '/share-options'); } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+    try {
+      options = await api<ShareGroup[]>('GET', '/share-options');
+    } catch (e) {
+      fatal((e as Error).message, navLinks(s));
+      return;
+    }
   }
   // The categories to choose from, as they are now (another tab may have added some).
   await loadTags(true);
@@ -59,12 +77,18 @@ export async function viewEdit(id: string | null): Promise<void> {
 function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[]): void {
   const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : langOf(uiLang()));
   const owner = !!r.mine;
-  app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow"><h1>${h(id ? 'edit.titleEdit' : 'edit.titleNew')}</h1>
+  app.innerHTML =
+    top(navLinks(s)) +
+    `<main class="wrap narrow"><h1>${h(id ? 'edit.titleEdit' : 'edit.titleNew')}</h1>
     ${owner ? '' : `<p class="hint">${h('edit.asEditor', { author: r.author || '' })}</p>`}
-    ${id ? '' : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
+    ${
+      id
+        ? ''
+        : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
       <form class="copy mt" id="impForm"><input type="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" required>
       <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p><div id="impHelp"></div>
-      <p class="hint">${importLinks()}</p></div>`}
+      <p class="hint">${importLinks()}</p></div>`
+    }
     <form class="card mt" id="form" novalidate>
       ${field('title', h('edit.title'), text('title', r.title, LIMITS.title, 'required autocomplete="off"'))}
       ${field('summary', h('edit.summary'), `<textarea id="summary" maxlength="${LIMITS.summary}" rows="2">${esc(r.summary ?? '')}</textarea>`)}
@@ -111,11 +135,18 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     tags.offer([...apply, ...suggest].filter(t => !r.dismissed?.includes(t)).slice(0, 6));
   };
   let later: ReturnType<typeof setTimeout> | undefined;
-  const offerSoon = (): void => { clearTimeout(later); later = setTimeout(() => { if (form.isConnected) offer(); }, 400); };
+  const offerSoon = (): void => {
+    clearTimeout(later);
+    later = setTimeout(() => {
+      if (form.isConnected) offer();
+    }, 400);
+  };
   const form = $<HTMLFormElement>('#form');
   for (const on of ['input', 'change']) form.addEventListener(on, offerSoon);
   // Rows removed or pasted are clicks.
-  form.addEventListener('click', e => { if ((e.target as Element).closest('#ingredients button, #pasteAdd')) offerSoon(); });
+  form.addEventListener('click', e => {
+    if ((e.target as Element).closest('#ingredients button, #pasteAdd')) offerSoon();
+  });
   offer();
   $('#pasteAdd').onclick = () => {
     const box = $<HTMLTextAreaElement>('#pasteText');
@@ -127,8 +158,14 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
 
   // Importing: the form is filled with what the page holds, to review before saving.
   const fill = (d: ImportedRecipe): void => {
-    const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v); };
-    if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
+    const set = (k: string, v: unknown) => {
+      const el = $<HTMLInputElement>('#' + k);
+      if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v);
+    };
+    if (d.lang) {
+      langBox.value = d.lang;
+      ing.setLang(d.lang);
+    }
     for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'source', 'sourceUrl'] as const) set(k, d[k]);
     // No existing category found for it: those already chosen stay.
     if (Array.isArray(d.tags) && d.tags.length) tags.set(d.tags);
@@ -138,49 +175,93 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     toast(tx('edit.imported'));
     $('#title').focus();
   };
-  if (!id && sent) { const d = sent; sent = null; fill(d); }
+  if (!id && sent) {
+    const d = sent;
+    sent = null;
+    fill(d);
+  }
   const impForm = $<HTMLFormElement>('#impForm');
-  if (impForm) impForm.onsubmit = async e => {
-    e.preventDefault();
-    const btn = $<HTMLButtonElement>('#impBtn'); btn.disabled = true; btn.textContent = tx('edit.importing'); $('#impErr').textContent = ''; $('#impHelp').innerHTML = '';
-    try {
-      const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }), box = $('#impHelp');
-      if (!d.similar) fill(d);
-      else {
-        box.innerHTML = `<p class="mt" role="status">${looksLike(d.similar)}</p>${similarButtons(d.similar)}`;
-        bindSimilar(box, d.similar, d.sourceUrl, () => { box.innerHTML = ''; fill(d); });
+  if (impForm)
+    impForm.onsubmit = async e => {
+      e.preventDefault();
+      const btn = $<HTMLButtonElement>('#impBtn');
+      btn.disabled = true;
+      btn.textContent = tx('edit.importing');
+      $('#impErr').textContent = '';
+      $('#impHelp').innerHTML = '';
+      try {
+        const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }),
+          box = $('#impHelp');
+        if (!d.similar) fill(d);
+        else {
+          box.innerHTML = `<p class="mt" role="status">${looksLike(d.similar)}</p>${similarButtons(d.similar)}`;
+          bindSimilar(box, d.similar, d.sourceUrl, () => {
+            box.innerHTML = '';
+            fill(d);
+          });
+        }
+      } catch (x) {
+        $('#impErr').textContent = (x as Error).message;
+        // The bookmarklet sends the page from the person's browser.
+        if (browserMay(x)) {
+          $('#impHelp').innerHTML = sendHelp(false);
+          bindSendHelp();
+        }
       }
-    } catch (x) {
-      $('#impErr').textContent = (x as Error).message;
-      // The bookmarklet sends the page from the person's browser.
-      if (browserMay(x)) { $('#impHelp').innerHTML = sendHelp(false); bindSendHelp(); }
-    }
-    btn.disabled = false; btn.textContent = tx('edit.importButton');
-  };
+      btn.disabled = false;
+      btn.textContent = tx('edit.importButton');
+    };
 
   form.onsubmit = async e => {
     e.preventDefault();
-    if (!val('#title').trim()) { $('#err').textContent = tx('edit.titleRequired'); $('#title').focus(); return; }
+    if (!val('#title').trim()) {
+      $('#err').textContent = tx('edit.titleRequired');
+      $('#title').focus();
+      return;
+    }
     // Text left in the categories is neither chosen nor created: say so rather than lose it or make a category of it.
-    if (tags.pending()) { $('#err').textContent = tx('edit.tagsPending', { name: tags.pending() }); tags.focus(); return; }
+    if (tags.pending()) {
+      $('#err').textContent = tx('edit.tagsPending', { name: tags.pending() });
+      tags.focus();
+      return;
+    }
     const lines = ing.value();
-    if ('error' in lines) { $('#err').textContent = lines.error; lines.field.focus(); return; }
+    if ('error' in lines) {
+      $('#err').textContent = lines.error;
+      lines.field.focus();
+      return;
+    }
     const body: RecipeInput = {
-      title: val('#title'), summary: val('#summary'), servings: val('#servings'), yield: val('#yield'),
-      prep: val('#prep'), cook: val('#cook'), ingredients: lines.lines, lang: langBox.value as Lang, steps: val('#steps'), notes: val('#notes'),
-      tags: tags.value(), source: val('#source'), sourceUrl: val('#sourceUrl'),
+      title: val('#title'),
+      summary: val('#summary'),
+      servings: val('#servings'),
+      yield: val('#yield'),
+      prep: val('#prep'),
+      cook: val('#cook'),
+      ingredients: lines.lines,
+      lang: langBox.value as Lang,
+      steps: val('#steps'),
+      notes: val('#notes'),
+      tags: tags.value(),
+      source: val('#source'),
+      sourceUrl: val('#sourceUrl'),
       // The owner's choices; an editor sends none (the server would ignore them).
       ...(owner ? { author: val('#author'), public: $<HTMLInputElement>('#public').checked } : {}),
       // Without groups there is no picker: the sharing stays as it is.
-      ...(owner && options.length ? { readers: pickerValue('read'), editors: pickerValue('edit') } : {})
+      ...(owner && options.length ? { readers: pickerValue('read'), editors: pickerValue('edit') } : {}),
     };
-    const save = $<HTMLButtonElement>('#save'); save.disabled = true; $('#err').textContent = '';
+    const save = $<HTMLButtonElement>('#save');
+    save.disabled = true;
+    $('#err').textContent = '';
     try {
       let rid = id;
       if (rid) await api('PUT', '/recipes/' + encodeURIComponent(rid), body);
       else rid = (await api<Created>('POST', '/recipes', body)).id;
       await photos.save(rid);
       go('r=' + encodeURIComponent(rid));
-    } catch (x) { $('#err').textContent = (x as Error).message; save.disabled = false; }
+    } catch (x) {
+      $('#err').textContent = (x as Error).message;
+      save.disabled = false;
+    }
   };
 }

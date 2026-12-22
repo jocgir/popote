@@ -17,7 +17,11 @@ const out = new URL('../dist/', import.meta.url);
 rmSync(out, { recursive: true, force: true });
 cpSync(src, out, { recursive: true });
 
-const hash = file => createHash('sha256').update(readFileSync(new URL(file, src))).digest('hex').slice(0, 10);
+const hash = file =>
+  createHash('sha256')
+    .update(readFileSync(new URL(file, src)))
+    .digest('hex')
+    .slice(0, 10);
 let html = readFileSync(new URL('index.html', out), 'utf8');
 for (const file of ['app.js', 'style.css']) {
   const ref = `"/${file}"`;

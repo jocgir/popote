@@ -23,9 +23,18 @@ let mounted: { destroy: () => void } | null = null;
 export async function viewSignIn(): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
-  if (s === 'down') { fatal(tx('common.serverDown')); return; }
-  if (s.signedIn) { go(back()); return; }
-  if (!s.enabled) { fatal(tx('home.noLogin'), navLinks(s)); return; }
+  if (s === 'down') {
+    fatal(tx('common.serverDown'));
+    return;
+  }
+  if (s.signedIn) {
+    go(back());
+    return;
+  }
+  if (!s.enabled) {
+    fatal(tx('home.noLogin'), navLinks(s));
+    return;
+  }
   // The form still on screen: this is a redraw (a change of language), which keeps the step; else a new visit.
   const resume = !!document.querySelector('form.si');
   mounted?.destroy();
@@ -43,8 +52,14 @@ export async function viewSignIn(): Promise<void> {
       // Popote's toast; a refusal shown nowhere else comes in red.
       notify: (text: string, error?: boolean) => toast(text, error ? 6000 : 4000, error),
       // Signed in: the session is read again, and the page goes back to where it was.
-      onSignedIn: () => { forget(); go(back()); }
+      onSignedIn: () => {
+        forget();
+        go(back());
+      },
     });
-  } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+  } catch (e) {
+    fatal((e as Error).message, navLinks(s));
+    return;
+  }
   document.title = `${el.querySelector('h1')?.textContent || tx('nav.login')} · ${tx('layout.appName')}`;
 }

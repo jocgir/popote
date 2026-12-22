@@ -10,7 +10,10 @@ import { loadServiceWorker } from 'descaps-common/pwa/testing';
 import { app } from '../scripts/pwa.mjs';
 
 const ORIGIN = 'https://pie.descaps.ca';
-const pngSize = file => { const b = readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+const pngSize = file => {
+  const b = readFileSync(file);
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+};
 
 /** A dist/ made from public/ (app.js stubbed when the UI is not built), with the PWA files. */
 function built() {
@@ -20,7 +23,7 @@ function built() {
   return { dir, ...buildPwa(dir, app) };
 }
 
-test('the icons: 192 and 512 px, maskable, Apple\'s 180 px', () => {
+test("the icons: 192 and 512 px, maskable, Apple's 180 px", () => {
   const icons = new URL('../public/icons/', import.meta.url).pathname;
   assert.deepEqual(pngSize(join(icons, 'icon-192.png')), [192, 192]);
   assert.deepEqual(pngSize(join(icons, 'icon-512.png')), [512, 512]);
@@ -51,24 +54,36 @@ test('no /api response is ever cached or answered by the worker', async () => {
   // The network answers like the API: JSON, the session cookie, sometimes cacheable headers (the worker must not care).
   const sw = loadServiceWorker(source, {
     origin: ORIGIN,
-    fetch: req => new URL(req.url).pathname.startsWith('/api')
-      ? new Response('{"signedIn":true}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } })
-      : new Response('static')
+    fetch: req =>
+      new URL(req.url).pathname.startsWith('/api')
+        ? new Response('{"signedIn":true}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } })
+        : new Response('static'),
   });
   await sw.install();
   await sw.activate();
   const kept = sw.puts.length;
   for (const [path, init] of [
-    ['/api/session'], ['/api/account'], ['/api/account/images/3'], ['/api/recipes'], ['/api/recipes/abc'], ['/api/photos/abc'],
-    ['/api/recipes/abc', { mode: 'navigate' }], ['/api/session', { method: 'POST', body: '{}' }],
-    ['/api/lang', { method: 'PUT', body: '{}' }], ['/api/recipes', { method: 'POST', body: '{}' }], ['/api/session', { method: 'DELETE' }]
+    ['/api/session'],
+    ['/api/account'],
+    ['/api/account/images/3'],
+    ['/api/recipes'],
+    ['/api/recipes/abc'],
+    ['/api/photos/abc'],
+    ['/api/recipes/abc', { mode: 'navigate' }],
+    ['/api/session', { method: 'POST', body: '{}' }],
+    ['/api/lang', { method: 'PUT', body: '{}' }],
+    ['/api/recipes', { method: 'POST', body: '{}' }],
+    ['/api/session', { method: 'DELETE' }],
   ]) {
     const { handled } = await sw.fetch(path, { ...init, headers: { Cookie: 'pl_session=secret' } });
     assert.equal(handled, false, `${init?.method || 'GET'} ${path}: the network, untouched`);
   }
   assert.equal(sw.puts.length, kept, 'nothing was added to a cache');
   assert.ok(!sw.puts.some(u => new URL(u).pathname.startsWith('/api')));
-  assert.ok(sw.requests.every(r => !new URL(r.url).pathname.startsWith('/api')), 'the worker itself never calls the API');
+  assert.ok(
+    sw.requests.every(r => !new URL(r.url).pathname.startsWith('/api')),
+    'the worker itself never calls the API',
+  );
   // A page of the app (hash routes) opens from the kept shell.
   const { handled, response } = await sw.fetch('/', { mode: 'navigate' });
   assert.ok(handled);

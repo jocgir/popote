@@ -27,11 +27,21 @@ export interface Translatable {
  * ingredient line kept as text (« Sel et poivre », « 2 gousses d'ail hachées »).
  */
 export type SegmentKind = 'title' | 'summary' | 'yield' | 'notes' | 'heading' | 'ingredient' | 'plural' | 'line' | 'step';
-export interface Segment { kind: SegmentKind; text: string }
+export interface Segment {
+  kind: SegmentKind;
+  text: string;
+}
 
 const LIMIT: Record<SegmentKind, number> = {
-  title: LIMITS.title, summary: LIMITS.summary, yield: LIMITS.yield, notes: LIMITS.notes, heading: LIMITS.line,
-  ingredient: LIMITS.line, plural: LIMITS.line, line: LIMITS.line, step: LIMITS.step
+  title: LIMITS.title,
+  summary: LIMITS.summary,
+  yield: LIMITS.yield,
+  notes: LIMITS.notes,
+  heading: LIMITS.line,
+  ingredient: LIMITS.line,
+  plural: LIMITS.line,
+  line: LIMITS.line,
+  step: LIMITS.step,
 };
 
 /** The texts of a recipe to translate, in a fixed order (applySegments reads them back in the same order). */
@@ -73,12 +83,22 @@ export function applySegments(r: Translatable, texts: unknown[], target: Lang): 
   }
   let i = 0;
   const next = (): string => clean[i++];
-  const out: Translatable = { title: next(), summary: r.summary ? next() : null, yield: r.yield ? next() : null, notes: r.notes ? next() : null, ingredients: [], steps: [] };
+  const out: Translatable = {
+    title: next(),
+    summary: r.summary ? next() : null,
+    yield: r.yield ? next() : null,
+    notes: r.notes ? next() : null,
+    ingredients: [],
+    steps: [],
+  };
   for (const x of r.ingredients) {
     if (isMeasure(x)) {
       const m: Measure = { ...x, t: next() };
       delete m.p;
-      if (!x.u) { const p = next(); if (p !== m.t) m.p = p; }
+      if (!x.u) {
+        const p = next();
+        if (p !== m.t) m.p = p;
+      }
       out.ingredients.push(m);
     } else if (!x.trim()) out.ingredients.push('');
     else if (isAlternative(x)) out.ingredients.push(OR_WORD[target]);
@@ -128,7 +148,13 @@ export interface VersionChoice {
  * in it or translated into it, else the first of their reading languages it is in or translated into, else the
  * original. French and English readers always get their language once it is made (it is made automatically).
  */
-export function chooseVersion(original: Lang, page: Lang, reading: readonly Lang[], available: readonly Lang[], asked?: Lang | 'original' | null): VersionChoice {
+export function chooseVersion(
+  original: Lang,
+  page: Lang,
+  reading: readonly Lang[],
+  available: readonly Lang[],
+  asked?: Lang | 'original' | null,
+): VersionChoice {
   const has = (l: Lang): boolean => l === original || available.includes(l);
   const reads = (l: Lang): boolean => l === page || reading.includes(l);
   if (asked === 'original') return { show: null, readable: reads(original) };

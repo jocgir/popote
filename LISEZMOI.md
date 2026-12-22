@@ -170,7 +170,10 @@ Ouvrez ensuite http://localhost:8790 et inscrivez-vous avec n'importe quelle adr
 ```bash
 npm test
 npm run typecheck
+npm run lint
 ```
+
+`npm run lint` vérifie le style du code et les erreurs courantes avec [Biome](https://biomejs.dev) (`biome.json`) ; `npm run format` corrige ce qui peut l'être.
 
 - `test/quantity.test.ts` vérifie l'ajustement : nombres entiers, décimales avec point ou virgule, fractions, intervalles, lignes sans quantité.
 - `test/browse.test.mjs` vérifie le parcours d'une liste au clavier, sans navigateur : ← → et le tour aux deux bouts, Début et Fin, le reste d'une longue liste chargé en une requête et gardé, les touches laissées au navigateur (déjà rendu, pas de liste, une touche de modification, en tapant, un dialogue, le mode cuisine), et une liste quittée ou changée pendant le chargement.
@@ -259,4 +262,4 @@ Aucune migration : l'écran utilise les tables de la base partagée telles quell
 
 ## Contribuer
 
-Faites une copie (fork), une branche, puis ouvrez une PR. Avant de l'envoyer, `npm test` et `npm run typecheck` doivent passer. N'ajoutez jamais de vraies données (noms, recettes d'une famille, courriels) au dépôt, même pas dans les tests : `test/` n'utilise que des données inventées. Un nouveau texte reçoit une clé dans chaque catalogue de son côté (`locales/server/` ou `locales/ui/`), le français d'abord ; `npm test` dit ce qui manque.
+Faites une copie (fork), une branche, puis ouvrez une PR. Avant de l'envoyer, `npm test`, `npm run typecheck` et `npm run lint` doivent passer. N'ajoutez jamais de vraies données (noms, recettes d'une famille, courriels) au dépôt, même pas dans les tests : `test/` n'utilise que des données inventées. Un nouveau texte reçoit une clé dans chaque catalogue de son côté (`locales/server/` ou `locales/ui/`), le français d'abord ; `npm test` dit ce qui manque.

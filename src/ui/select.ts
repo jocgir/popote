@@ -60,19 +60,27 @@ function start(o: SelectOptions): void {
   /** The cards as checkboxes; one that may not be changed, dimmed and out of the way. */
   const sync = (): void => {
     for (const a of cardsIn()) {
-      if (a.hasAttribute('data-sel')) { a.setAttribute('role', 'checkbox'); a.setAttribute('aria-checked', String(chosen.has(a.dataset.id!))); }
-      else { a.setAttribute('aria-disabled', 'true'); a.tabIndex = -1; a.title = tx('select.locked'); }
+      if (a.hasAttribute('data-sel')) {
+        a.setAttribute('role', 'checkbox');
+        a.setAttribute('aria-checked', String(chosen.has(a.dataset.id!)));
+      } else {
+        a.setAttribute('aria-disabled', 'true');
+        a.tabIndex = -1;
+        a.title = tx('select.locked');
+      }
     }
     const mine = [...chosen].filter(id => byId().get(id)?.mine).length;
     bar.querySelector('[data-count]')!.textContent = tx('select.count', { n: chosen.size });
     for (const b of $$<HTMLButtonElement>('[data-act]', bar)) {
-      b.disabled = b.dataset.act === 'tag' ? !chosen.size : b.dataset.act === 'untag' ? ![...chosen].some(id => byId().get(id)?.tags.length) : !mine;
+      b.disabled =
+        b.dataset.act === 'tag' ? !chosen.size : b.dataset.act === 'untag' ? ![...chosen].some(id => byId().get(id)?.tags.length) : !mine;
     }
   };
   const toggle = (a: HTMLElement): void => {
     if (!a.hasAttribute('data-sel')) return;
     const id = a.dataset.id!;
-    if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
+    if (chosen.has(id)) chosen.delete(id);
+    else chosen.add(id);
     sync();
   };
   // A tap or a click ticks the card instead of opening it; so does the space bar or Enter on it.
@@ -85,10 +93,16 @@ function start(o: SelectOptions): void {
   };
   const onCardKey = (e: KeyboardEvent): void => {
     const a = (e.target as Element).closest<HTMLElement>('.rc[data-id]');
-    if (a && e.key === ' ') { e.preventDefault(); toggle(a); }
+    if (a && e.key === ' ') {
+      e.preventDefault();
+      toggle(a);
+    }
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.preventDefault(); stop(); }
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      stop();
+    }
   };
   const seen = new MutationObserver(sync);
   const stop = (): void => {
@@ -100,7 +114,13 @@ function start(o: SelectOptions): void {
     bar.remove();
     o.host.classList.remove('selecting');
     document.body.classList.remove('selecting');
-    for (const a of cardsIn()) { a.removeAttribute('role'); a.removeAttribute('aria-checked'); a.removeAttribute('aria-disabled'); a.removeAttribute('title'); a.removeAttribute('tabindex'); }
+    for (const a of cardsIn()) {
+      a.removeAttribute('role');
+      a.removeAttribute('aria-checked');
+      a.removeAttribute('aria-disabled');
+      a.removeAttribute('title');
+      a.removeAttribute('tabindex');
+    }
     o.button.style.visibility = '';
   };
   o.host.addEventListener('click', onClick, true);
@@ -115,7 +135,11 @@ function start(o: SelectOptions): void {
     if (o.loadAll) {
       all.disabled = true;
       all.textContent = tx('common.loading');
-      try { await o.loadAll(); } catch (e) { toast((e as Error).message, 6000, true); }
+      try {
+        await o.loadAll();
+      } catch (e) {
+        toast((e as Error).message, 6000, true);
+      }
       all.textContent = tx('select.all');
       all.disabled = false;
       if (!bar.isConnected) return;
@@ -123,37 +147,50 @@ function start(o: SelectOptions): void {
     for (const a of cardsIn()) if (a.hasAttribute('data-sel')) chosen.add(a.dataset.id!);
     sync();
   };
-  bar.querySelector<HTMLButtonElement>('[data-none]')!.onclick = () => { chosen.clear(); sync(); };
-  bar.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = stop;
-  for (const b of $$<HTMLButtonElement>('[data-act]', bar)) b.onclick = async () => {
-    const act = b.dataset.act as BulkRequest['action'];
-    const cards = byId(), all = [...chosen], mine = all.filter(id => cards.get(id)?.mine);
-    let ids = act === 'tag' ? all : act === 'untag' ? all.filter(id => cards.get(id)?.tags.length) : mine;
-    if (!ids.length) return;
-    // The owner's actions leave the others as they are: said in each dialog.
-    const left = all.length - ids.length;
-    const notMine = left ? `<p class="hint">${h('select.notMine', { n: left })}</p>` : '';
-    let body: Omit<BulkRequest, 'ids'> | null = null;
-    b.disabled = true;
-    try {
-      if (act === 'public') body = await askPublic(ids.length, ids.filter(id => cards.get(id)?.web).length, notMine);
-      else if (act === 'private') body = { action: 'private' };
-      else if (act === 'share') body = await askShare(ids.length, notMine);
-      else if (act === 'tag') body = await askTags(ids.length);
-      else {
-        const tag = await askUntag(ids.map(id => cards.get(id)!));
-        // Only those that have it: the message then counts what changed.
-        if (tag) { ids = ids.filter(id => cards.get(id)!.tags.includes(tag)); body = { action: 'untag', tags: [tag] }; }
-      }
-    } finally { b.disabled = false; }
-    if (!body) return;
-    for (const x of $$<HTMLButtonElement>('button', bar)) x.disabled = true;
-    try {
-      reportBulk(await applyBulk(ids, body));
-    } catch (e) { toast((e as Error).message, 6000, true); }
-    stop();
-    o.done();
+  bar.querySelector<HTMLButtonElement>('[data-none]')!.onclick = () => {
+    chosen.clear();
+    sync();
   };
+  bar.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick = stop;
+  for (const b of $$<HTMLButtonElement>('[data-act]', bar))
+    b.onclick = async () => {
+      const act = b.dataset.act as BulkRequest['action'];
+      const cards = byId(),
+        all = [...chosen],
+        mine = all.filter(id => cards.get(id)?.mine);
+      let ids = act === 'tag' ? all : act === 'untag' ? all.filter(id => cards.get(id)?.tags.length) : mine;
+      if (!ids.length) return;
+      // The owner's actions leave the others as they are: said in each dialog.
+      const left = all.length - ids.length;
+      const notMine = left ? `<p class="hint">${h('select.notMine', { n: left })}</p>` : '';
+      let body: Omit<BulkRequest, 'ids'> | null = null;
+      b.disabled = true;
+      try {
+        if (act === 'public') body = await askPublic(ids.length, ids.filter(id => cards.get(id)?.web).length, notMine);
+        else if (act === 'private') body = { action: 'private' };
+        else if (act === 'share') body = await askShare(ids.length, notMine);
+        else if (act === 'tag') body = await askTags(ids.length);
+        else {
+          const tag = await askUntag(ids.map(id => cards.get(id)!));
+          // Only those that have it: the message then counts what changed.
+          if (tag) {
+            ids = ids.filter(id => cards.get(id)!.tags.includes(tag));
+            body = { action: 'untag', tags: [tag] };
+          }
+        }
+      } finally {
+        b.disabled = false;
+      }
+      if (!body) return;
+      for (const x of $$<HTMLButtonElement>('button', bar)) x.disabled = true;
+      try {
+        reportBulk(await applyBulk(ids, body));
+      } catch (e) {
+        toast((e as Error).message, 6000, true);
+      }
+      stop();
+      o.done();
+    };
   sync();
   bar.querySelector<HTMLButtonElement>('[data-all]')!.focus();
 }
@@ -179,7 +216,13 @@ export function reportBulk(r: BulkResult): void {
  * A dialog: a title, its content, « Apply » (or another word) and « Cancel ». `read` gives what to send, or a message
  * to show instead (nothing chosen yet). Resolves to what was read, or null when cancelled.
  */
-export function ask<T>(title: string, content: string, ok: string, read: (d: HTMLDialogElement) => T | string, setup?: (d: HTMLDialogElement) => void): Promise<T | null> {
+export function ask<T>(
+  title: string,
+  content: string,
+  ok: string,
+  read: (d: HTMLDialogElement) => T | string,
+  setup?: (d: HTMLDialogElement) => void,
+): Promise<T | null> {
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     d.className = 'sdlg';
@@ -189,11 +232,18 @@ export function ask<T>(title: string, content: string, ok: string, read: (d: HTM
     document.body.append(d);
     setup?.(d);
     let answer: T | null = null;
-    d.addEventListener('close', () => { d.remove(); resolve(answer); });
+    d.addEventListener('close', () => {
+      d.remove();
+      resolve(answer);
+    });
     d.querySelector('form')!.addEventListener('submit', e => {
       if ((e.submitter as HTMLButtonElement | null)?.value !== 'ok') return;
       const v = read(d);
-      if (typeof v === 'string') { e.preventDefault(); d.querySelector('.err')!.textContent = v; return; }
+      if (typeof v === 'string') {
+        e.preventDefault();
+        d.querySelector('.err')!.textContent = v;
+        return;
+      }
       answer = v;
     });
     d.showModal();
@@ -202,27 +252,49 @@ export function ask<T>(title: string, content: string, ok: string, read: (d: HTM
 
 /** « Make 12 recipes public? », with a word on those imported from other sites. */
 const askPublic = (n: number, web: number, notMine: string): Promise<Omit<BulkRequest, 'ids'> | null> =>
-  ask(tx('select.confirmPublic', { n }), `<p>${h('select.publicHint', { n })}</p>${web ? `<p class="notice">${h('select.webHint', { n: web })}</p>` : ''}${notMine}`,
-    tx('select.public'), () => ({ action: 'public' as const }));
+  ask(
+    tx('select.confirmPublic', { n }),
+    `<p>${h('select.publicHint', { n })}</p>${web ? `<p class="notice">${h('select.webHint', { n: web })}</p>` : ''}${notMine}`,
+    tx('select.public'),
+    () => ({ action: 'public' as const }),
+  );
 
 /** « Share with… »: the Share dialog's picker for readers, added to whom each one is already shared with. */
 async function askShare(n: number, notMine: string): Promise<Omit<BulkRequest, 'ids'> | null> {
   const options = await api<ShareGroup[]>('GET', '/share-options');
-  if (!options.length) { toast(tx('edit.noGroups'), 5000); return null; }
-  return ask(tx('select.shareTitle', { n }), `<p class="hint">${h('select.shareHint')}</p>${sharePicker('read', options, [])}${notMine}`, tx('select.apply'), d => {
-    const readers = pickerValue('read', d);
-    return readers.length ? { action: 'share' as const, readers } : tx('select.shareNone');
-  }, d => wirePickers(d));
+  if (!options.length) {
+    toast(tx('edit.noGroups'), 5000);
+    return null;
+  }
+  return ask(
+    tx('select.shareTitle', { n }),
+    `<p class="hint">${h('select.shareHint')}</p>${sharePicker('read', options, [])}${notMine}`,
+    tx('select.apply'),
+    d => {
+      const readers = pickerValue('read', d);
+      return readers.length ? { action: 'share' as const, readers } : tx('select.shareNone');
+    },
+    d => wirePickers(d),
+  );
 }
 
 /** « Add a category »: the editor's picker (one or more), the categories as they are now. */
 async function askTags(n: number): Promise<Omit<BulkRequest, 'ids'> | null> {
   await loadTags(true);
   let picker: ReturnType<typeof tagPicker> | null = null;
-  return ask(tx('select.tagTitle', { n }), `<label for="bulkTags">${h('edit.tags')}</label><div class="bulktags"></div>`, tx('select.apply'), () => {
-    const tags = [...picker!.value(), ...(picker!.pending() ? [picker!.pending()] : [])];
-    return tags.length ? { action: 'tag' as const, tags } : tx('select.tagNone');
-  }, d => { picker = tagPicker(d.querySelector<HTMLElement>('.bulktags')!, 'bulkTags', []); setTimeout(() => picker!.focus(), 50); });
+  return ask(
+    tx('select.tagTitle', { n }),
+    `<label for="bulkTags">${h('edit.tags')}</label><div class="bulktags"></div>`,
+    tx('select.apply'),
+    () => {
+      const tags = [...picker!.value(), ...(picker!.pending() ? [picker!.pending()] : [])];
+      return tags.length ? { action: 'tag' as const, tags } : tx('select.tagNone');
+    },
+    d => {
+      picker = tagPicker(d.querySelector<HTMLElement>('.bulktags')!, 'bulkTags', []);
+      setTimeout(() => picker!.focus(), 50);
+    },
+  );
 }
 
 /** « Remove a category »: one of those the selected recipes have, with how many of them have it. */
@@ -231,10 +303,19 @@ async function askUntag(cards: RecipeCard[]): Promise<string | null> {
   for (const t of cards.flatMap(r => r.tags)) counts.set(t, (counts.get(t) ?? 0) + 1);
   const tags = [...counts.keys()].sort((a, b) => new Intl.Collator(locale(lang())).compare(tagLabel(a), tagLabel(b)));
   // In an object: the dialog reads a plain text as a message to show.
-  const got = await ask<{ tag: string }>(tx('select.untag'), `<div class="untag">${tags.map((t, i) => `<label class="pick"><input type="radio" name="untag" value="${i}">
-    <span>${esc(tagLabel(t))} <small>${counts.get(t)}</small></span></label>`).join('')}</div>`, tx('select.untagOk'), d => {
-    const i = d.querySelector<HTMLInputElement>('input:checked')?.value;
-    return i === undefined ? tx('select.tagNone') : { tag: tags[Number(i)] };
-  });
+  const got = await ask<{ tag: string }>(
+    tx('select.untag'),
+    `<div class="untag">${tags
+      .map(
+        (t, i) => `<label class="pick"><input type="radio" name="untag" value="${i}">
+    <span>${esc(tagLabel(t))} <small>${counts.get(t)}</small></span></label>`,
+      )
+      .join('')}</div>`,
+    tx('select.untagOk'),
+    d => {
+      const i = d.querySelector<HTMLInputElement>('input:checked')?.value;
+      return i === undefined ? tx('select.tagNone') : { tag: tags[Number(i)] };
+    },
+  );
   return got?.tag ?? null;
 }

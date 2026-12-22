@@ -13,7 +13,10 @@ export const similarButtons = (s: SimilarRecipe): string =>
     <button type="button" class="btn sm ghost" data-create>${h('similar.create')}</button></div>`;
 /** The choice's two buttons, in `box`: `url` is what was read, `create` makes a recipe of it, `leaving` comes before comparing. */
 export function bindSimilar(box: ParentNode, s: SimilarRecipe, url: string, create: () => void, leaving?: () => void): void {
-  $('[data-link]', box).onclick = () => { leaving?.(); go(`compare=${encodeURIComponent(s.id)}${s.known ? '' : '&link=' + encodeURIComponent(url)}`); };
+  $('[data-link]', box).onclick = () => {
+    leaving?.();
+    go(`compare=${encodeURIComponent(s.id)}${s.known ? '' : '&link=' + encodeURIComponent(url)}`);
+  };
   $('[data-create]', box).onclick = create;
 }
 

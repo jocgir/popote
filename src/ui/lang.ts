@@ -5,7 +5,17 @@
 // separate file the build makes (a chunk), loaded only when the page uses it.
 // tx(): plain text (textContent, toasts, titles). h(): HTML, for templates: the params are escaped, and the
 // catalog's <b> markup is kept.
-import { createI18n, pageChoice, langCookie, langOf, locale, type Catalogs, type Lang, type LangChoice, type Params } from 'descaps-common/i18n';
+import {
+  createI18n,
+  pageChoice,
+  langCookie,
+  langOf,
+  locale,
+  type Catalogs,
+  type Lang,
+  type LangChoice,
+  type Params,
+} from 'descaps-common/i18n';
 import fr from '../../locales/ui/fr.json' with { type: 'json' };
 
 export type MessageKey = keyof typeof fr;
@@ -30,23 +40,32 @@ const { t } = createI18n<MessageKey>(catalogs);
  * The page's language: the cookie, then the account's choice (once the session is known), then the browser, then
  * English. A regional choice (fr-FR) keeps its region: French texts, dates and numbers as in France.
  */
-export const choose = (accountLang?: string | null): LangChoice => pageChoice(document.cookie, navigator.languages || [navigator.language], accountLang);
+export const choose = (accountLang?: string | null): LangChoice =>
+  pageChoice(document.cookie, navigator.languages || [navigator.language], accountLang);
 let current: LangChoice = choose();
 export const lang = (): LangChoice => current;
 
 /** Loads a language's catalog if needed, and makes it the page's. Without it (offline…), English (then French) fills in. */
 export async function useLang(l: LangChoice): Promise<void> {
   // English too: the runtime's fallback for a key missing in the language (then French, always here).
-  await Promise.all([...new Set<Lang>([langOf(l), 'en'])].map(async c => {
-    if (c !== 'fr' && !catalogs[c]) catalogs[c] = await LOADERS[c]().then(m => m.default, () => undefined);
-  }));
+  await Promise.all(
+    [...new Set<Lang>([langOf(l), 'en'])].map(async c => {
+      if (c !== 'fr' && !catalogs[c])
+        catalogs[c] = await LOADERS[c]().then(
+          m => m.default,
+          () => undefined,
+        );
+    }),
+  );
   current = l;
   document.documentElement.lang = locale(l);
   for (const fn of listeners) fn(l);
 }
 const listeners: ((l: LangChoice) => void)[] = [];
 /** Called after each language change (the installable app's manifest and name follow it). */
-export const onLang = (fn: (l: LangChoice) => void): void => { listeners.push(fn); };
+export const onLang = (fn: (l: LangChoice) => void): void => {
+  listeners.push(fn);
+};
 /** The domain the cookie is set for: descaps.ca from popote.descaps.ca, so Potluck reads it too. Not on a shared suffix (pages.dev). */
 function cookieDomain(): string | undefined {
   const host = location.hostname;
@@ -63,7 +82,11 @@ export async function setLang(l: LangChoice): Promise<void> {
 const tags = (html: boolean) => ({ b: (chunks: string[]) => (html ? `<b>${chunks.join('')}</b>` : chunks.join('')) });
 const withTags = (params: Params, html: boolean): Params => ({ ...params, ...tags(html) }) as unknown as Params;
 /** Escapes text for HTML (the same as dom.ts's esc, here to keep this module free of imports from the UI). */
-const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+const esc = (s: unknown): string =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    c => (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }) as Record<string, string>)[c],
+  );
 const escAll = (p: Params): Params => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'string' ? esc(v) : v]));
 
 export const tx = (key: MessageKey, params: Params = {}): string => t(current, key, withTags(params, false));
