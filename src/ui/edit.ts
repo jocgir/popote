@@ -5,7 +5,7 @@ import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGr
 import { LIMITS } from '../../shared/recipe.ts';
 import { photoEditor } from './photoedit.ts';
 import { $, app, esc, toast, val } from './dom.ts';
-import { api, ApiError } from './api.ts';
+import { api } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
@@ -14,7 +14,8 @@ import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
-import { bindSendHelp, sendHelp } from './sendhelp.ts';
+import { bindSimilar, looksLike, similarButtons } from './similar.ts';
+import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { shareFields, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
@@ -143,11 +144,16 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     e.preventDefault();
     const btn = $<HTMLButtonElement>('#impBtn'); btn.disabled = true; btn.textContent = tx('edit.importing'); $('#impErr').textContent = ''; $('#impHelp').innerHTML = '';
     try {
-      fill(await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }));
+      const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }), box = $('#impHelp');
+      if (!d.similar) fill(d);
+      else {
+        box.innerHTML = `<p class="mt" role="status">${looksLike(d.similar)}</p>${similarButtons(d.similar)}`;
+        bindSimilar(box, d.similar, d.sourceUrl, () => { box.innerHTML = ''; fill(d); });
+      }
     } catch (x) {
       $('#impErr').textContent = (x as Error).message;
-      // The site refuses the app: the bookmarklet sends the page from the person's browser.
-      if (x instanceof ApiError && x.code === 'import.refused') { $('#impHelp').innerHTML = sendHelp(false); bindSendHelp(); }
+      // The bookmarklet sends the page from the person's browser.
+      if (browserMay(x)) { $('#impHelp').innerHTML = sendHelp(false); bindSendHelp(); }
     }
     btn.disabled = false; btn.textContent = tx('edit.importButton');
   };

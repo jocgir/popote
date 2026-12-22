@@ -820,7 +820,7 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
     const before = await read(id, MAX, undefined, 'original');
     const said = await source(id);
     assert.equal(said.status, 200, JSON.stringify(said.body));
-    assert.deepEqual(said.body, { lang: 'fr', servings: 8, yield: '8 portions', prep: 20, cook: null, ingredients: [{ q: 1, u: 'cup', t: 'sucre' }],
+    assert.deepEqual(said.body, { lang: 'fr', source: '127.0.0.1', servings: 8, yield: '8 portions', prep: 20, cook: null, ingredients: [{ q: 1, u: 'cup', t: 'sucre' }],
       steps: ['Mélanger le sucre et la crème.', 'Cuire au four.'], photoUrl: at + '/img/tarte' });
     assert.deepEqual(await read(id, MAX, undefined, 'original'), before);
     // Whoever may edit it; not a reader, a stranger, nor nobody.
@@ -892,7 +892,7 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
     assert.deepEqual([fresh.recipe.title, fresh.recipe.ingredients, fresh.recipe.sourceUrl, fresh.recipe.photoUrl], ['Sent', ['1 tasse de sucre'], at + '/tarte', at + '/img/tarte']);
     assert.deepEqual(asked, [], 'nothing fetched');
     assert.equal((await source(refused, { page: at + '/refus/2', recipe })).body.photoUrl, at + '/img/tarte', 'compared with what was sent');
-    for (const bad of [{ page: at + '/x', recipe: 'x' }, { page: at + '/x' }, { page: at + '/x', recipe: '{"ld":{}}' }]) assert.equal((await api('POST', '/import/sent', bad, MAX)).body.code, 'import.noRecipe');
+    for (const bad of [{ page: at + '/x', recipe: 'x' }, { page: at + '/x' }, { page: at + '/x', recipe: '{"ld":{}}' }]) assert.equal((await api('POST', '/import/sent', bad, MAX)).body.code, 'import.sentNoRecipe');
     assert.equal((await api('POST', '/import/sent', { page: 'javascript:1', recipe }, MAX)).body.code, 'import.badUrl');
     assert.equal((await api('POST', '/import/sent', { page: at, recipe })).status, 401);
 
@@ -901,6 +901,68 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
     const one = await ok('POST', '/import/one', { url: at + '/nouvelle' }, ZOE);
     made.push([one.id, ZOE]);
     assert.deepEqual(await ok('POST', '/import/one', { url: at + '/ancienne' }, ZOE), { id: one.id, title: 'Tarte', existing: true });
+  } finally {
+    site.close();
+    for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);
+  }
+});
+
+test('a recipe one has without its source is recognized, proposed, and linked only when the person says so', async () => {
+  const lines = ['125 mL ou 1/2 tasse beurre', '250 mL ou 1 tasse farine', '300 mL ou 1 boîte lait condensé', '2 oeufs', '5 mL ou 1 c. à thé vanille'];
+  const other = ['1 tasse de beurre', '3 tasses de farine', '1 tasse de miel', '4 oeufs'];
+  const page = (name, recipeIngredient) => `<html lang="fr"><head><meta property="og:site_name" content="Miam"><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org',
+    '@type': 'Recipe', name, recipeIngredient, recipeInstructions: '1. Mélanger le tout. 2. Cuire.', prepTime: '20', inLanguage: 'fr' })}</script></head><body></body></html>`;
+  const pages = { '/recettes/carres-dores': page('Carrés dorés au beurre', lines), '/recettes/autres-carres-dores': page('Carrés dorés', other), '/recettes/carres-de-rita': page('Les carrés dorés de Rita', lines),
+    '/article': '<html><body><h2>Carré doré</h2><a href="/recettes/carres-dores">Voir la recette</a><h2>Gros carrés</h2><a href="/recettes/carres-de-rita">Voir la recette</a></body></html>',
+    '/app': '<html><body><div id="root"></div></body></html>' };
+  const site = createServer((req, res) => { const p = pages[req.url.split('?')[0]]; res.writeHead(p ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(p || ''); });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`, url = at + '/recettes/carres-dores', made = [];
+  const mk = async (body, who) => { const { id } = await ok('POST', '/recipes', { lang: 'fr', ...body }, who); made.push([id, who]); return id; };
+  const looks = async (path, who) => (await ok('POST', '/import', { url: at + path }, who)).similar;
+  try {
+    const text = { title: 'Carrés dorés', ingredients: ['½ tasse de beurre', '1 tasse de farine', '14 oz de lait condensé', '2 œufs', '1 c. à thé de vanille'], steps: ['À ma façon.'] };
+    const id = await mk(text, LEA), similar = { id, title: 'Carrés dorés' };
+    const before = await read(id, LEA);
+
+    // From an address, and sent by the bookmarklet.
+    assert.deepEqual(await looks('/recettes/carres-dores', LEA), similar);
+    assert.equal(await looks('/recettes/autres-carres-dores', LEA), undefined, 'the same title, another recipe');
+    const recipe = JSON.stringify({ ld: { name: 'Carrés dorés', recipeIngredient: lines, recipeInstructions: 'Cuire.' }, lang: 'fr' });
+    const sent = await ok('POST', '/import/sent', { page: url, recipe }, LEA);
+    assert.deepEqual([sent.existing, sent.recipe.similar], [null, similar]);
+    // Only recipes one may edit: not one only read, yes one edited for someone.
+    await ok('PUT', `/recipes/${id}/sharing`, { readers: [person('m-max')], editors: [person('m-zoe')] }, LEA);
+    assert.equal(await looks('/recettes/carres-dores', MAX), undefined);
+    assert.deepEqual(await looks('/recettes/carres-dores', ZOE), similar);
+
+    // In bulk: by its title in the list, by its ingredients while importing, where nothing is created.
+    const { links } = await ok('POST', '/import/links', { url: at + '/article' }, LEA);
+    assert.deepEqual(links.map(l => l.similar), [similar, undefined]);
+    assert.deepEqual((await ok('POST', '/import/links', { url }, LEA)).links[0].similar, similar, 'one page, read whole');
+    assert.equal((await ok('POST', '/import/links', { url: at + '/recettes/autres-carres-dores' }, LEA)).links[0].similar, undefined);
+    const count = async () => (await list(LEA, 'filter=mine')).length, n = await count();
+    assert.deepEqual(await ok('POST', '/import/one', { url: at + '/recettes/carres-de-rita' }, LEA), { title: 'Les carrés dorés de Rita', similar });
+    assert.equal(await count(), n);
+    const created = await ok('POST', '/import/one', { url: at + '/recettes/carres-de-rita', create: true }, LEA);
+    made.push([created.id, LEA]);
+    assert.equal(created.existing, false);
+    assert.deepEqual(await looks('/recettes/carres-dores', LEA), similar, 'the one without a source, though the other is liker');
+    assert.deepEqual((await read(created.id, LEA)).steps, ['Mélanger le tout.', 'Cuire.']);
+
+    // Compared with a page that is not its source: nothing changes until it is saved.
+    const read1 = await ok('POST', `/recipes/${id}/source`, { url }, LEA);
+    assert.deepEqual([read1.source, read1.prep, read1.ingredients[0]], ['Miam', 20, { q: 125, u: 'ml', t: 'beurre' }]);
+    assert.equal((await api('POST', `/recipes/${id}/source`, { url: 'javascript:1' }, LEA)).body.code, 'import.badUrl');
+    assert.equal((await api('POST', `/recipes/${id}/source`, { url }, MAX)).status, 403);
+    assert.deepEqual(await read(id, LEA).then(r => [r.sourceUrl, r.updated]), [null, before.updated]);
+    await ok('PUT', '/recipes/' + id, { ...text, lang: 'fr', sourceUrl: url }, LEA);
+    assert.deepEqual(await looks('/recettes/carres-dores', LEA), { ...similar, known: true });
+
+    // A page built in the browser: the message says what can read it.
+    const empty = await api('POST', '/import', { url: at + '/app' }, LEA);
+    assert.equal(empty.body.code, 'import.noRecipe');
+    assert.match(empty.body.error, /« Envoyer à Popote »/);
   } finally {
     site.close();
     for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);

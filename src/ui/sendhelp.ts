@@ -1,6 +1,7 @@
 // The « Send to Popote » bookmarklet (shared/bookmarklet.ts) and how to install it: on the bulk import, and wherever a
-// site refused the app.
+// site refused the app or its page, as served, holds no recipe (some build it in the browser).
 import { bookmarklet } from '../../shared/bookmarklet.ts';
+import { ApiError } from './api.ts';
 import { $, copy, esc, toast } from './dom.ts';
 import { h, tx } from './lang.ts';
 
@@ -17,6 +18,8 @@ export function sendHelp(open: boolean): string {
     <p class="hint">${h('bulk.send.old')}</p>
   </details>`;
 }
+/** Whether the person's browser may read a page the app could not. */
+export const browserMay = (e: unknown): boolean => e instanceof ApiError && ['import.refused', 'import.noRecipe'].includes(e.code);
 export function bindSendHelp(): void {
   const link = document.querySelector<HTMLAnchorElement>('#sendLink');
   if (!link) return;

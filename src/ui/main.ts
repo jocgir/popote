@@ -7,7 +7,7 @@
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 //   #translations « Waiting translations »
 //   #review « Review categories »
-//   #compare=… a recipe beside what its source says now · #sources « Check the sources »
+//   #compare=…[&link=<address>] a recipe beside what its source says now, or beside a page to link as its source · #sources « Check the sources »
 //   #send&page=…&recipe=… a recipe sent by the « Send to Popote » bookmarklet
 //   #manage=<group> « Manage the group »
 import { app } from './dom.ts';
@@ -53,7 +53,7 @@ function show(): void {
   if (h.has('translations')) { viewWaiting(); return; }
   if (h.has('review')) { viewReview(); return; }
   const compare = h.get('compare');
-  if (compare) { viewCompare(compare); return; }
+  if (compare) { viewCompare(compare, h.get('link')); return; }
   if (h.has('sources')) { viewSources(); return; }
   if (h.has('send')) { viewSent(); return; }
   const manage = h.get('manage');

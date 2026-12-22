@@ -50,7 +50,7 @@ export const SITE_TAGS = 6;
  * A name's words, for comparing it whole: no case, Latin accents nor punctuation (« Hors-d’œuvre » → hors, d, oeuvre).
  * Only the Latin accents go: in Hindi or Japanese, a mark makes another letter.
  */
-const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/œ/g, 'oe')
+export const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/œ/g, 'oe')
   .split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 
 /**
@@ -58,7 +58,7 @@ const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036
  * that is no word does no harm: two names are the same only when they share one. Plurals in -s and -x only (English,
  * French, Spanish, Portuguese), not those that change a vowel (« zuppa », « zuppe »).
  */
-function singulars(w: string): string[] {
+export function singulars(w: string): string[] {
   const out = [w];
   const cut = (end: RegExp, by = ''): void => { if (end.test(w)) { const s = w.replace(end, by); if (s.length >= 3) out.push(s); } };
   cut(/(?<!s)s$/);
@@ -68,9 +68,11 @@ function singulars(w: string): string[] {
   cut(/(?<=eau|au|eu|ou)x$/); cut(/aux$/, 'al');
   return out;
 }
+/** The same word, singular or plural. */
+export const sameWord = (a: string, b: string): boolean => { const forms = singulars(b); return singulars(a).some(f => forms.includes(f)); };
 const sameWords = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
 const sameButNumber = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length
-  && a.every((w, i) => { const forms = singulars(b[i]); return singulars(w).some(f => forms.includes(f)); });
+  && a.every((w, i) => sameWord(w, b[i]));
 
 /** Finds the existing category a name is (see siteTags), the categories' own names read once for many. */
 export function tagFinder(known: NamedTag[]): (name: string) => string | undefined {
