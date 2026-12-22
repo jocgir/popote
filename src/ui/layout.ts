@@ -4,6 +4,7 @@ import { app, esc } from './dom.ts';
 import { langPicker } from 'descaps-common/ui';
 import { appSwitcher } from 'descaps-common/ui/apps';
 import { h, tx, lang } from './lang.ts';
+import { accountSlot } from './session.ts';
 
 /** The big drawing: a pot simmering, a wooden spoon, steam. */
 export const potArt = (): string => `<svg viewBox="0 0 280 230" role="img" aria-label="${h('layout.potArt')}">
@@ -30,7 +31,7 @@ const langMenu = (): string => langPicker(lang(), { label: tx('layout.language')
 const brand = (): string => appSwitcher('popote', { lang: lang(), logo: LOGO + h('layout.appName'), home: '#', className: 'brand' });
 /** The top bar, with links or buttons on the right and, on the welcome page, the hero below it. */
 export const top = (inner = '', hero = ''): string =>
-  `<header class="top"><nav class="nav">${brand()}${inner}${langMenu()}</nav>${hero}</header>`;
+  `<header class="top"><nav class="nav">${brand()}${inner}${langMenu()}${accountSlot()}</nav>${hero}</header>`;
 /** The footer. */
 export const footer = (): string => `<footer>${h('layout.footer')}</footer>`;
 export function fatal(msg: string, inner = ''): void {
