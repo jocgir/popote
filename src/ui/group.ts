@@ -17,8 +17,14 @@ let mounted: { destroy: () => void } | null = null;
 export async function viewManage(gid: string): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
-  if (s === 'down') { fatal(tx('common.serverDown')); return; }
-  if (!s.signedIn) { go(loginUrl(s).slice(1)); return; }
+  if (s === 'down') {
+    fatal(tx('common.serverDown'));
+    return;
+  }
+  if (!s.signedIn) {
+    go(loginUrl(s).slice(1));
+    return;
+  }
   mounted?.destroy();
   mounted = null;
   app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow" id="managePage"></main>${footer()}`;
@@ -32,9 +38,15 @@ export async function viewManage(gid: string): Promise<void> {
       request: (method, url, body) => api(method, url.replace(/^\/api/, ''), body),
       notify: (text: string, error?: boolean) => toast(text, error ? 6000 : 4000, error),
       // The group's name or the account's role may have changed: the session (its groups, the menu) is read again.
-      onChange: () => { if (first) first = false; else forget(); }
+      onChange: () => {
+        if (first) first = false;
+        else forget();
+      },
     });
-  } catch (e) { fatal((e as Error).message, navLinks(s)); return; }
+  } catch (e) {
+    fatal((e as Error).message, navLinks(s));
+    return;
+  }
   const title = el.querySelector('h1')?.textContent;
   document.title = (title ? `${title} · ` : '') + tx('layout.appName');
 }

@@ -5,7 +5,10 @@
 import { plain } from './extract.ts';
 
 /** A recipe link found on a page: its address and, when the page says it, the recipe's name. */
-export interface FoundLink { url: string; title: string | null }
+export interface FoundLink {
+  url: string;
+  title: string | null;
+}
 
 /** Query parameters that only track a visit: the same recipe with or without them is the same recipe. */
 const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|ref_src|_ga|_gl|cmp|cmpid|src)$/i;
@@ -17,7 +20,9 @@ export function sourceKey(url: string): string {
     u.hash = '';
     for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
     return u.href;
-  } catch { return url; }
+  } catch {
+    return url;
+  }
 }
 
 /** What two addresses of the same page share: http or https, « www. » or not, with or without a last slash. */
@@ -25,7 +30,9 @@ export function samePage(url: string): string {
   try {
     const u = new URL(sourceKey(url));
     return u.host.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '').replace(/%[0-9a-f]{2}/gi, x => x.toUpperCase()) + u.search;
-  } catch { return url; }
+  } catch {
+    return url;
+  }
 }
 
 /** « recipe » in the languages of the sites people import from. */
@@ -33,15 +40,53 @@ const RECIPE = /recipe|recette|receta|rezept|ricetta|receita|recept|przepis/i;
 /** Its plural, in a page's last segment: a list of recipes (« christmas-recipes »), not one. */
 const RECIPES = /^(recipes|recettes|recetas|rezepte|ricette|receitas|recepten|recepty|przepisy)$/i;
 /** Words of a listing page's address: with nothing else besides « recipe », the page lists recipes. */
-const LISTING = new Set(['ideas', 'idea', 'index', 'all', 'collection', 'collections', 'category', 'categories', 'tag', 'tags', 'search',
-  'page', 'latest', 'popular', 'best', 'top', 'easy', 'quick', 'new', 'video', 'videos', 'the', 'of', 'for', 'and', 'our', 'more', 'de', 'des', 'les', 'la', 'le']);
+const LISTING = new Set([
+  'ideas',
+  'idea',
+  'index',
+  'all',
+  'collection',
+  'collections',
+  'category',
+  'categories',
+  'tag',
+  'tags',
+  'search',
+  'page',
+  'latest',
+  'popular',
+  'best',
+  'top',
+  'easy',
+  'quick',
+  'new',
+  'video',
+  'videos',
+  'the',
+  'of',
+  'for',
+  'and',
+  'our',
+  'more',
+  'de',
+  'des',
+  'les',
+  'la',
+  'le',
+]);
 /** Folders of listing pages anywhere in an address. */
-const LISTING_DIR = /^(tag|tags|category|categories|categorie|categoria|collections?|search|recherche|author|authors|auteur|page|topics?|gallery|galleries)$/i;
+const LISTING_DIR =
+  /^(tag|tags|category|categories|categorie|categoria|collections?|search|recherche|author|authors|auteur|page|topics?|gallery|galleries)$/i;
 /** Sites that are never a recipe page: sharing, social networks, shops, video. */
-const SKIP_HOST = /(^|\.)(facebook|fb|twitter|x|t|pinterest|pin|instagram|tiktok|youtube|youtu|linkedin|reddit|whatsapp|threads|snapchat|amazon|amzn|walmart|target|instacart|google|apple|bit|flipboard)\.[a-z.]+$/i;
+const SKIP_HOST =
+  /(^|\.)(facebook|fb|twitter|x|t|pinterest|pin|instagram|tiktok|youtube|youtu|linkedin|reddit|whatsapp|threads|snapchat|amazon|amzn|walmart|target|instacart|google|apple|bit|flipboard)\.[a-z.]+$/i;
 const FILE = /\.(jpe?g|png|gif|webp|avif|svg|pdf|mp4|mp3|zip)$/i;
 
-const words = (segment: string): string[] => decodeURIComponent(segment).toLowerCase().split(/[-_+.\s]+/).filter(Boolean);
+const words = (segment: string): string[] =>
+  decodeURIComponent(segment)
+    .toLowerCase()
+    .split(/[-_+.\s]+/)
+    .filter(Boolean);
 
 /**
  * Whether an address looks like one recipe's page, not a list of them (a gallery, a category) nor another page:
@@ -50,7 +95,11 @@ const words = (segment: string): string[] => decodeURIComponent(segment).toLower
  */
 export function isRecipeUrl(url: string, byText = false): boolean {
   let u: URL;
-  try { u = new URL(url); } catch { return false; }
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
   if (!/^https?:$/.test(u.protocol) || SKIP_HOST.test(u.hostname) || FILE.test(u.pathname)) return false;
   const segs = u.pathname.split('/').filter(Boolean);
   const last = segs[segs.length - 1];
@@ -82,7 +131,8 @@ const clean = (s: string | null): string | null => {
   return t && t.length <= 160 ? t : null;
 };
 /** A page's markup as it shows: without its comments, scripts, styles and templates. */
-const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, '');
+const visible = (html: string): string =>
+  html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, '');
 
 /** What a page shows, in order, that names its recipes: a heading, or a link with its text. */
 type Piece = { heading: string | null } | { href: string | null; text: string | null };
@@ -94,7 +144,11 @@ function collector(pageUrl: string, max: number) {
   const add = (raw: string | null, title: string | null, byText: boolean): boolean => {
     if (!raw || found.size >= max) return false;
     let url: string;
-    try { url = sourceKey(new URL(raw, pageUrl).href); } catch { return false; }
+    try {
+      url = sourceKey(new URL(raw, pageUrl).href);
+    } catch {
+      return false;
+    }
     if (url === page || !isRecipeUrl(url, byText)) return false;
     const known = found.get(url);
     if (!known) found.set(url, { url, title });
@@ -106,7 +160,10 @@ function collector(pageUrl: string, max: number) {
   // recipe ») get none from it.
   let heading: string | null = null;
   const piece = (p: Piece): void => {
-    if ('heading' in p) { heading = p.heading; return; }
+    if ('heading' in p) {
+      heading = p.heading;
+      return;
+    }
     const byText = !!p.text && RECIPE.test(p.text);
     const title = heading ?? (p.text && !generic(p.text) ? p.text : null);
     if (add(p.href, title, byText)) heading = null;
@@ -147,7 +204,11 @@ export function readArticle(html: string, pageUrl: string, max = 300): ArticleLi
   // The schema.org list first: its items carry their names.
   for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
     let ld: unknown;
-    try { ld = JSON.parse(m[1].trim().replace(/^<!--|-->$/g, '')); } catch { continue; /* a broken block */ }
+    try {
+      ld = JSON.parse(m[1].trim().replace(/^<!--|-->$/g, ''));
+    } catch {
+      continue; /* a broken block */
+    }
     itemLists(ld, (items, count) => {
       listed = Math.max(listed ?? 0, count);
       for (const it of items) {
@@ -186,21 +247,32 @@ export function sentLinks(lines: string, pageUrl: string, max = 300): FoundLink[
 }
 
 /** An item of an ItemList: its address and name, and its description (both may hold markup). */
-interface ListItem { url: string | null; name: string | null; description: string | null }
+interface ListItem {
+  url: string | null;
+  name: string | null;
+  description: string | null;
+}
 
 /** Each ItemList of a JSON-LD value: its items, and how many it says it has. */
 function itemLists(x: unknown, each: (items: ListItem[], count: number) => void, depth = 0): void {
   if (depth > 6 || !x || typeof x !== 'object') return;
-  if (Array.isArray(x)) { for (const v of x) itemLists(v, each, depth + 1); return; }
+  if (Array.isArray(x)) {
+    for (const v of x) itemLists(v, each, depth + 1);
+    return;
+  }
   const o = x as Record<string, unknown>;
-  const str = (v: unknown): string | null => typeof v === 'string' ? v : null;
+  const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
   if ([o['@type']].flat().includes('ItemList')) {
     const items: ListItem[] = [];
     for (const it of [o.itemListElement].flat()) {
       if (!it || typeof it !== 'object') continue;
       const i = it as Record<string, unknown>;
-      const item = i.item && typeof i.item === 'object' ? i.item as Record<string, unknown> : null;
-      items.push({ url: str(i.url) ?? str(item?.url) ?? str(i.item), name: str(i.name) ?? str(item?.name), description: str(i.description) ?? str(item?.description) });
+      const item = i.item && typeof i.item === 'object' ? (i.item as Record<string, unknown>) : null;
+      items.push({
+        url: str(i.url) ?? str(item?.url) ?? str(i.item),
+        name: str(i.name) ?? str(item?.name),
+        description: str(i.description) ?? str(item?.description),
+      });
     }
     const n = Number(o.numberOfItems);
     each(items, Math.max(items.length, Number.isInteger(n) && n > 0 && n < 10000 ? n : 0));
@@ -215,15 +287,24 @@ const PAGE_KEYS = ['page', 'pg', 'paged'];
 /** The addresses an article's page 2 (or the one after this) would have: « ?page=2 », « …/page/2/ ». */
 function nextGuesses(here: URL): Set<string> {
   const out = new Set<string>();
-  const at = (f: (u: URL) => void): void => { const u = new URL(here.href); u.hash = ''; f(u); out.add(sourceKey(u.href)); };
+  const at = (f: (u: URL) => void): void => {
+    const u = new URL(here.href);
+    u.hash = '';
+    f(u);
+    out.add(sourceKey(u.href));
+  };
   for (const k of [...PAGE_KEYS, ...(here.searchParams.has('p') ? ['p'] : [])]) {
     const n = Number(here.searchParams.get(k) || 1);
     if (Number.isInteger(n) && n >= 1) at(u => u.searchParams.set(k, String(n + 1)));
   }
   const m = here.pathname.match(/^(.*\/)page\/(\d+)\/?$/);
   const path = m ? `${m[1]}page/${Number(m[2]) + 1}` : here.pathname.replace(/\/?$/, '/page/2');
-  at(u => { u.pathname = path; });
-  at(u => { u.pathname = path + '/'; });
+  at(u => {
+    u.pathname = path;
+  });
+  at(u => {
+    u.pathname = path + '/';
+  });
   return out;
 }
 
@@ -234,7 +315,11 @@ function nextGuesses(here: URL): Set<string> {
  */
 export function nextPage(html: string, pageUrl: string): string | null {
   let here: URL;
-  try { here = new URL(pageUrl); } catch { return null; }
+  try {
+    here = new URL(pageUrl);
+  } catch {
+    return null;
+  }
   const page = sourceKey(here.href);
   const own = (raw: string | null): string | null => {
     if (!raw) return null;
@@ -243,13 +328,21 @@ export function nextPage(html: string, pageUrl: string): string | null {
       if (u.origin !== here.origin) return null;
       const key = sourceKey(u.href);
       return key === page ? null : key;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   };
   const body = visible(html);
   for (const m of body.matchAll(/<(?:link|a)\b([^>]*)>/gi)) {
-    if (/(^|\s)next(\s|$)/i.test(attr(m[1], 'rel') || '')) { const u = own(hrefOf(m[1])); if (u) return u; }
+    if (/(^|\s)next(\s|$)/i.test(attr(m[1], 'rel') || '')) {
+      const u = own(hrefOf(m[1]));
+      if (u) return u;
+    }
   }
   const wanted = nextGuesses(here);
-  for (const m of body.matchAll(/<a\b([^>]*)>/gi)) { const u = own(hrefOf(m[1])); if (u && wanted.has(u)) return u; }
+  for (const m of body.matchAll(/<a\b([^>]*)>/gi)) {
+    const u = own(hrefOf(m[1]));
+    if (u && wanted.has(u)) return u;
+  }
   return null;
 }

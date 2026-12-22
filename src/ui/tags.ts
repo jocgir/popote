@@ -22,9 +22,20 @@ export function loadTags(fresh = false): Promise<void> {
   if (key === loadedFor && !fresh) return Promise.resolve();
   if (loading) return loading;
   loading = api<TagLabels>('GET', '/tags')
-    .then(r => { labels = r.labels; counts = r.tags ?? {}; names = r.names ?? {}; loadedFor = key; })
-    .catch(() => { labels = {}; counts = {}; names = {}; })
-    .finally(() => { loading = null; });
+    .then(r => {
+      labels = r.labels;
+      counts = r.tags ?? {};
+      names = r.names ?? {};
+      loadedFor = key;
+    })
+    .catch(() => {
+      labels = {};
+      counts = {};
+      names = {};
+    })
+    .finally(() => {
+      loading = null;
+    });
   return loading;
 }
 
@@ -33,5 +44,7 @@ export const tagLabel = (tag: string): string => labels[tag] ?? tag;
 /** The categories in one's reach (own recipes and those shared with one), with how many recipes each. */
 export const reachableTags = (): Record<string, number> => counts;
 /** The same with their names (the page's language, French and English), the most used first: what the rules look among. */
-export const namedTags = (): NamedTag[] => Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1))
-  .map(tag => ({ tag, labels: [...new Set([...(labels[tag] ? [labels[tag]] : []), ...names[tag] ?? []])] }));
+export const namedTags = (): NamedTag[] =>
+  Object.keys(counts)
+    .sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1))
+    .map(tag => ({ tag, labels: [...new Set([...(labels[tag] ? [labels[tag]] : []), ...(names[tag] ?? [])])] }));

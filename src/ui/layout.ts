@@ -35,5 +35,7 @@ export const top = (inner = '', hero = ''): string =>
 /** The footer. */
 export const footer = (): string => `<footer>${h('layout.footer')}</footer>`;
 export function fatal(msg: string, inner = ''): void {
-  app.innerHTML = top(inner) + `<main class="wrap narrow"><div class="card center"><div style="max-width:220px;margin:0 auto">${potArt()}</div><h2>${h('layout.oops')}</h2><p>${esc(msg)}</p><a class="btn mt" href="#">${h('layout.backHome')}</a></div></main>`;
+  app.innerHTML =
+    top(inner) +
+    `<main class="wrap narrow"><div class="card center"><div style="max-width:220px;margin:0 auto">${potArt()}</div><h2>${h('layout.oops')}</h2><p>${esc(msg)}</p><a class="btn mt" href="#">${h('layout.backHome')}</a></div></main>`;
 }

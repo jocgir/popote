@@ -12,6 +12,10 @@ const PER_RUN = 6;
 
 export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(drain(env, PER_RUN).then(out => { if (out.length) console.log('Translations:', out.join(' ')); }));
-  }
+    ctx.waitUntil(
+      drain(env, PER_RUN).then(out => {
+        if (out.length) console.log('Translations:', out.join(' '));
+      }),
+    );
+  },
 };

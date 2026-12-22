@@ -16,9 +16,13 @@ test('the server and UI catalogs are complete and consistent in every language',
 function sample(text: string, into: Record<string, unknown> = {}): Record<string, unknown> {
   const walk = (els: MessageFormatElement[]): void => {
     for (const el of els) {
-      if (el.type === TYPE.tag) { into[el.value] = (chunks: string[]) => chunks.join(''); walk(el.children); }
-      else if (el.type === TYPE.plural || el.type === TYPE.select) { into[el.value] = 2; for (const o of Object.values(el.options)) walk(o.value); }
-      else if (el.type !== TYPE.literal && el.type !== TYPE.pound) into[el.value] = 2;
+      if (el.type === TYPE.tag) {
+        into[el.value] = (chunks: string[]) => chunks.join('');
+        walk(el.children);
+      } else if (el.type === TYPE.plural || el.type === TYPE.select) {
+        into[el.value] = 2;
+        for (const o of Object.values(el.options)) walk(o.value);
+      } else if (el.type !== TYPE.literal && el.type !== TYPE.pound) into[el.value] = 2;
     }
   };
   walk(parse(text));
@@ -43,7 +47,8 @@ test('the app is Popote in French and Pie in every other language', () => {
     const name = lang === 'fr' ? 'Popote' : 'Pie';
     assert.equal(uiText(lang)('layout.appName'), name, lang);
     const other = lang === 'fr' ? 'Pie' : 'Popote';
-    for (const [key, text] of Object.entries(UI_CATALOGS[lang])) assert.ok(!new RegExp(`\\b${other}\\b`).test(text), `${lang} ${key} names ${other}`);
+    for (const [key, text] of Object.entries(UI_CATALOGS[lang]))
+      assert.ok(!new RegExp(`\\b${other}\\b`).test(text), `${lang} ${key} names ${other}`);
   }
 });
 
@@ -51,7 +56,8 @@ test('params are replaced, counts pick the right form', () => {
   assert.match(t('fr', 'recipe.tooMany', { max: 3000 }), /^Vous avez atteint la limite de 3\s000 recettes\.$/);
   assert.equal(t('en', 'import.unreachable', { status: 0 }), 'The page could not be read.');
   assert.equal(t('en', 'import.unreachable', { status: 403 }), 'The page could not be read (error 403).');
-  const fr = uiText('fr'), en = uiText('en');
+  const fr = uiText('fr'),
+    en = uiText('en');
   assert.equal(fr('recipe.servingsUnit', { n: 1 }), 'portion');
   assert.equal(fr('recipe.servingsUnit', { n: 4 }), 'portions');
   assert.equal(en('recipe.servingsUnit', { n: 1 }), 'serving');

@@ -23,7 +23,18 @@ import { reviewView } from '../../server/review.ts';
 import { getPhoto, putPhoto, deletePhoto, takePhoto } from '../../server/photos.ts';
 import { importRecipe, importLinks, importOne, importSent } from '../../server/importer.ts';
 import { dismissSource, readSource, sourcesView } from '../../server/sources.ts';
-import { askTranslation, translationForm, saveCorrection, translateMine, waitingTranslations, retryTranslations, getReadingLangs, putReadingLangs, drainLater, type Ctx } from '../../server/translations.ts';
+import {
+  askTranslation,
+  translationForm,
+  saveCorrection,
+  translateMine,
+  waitingTranslations,
+  retryTranslations,
+  getReadingLangs,
+  putReadingLangs,
+  drainLater,
+  type Ctx,
+} from '../../server/translations.ts';
 import type { Env, Body } from '../../server/types.ts';
 import type { Lang } from 'descaps-common';
 
@@ -40,14 +51,18 @@ on('PUT', '/lang', (env, req, b) => saveLang(env, req, b));
 const auth: Handler = (env, req, b, p, lang) => authRoute(env, req, new URL(req.url).pathname.replace(/^\/api\/auth/, ''), b, lang);
 on('POST', '/auth(?:/.*)?', auth);
 // « My account » (descaps-common): any path under /account, its handler answers its own routes (404 otherwise).
-const myAccount: Handler = (env, req, b, p, lang) => accountRoute(env, req, new URL(req.url).pathname.replace(/^\/api\/account/, ''), b, lang);
+const myAccount: Handler = (env, req, b, p, lang) =>
+  accountRoute(env, req, new URL(req.url).pathname.replace(/^\/api\/account/, ''), b, lang);
 for (const m of ['GET', 'POST', 'PUT']) on(m, '/account(?:/.*)?', myAccount);
 // « Manage the group » (descaps-common): the same route in every app; its handler answers its own routes (404 otherwise).
 const manage: Handler = (env, req, b, { gid }) =>
   manageRoute(env, req, gid, new URL(req.url).pathname.replace(/^\/api\/groups\/[^/]+\/manage/, ''), b);
 for (const m of ['GET', 'POST']) on(m, '/groups/:gid/manage(?:/.*)?', manage);
 
-on('GET', '/home', (env, req, b, p, lang, ctx) => { drainLater(env, ctx); return homeView(env, req, lang); });
+on('GET', '/home', (env, req, b, p, lang, ctx) => {
+  drainLater(env, ctx);
+  return homeView(env, req, lang);
+});
 on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
 on('GET', '/explore', (env, req, b, p, lang) => exploreView(env, req, lang));
 // The categories' names in the page's language (server/tags.ts).
@@ -104,7 +119,11 @@ export async function onRequest(context: EventContext<Env, 'path', unknown>): Pr
       if (!r.raw && request.method !== 'GET' && request.method !== 'DELETE') {
         const text = await request.text();
         if (text.length > MAX_JSON) fail(413, 'request.tooBig');
-        try { body = text ? JSON.parse(text) : {}; } catch { fail(400, 'request.badJson'); }
+        try {
+          body = text ? JSON.parse(text) : {};
+        } catch {
+          fail(400, 'request.badJson');
+        }
         if (!body || typeof body !== 'object' || Array.isArray(body)) body = {};
       }
       const groups = Object.fromEntries(Object.entries(m.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]));

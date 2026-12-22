@@ -9,11 +9,7 @@ import { leadingAmount } from '../../shared/quantity.ts';
 import { $$, esc } from './dom.ts';
 import { h, tx } from './lang.ts';
 
-type Row =
-  | { kind: 'item'; q: string; u: string; t: string; p: string }
-  | { kind: 'heading'; t: string }
-  | { kind: 'gap' }
-  | { kind: 'or' };
+type Row = { kind: 'item'; q: string; u: string; t: string; p: string } | { kind: 'heading'; t: string } | { kind: 'gap' } | { kind: 'or' };
 
 const qtyText = (m: Measure, lang: Lang): string =>
   m.q === undefined ? '' : amountText(m.q, lang, m.u) + (m.q2 !== undefined ? '–' + amountText(m.q2, lang, m.u) : '');
@@ -49,20 +45,23 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
   let rows: Row[] = initial.map(x => rowOf(x, lang));
   if (!rows.length) rows.push({ kind: 'item', q: '', u: '', t: '', p: '' });
 
-  const units = (u: string): string => `<option value="">${h('edit.unitNone')}</option>` +
+  const units = (u: string): string =>
+    `<option value="">${h('edit.unitNone')}</option>` +
     UNIT_IDS.map(id => `<option value="${id}" ${id === u ? 'selected' : ''}>${esc(unitName(id, lang))}</option>`).join('');
   const buttons = (k: number): string => `<span class="ibtns">
     <button type="button" class="ib sm" data-act="up" aria-label="${h('edit.up')}" ${k ? '' : 'disabled'}>↑</button>
     <button type="button" class="ib sm" data-act="down" aria-label="${h('edit.down')}" ${k < rows.length - 1 ? '' : 'disabled'}>↓</button>
     <button type="button" class="ib sm" data-act="del" aria-label="${h('edit.remove')}">✕</button></span>`;
   const rowHtml = (r: Row, k: number): string => {
-    if (r.kind === 'item') return `<div class="irow" data-k="${k}">
+    if (r.kind === 'item')
+      return `<div class="irow" data-k="${k}">
       <input class="iq" type="text" inputmode="decimal" autocomplete="off" value="${esc(r.q)}" placeholder="${h('edit.qty')}" aria-label="${h('edit.qty')}">
       <select class="iu" aria-label="${h('edit.unit')}">${units(r.u)}</select>
       <input class="it" type="text" autocomplete="off" value="${esc(r.t)}" placeholder="${h('edit.ingredient')}" aria-label="${h('edit.ingredient')}">
       ${buttons(k)}
       <input class="ip" type="text" autocomplete="off" value="${esc(r.p)}" placeholder="${h('edit.plural')}" aria-label="${h('edit.plural')}" ${r.u || !r.q ? 'hidden' : ''}></div>`;
-    if (r.kind === 'heading') return `<div class="irow hdrow" data-k="${k}">
+    if (r.kind === 'heading')
+      return `<div class="irow hdrow" data-k="${k}">
       <input class="it" type="text" autocomplete="off" value="${esc(r.t)}" placeholder="${h('edit.heading')}" aria-label="${h('edit.heading')}">${buttons(k)}</div>`;
     if (r.kind === 'gap') return `<div class="irow gaprow" data-k="${k}"><span class="sep">${h('edit.group')}</span>${buttons(k)}</div>`;
     return `<div class="irow orrow" data-k="${k}"><span class="orw">${esc(OR_WORD[lang])}</span>${buttons(k)}</div>`;
@@ -75,7 +74,8 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
 
   // Typing keeps the rows in step without drawing them again (the cursor stays put).
   const typed = (e: Event): void => {
-    const el = e.target as HTMLInputElement, r = rows[rowAt(el)];
+    const el = e.target as HTMLInputElement,
+      r = rows[rowAt(el)];
     if (!r || (r.kind !== 'item' && r.kind !== 'heading')) return;
     if (el.classList.contains('it')) r.t = el.value;
     if (r.kind !== 'item') return;
@@ -91,7 +91,12 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-act]');
     if (!b) return;
     const k = rowAt(b);
-    if (b.dataset.act === 'del') { rows.splice(k, 1); if (!rows.length) rows.push({ kind: 'item', q: '', u: '', t: '', p: '' }); draw(); return; }
+    if (b.dataset.act === 'del') {
+      rows.splice(k, 1);
+      if (!rows.length) rows.push({ kind: 'item', q: '', u: '', t: '', p: '' });
+      draw();
+      return;
+    }
     const to = b.dataset.act === 'up' ? k - 1 : k + 1;
     if (to < 0 || to >= rows.length) return;
     [rows[k], rows[to]] = [rows[to], rows[k]];
@@ -107,11 +112,12 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
   };
   draw();
 
-  for (const b of $$<HTMLButtonElement>('[data-add]')) b.onclick = () => {
-    const kind = b.dataset.add as Row['kind'];
-    rows.push(kind === 'item' ? { kind, q: '', u: '', t: '', p: '' } : kind === 'heading' ? { kind, t: '' } : { kind } as Row);
-    draw({ k: rows.length - 1, sel: kind === 'item' ? '.iq' : kind === 'heading' ? '.it' : '[data-act="del"]' });
-  };
+  for (const b of $$<HTMLButtonElement>('[data-add]'))
+    b.onclick = () => {
+      const kind = b.dataset.add as Row['kind'];
+      rows.push(kind === 'item' ? { kind, q: '', u: '', t: '', p: '' } : kind === 'heading' ? { kind, t: '' } : ({ kind } as Row));
+      draw({ k: rows.length - 1, sel: kind === 'item' ? '.iq' : kind === 'heading' ? '.it' : '[data-act="del"]' });
+    };
 
   return {
     value() {
@@ -119,11 +125,20 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
       for (const [k, r] of rows.entries()) {
         if (r.kind === 'gap') lines.push('');
         else if (r.kind === 'or') lines.push(OR_WORD[lang]);
-        else if (r.kind === 'heading') { if (r.t.trim()) lines.push(headingText(r.t.trim()) + ':'); }
-        else {
-          const q = readQty(r.q), t = r.t.trim();
-          if (q === undefined) return { error: tx('edit.badQty', { q: r.q.trim() }), field: box.querySelector<HTMLInputElement>(`[data-k="${k}"] .iq`) as HTMLInputElement };
-          if (!q && !r.u) { if (t) lines.push(t); continue; }
+        else if (r.kind === 'heading') {
+          if (r.t.trim()) lines.push(headingText(r.t.trim()) + ':');
+        } else {
+          const q = readQty(r.q),
+            t = r.t.trim();
+          if (q === undefined)
+            return {
+              error: tx('edit.badQty', { q: r.q.trim() }),
+              field: box.querySelector<HTMLInputElement>(`[data-k="${k}"] .iq`) as HTMLInputElement,
+            };
+          if (!q && !r.u) {
+            if (t) lines.push(t);
+            continue;
+          }
           if (!t && !q) continue;
           const m: Measure = { t };
           if (q) Object.assign(m, q);
@@ -140,6 +155,9 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
       rows = replace || empty ? added : [...rows, ...added];
       draw();
     },
-    setLang(l) { lang = l; draw(); }
+    setLang(l) {
+      lang = l;
+      draw();
+    },
   };
 }

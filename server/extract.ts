@@ -16,22 +16,54 @@ type Obj = Record<string, Json>;
 const isObj = (x: Json): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 const list = (x: Json): Json[] => (Array.isArray(x) ? x : x == null ? [] : [x]);
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', deg: '°', frac12: '½', frac14: '¼', frac34: '¾', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', ccedil: 'ç', ocirc: 'ô', icirc: 'î', ucirc: 'û', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…', ndash: '–', mdash: '—' };
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  deg: '°',
+  frac12: '½',
+  frac14: '¼',
+  frac34: '¾',
+  eacute: 'é',
+  egrave: 'è',
+  ecirc: 'ê',
+  agrave: 'à',
+  ccedil: 'ç',
+  ocirc: 'ô',
+  icirc: 'î',
+  ucirc: 'û',
+  rsquo: '’',
+  lsquo: '‘',
+  ldquo: '“',
+  rdquo: '”',
+  hellip: '…',
+  ndash: '–',
+  mdash: '—',
+};
 /** A character by its number, or nothing when there is none (a page's « &#99999999; »). */
 const char = (n: number): string => (n <= 0x10ffff ? String.fromCodePoint(n) : '');
 /** Text from a value that may hold HTML and entities. */
 export function plain(x: Json): string {
   return String(x ?? '')
-    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|div)>/gi, '\n').replace(/<[^>]*>/g, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|li|div)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
     .replace(/&#(\d+);/g, (_, d) => char(Number(d)))
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => char(parseInt(h, 16)))
     .replace(/&([a-z0-9]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
-    .replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').trim();
+    .replace(/[ \t ]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .trim();
 }
 /** Minutes from an ISO 8601 duration (PT1H30M, P0DT45M) or a bare number, else null. */
 export function minutes(x: Json): number | null {
   if (typeof x === 'number') return x > 0 ? Math.round(x) : null;
-  const m = String(x ?? '').trim().match(/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i);
+  const m = String(x ?? '')
+    .trim()
+    .match(/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i);
   if (!m) return null;
   const n = Math.round(Number(m[1] || 0) * 1440 + Number(m[2] || 0) * 60 + Number(m[3] || 0) + Number(m[4] || 0) / 60);
   return n > 0 ? n : null;
@@ -43,7 +75,10 @@ export function findRecipes(x: Json, out: Obj[] = [], depth = 0): Obj[] {
   if (depth > 6) return out;
   for (const v of list(x)) {
     if (!isObj(v)) continue;
-    if (hasType(v, 'Recipe')) { out.push(v); continue; }
+    if (hasType(v, 'Recipe')) {
+      out.push(v);
+      continue;
+    }
     for (const k of ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement', 'item']) if (v[k]) findRecipes(v[k], out, depth + 1);
   }
   return out;
@@ -51,7 +86,10 @@ export function findRecipes(x: Json, out: Obj[] = [], depth = 0): Obj[] {
 /** The steps, from a text, a list of texts, HowToStep objects, or HowToSection objects (their name becomes a heading). */
 export function steps(x: Json, depth = 0): string[] {
   if (depth > 4) return [];
-  if (typeof x === 'string') return plain(x).split(/\n+/).map(s => s.replace(/^\s*\d+[.)]\s+/, ''));
+  if (typeof x === 'string')
+    return plain(x)
+      .split(/\n+/)
+      .map(s => s.replace(/^\s*\d+[.)]\s+/, ''));
   const out: string[] = [];
   for (const v of list(x)) {
     if (typeof v === 'string') out.push(...steps(v, depth + 1));
@@ -64,30 +102,56 @@ export function steps(x: Json, depth = 0): string[] {
   return out.filter(Boolean);
 }
 /** Images that stand for a missing photo or for the site: a file's name says so (« logo.png », « na.jpg », « no-image »). */
-const NOT_A_PHOTO = /(^|[-_.])(logos?|placeholder|favicon|no[-_]?(image|photo|picture|img)|(image|photo)[-_]?(not[-_]?(available|found)|non[-_]?disponible|unavailable|missing)|(default|missing)[-_](image|photo|picture|img|recipe|thumbnail))([-_.\d]|$)|^(na|n-a|none|blank|spacer|pixel)\.\w+$|\.svg$/i;
+const NOT_A_PHOTO =
+  /(^|[-_.])(logos?|placeholder|favicon|no[-_]?(image|photo|picture|img)|(image|photo)[-_]?(not[-_]?(available|found)|non[-_]?disponible|unavailable|missing)|(default|missing)[-_](image|photo|picture|img|recipe|thumbnail))([-_.\d]|$)|^(na|n-a|none|blank|spacer|pixel)\.\w+$|\.svg$/i;
 /** Whether an address may be a recipe's photo: on the web, and not a logo or a placeholder. */
 export function isPhotoUrl(url: string): boolean {
   try {
     const u = new URL(url);
     return /^https?:$/.test(u.protocol) && !NOT_A_PHOTO.test(u.pathname.split('/').pop() || '');
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 /** The first usable photo of an image value: an address, an ImageObject, or a list of them. */
 const image = (x: Json, base: string, depth = 0): string | null => {
   if (depth > 4) return null;
   for (const v of list(x)) {
-    const u = typeof v === 'string' ? absolute(v.trim() || null, base) : isObj(v) ? image(v.url ?? v.contentUrl ?? v['@id'], base, depth + 1) : null;
+    const u =
+      typeof v === 'string'
+        ? absolute(v.trim() || null, base)
+        : isObj(v)
+          ? image(v.url ?? v.contentUrl ?? v['@id'], base, depth + 1)
+          : null;
     if (u && isPhotoUrl(u)) return u;
   }
   return null;
 };
-const names = (x: Json): string[] => list(x).map(v => plain(isObj(v) ? v.name : v)).filter(Boolean);
-const absolute = (u: string | null, base: string): string | null => { if (!u) return null; try { return new URL(u, base).href; } catch { return null; } };
+const names = (x: Json): string[] =>
+  list(x)
+    .map(v => plain(isObj(v) ? v.name : v))
+    .filter(Boolean);
+const absolute = (u: string | null, base: string): string | null => {
+  if (!u) return null;
+  try {
+    return new URL(u, base).href;
+  } catch {
+    return null;
+  }
+};
 /** The <meta property=…> or name=… content of a page. */
 const meta = (html: string, prop: string): string | null => {
   for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
     const key = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1];
-    if (key?.toLowerCase() === prop) return plain(tag.match(/\bcontent\s*=\s*"([^"]*)"|\bcontent\s*=\s*'([^']*)'/i)?.slice(1).find(Boolean) ?? '') || null;
+    if (key?.toLowerCase() === prop)
+      return (
+        plain(
+          tag
+            .match(/\bcontent\s*=\s*"([^"]*)"|\bcontent\s*=\s*'([^']*)'/i)
+            ?.slice(1)
+            .find(Boolean) ?? '',
+        ) || null
+      );
   }
   return null;
 };
@@ -101,13 +165,20 @@ const meta = (html: string, prop: string): string | null => {
  */
 const NOT_A_CUISINE = /\scuisine\s*$/i;
 const tagsOf = (r: Obj): string[] =>
-  [...new Set([...list(r.recipeCategory), ...list(r.recipeCuisine)].map(x => plain(x).replace(/\s+/g, ' ').toLocaleLowerCase())
-    .filter(t => t && !NOT_A_CUISINE.test(t)))].slice(0, 50);
+  [
+    ...new Set(
+      [...list(r.recipeCategory), ...list(r.recipeCuisine)]
+        .map(x => plain(x).replace(/\s+/g, ' ').toLocaleLowerCase())
+        .filter(t => t && !NOT_A_CUISINE.test(t)),
+    ),
+  ].slice(0, 50);
 
 /** The headings a recipe's ingredients and steps are shown under, in the app's languages; then those that end them. */
 const INGREDIENTS = /^(?:(?:les|the|los|gli)\s+)?(?:ingr[ée]di[ea]nt|zutaten|engredyan|ингредиент|材料|食材|재료|सामग्री)/i;
-const STEPS = /^(?:(?:la|the)\s+)?(?:pr[ée]paration|[ée]tapes|m[ée]thode?\b|instructions?|directions?|steps|preparaci[óo]n|elaboraci[óo]n|instrucciones|pasos|modo de prepar|preparo|zubereitung|anleitung|preparazione|procedimento|(?:способ )?приготовлени|作り方|手順|做法|步骤|만드는|조리|विधि|preparasyon)/i;
-const AFTER = /^(?:cat[ée]gor|mots[- ]cl|tags?\b|keywords|notes?\b|comment|nutrition|valeurs?\b|partage|share|astuce|conseil|tips?\b|related|plus de|more\b|vous aimer|you may|à découvrir)/i;
+const STEPS =
+  /^(?:(?:la|the)\s+)?(?:pr[ée]paration|[ée]tapes|m[ée]thode?\b|instructions?|directions?|steps|preparaci[óo]n|elaboraci[óo]n|instrucciones|pasos|modo de prepar|preparo|zubereitung|anleitung|preparazione|procedimento|(?:способ )?приготовлени|作り方|手順|做法|步骤|만드는|조리|विधि|preparasyon)/i;
+const AFTER =
+  /^(?:cat[ée]gor|mots[- ]cl|tags?\b|keywords|notes?\b|comment|nutrition|valeurs?\b|partage|share|astuce|conseil|tips?\b|related|plus de|more\b|vous aimer|you may|à découvrir)/i;
 
 /**
  * The ingredients and steps a page shows, from its text in order, one piece a line: headings with their level
@@ -115,15 +186,22 @@ const AFTER = /^(?:cat[ée]gor|mots[- ]cl|tags?\b|keywords|notes?\b|comment|nutr
  */
 export function shownRecipe(lines: string[]): { ingredients: string[]; steps: string[] } {
   const out: { ingredients: string[]; steps: string[] } = { ingredients: [], steps: [] };
-  let part: keyof typeof out | null = null, at = 0;
+  let part: keyof typeof out | null = null,
+    at = 0;
   for (const line of lines) {
     const m = line.match(/^(#{1,6}) +(.*)$/);
-    if (!m) { if (part && line.trim()) out[part].push(line); continue; }
-    const level = m[1].length, text = m[2].replace(/\s*[:：]\s*$/, '').trim();
+    if (!m) {
+      if (part && line.trim()) out[part].push(line);
+      continue;
+    }
+    const level = m[1].length,
+      text = m[2].replace(/\s*[:：]\s*$/, '').trim();
     // « Préparation : 15 min » is a time.
     const starts = /\d/.test(text) ? null : INGREDIENTS.test(text) ? 'ingredients' : STEPS.test(text) ? 'steps' : null;
-    if (starts && !out[starts].length) { part = starts; at = level; }
-    else if (!part || level <= at || AFTER.test(text)) part = null;
+    if (starts && !out[starts].length) {
+      part = starts;
+      at = level;
+    } else if (!part || level <= at || AFTER.test(text)) part = null;
     else if (text) out[part].push(text + ' :');
   }
   // A heading with nothing under it names no part.
@@ -132,12 +210,21 @@ export function shownRecipe(lines: string[]): { ingredients: string[]; steps: st
 }
 /** A page's text for shownRecipe: its headings, list items and paragraphs. */
 const shownLines = (html: string): string[] =>
-  [...html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|template|svg|nav|footer)\b[\s\S]*?<\/\1>/gi, '')
-    .matchAll(/<(h[1-6]|li|p)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
-    .map(m => (/^h/i.test(m[1]) ? '#'.repeat(Number(m[1][1])) + ' ' : '') + plain(m[2]).replace(/\s+/g, ' '));
+  [
+    ...html
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<(script|style|noscript|template|svg|nav|footer)\b[\s\S]*?<\/\1>/gi, '')
+      .matchAll(/<(h[1-6]|li|p)\b[^>]*>([\s\S]*?)<\/\1>/gi),
+  ].map(m => (/^h/i.test(m[1]) ? '#'.repeat(Number(m[1][1])) + ' ' : '') + plain(m[2]).replace(/\s+/g, ' '));
 
 /** What a page says besides its Recipe: its language, its site's name, its own title and image, and its text. */
-interface PageAround { lang: Json; site: Json; title: Json; image: Json; lines: () => string[] }
+interface PageAround {
+  lang: Json;
+  site: Json;
+  title: Json;
+  image: Json;
+  lines: () => string[];
+}
 
 /** A recipe as its page gives it, maybe in part: without a name, ingredients or steps, which an import needs. */
 function siteRecipe(r: Obj | null, pageUrl: string, page: PageAround): SiteRecipe {
@@ -151,7 +238,15 @@ function siteRecipe(r: Obj | null, pageUrl: string, page: PageAround): SiteRecip
     if (!how.length) how = cleanSteps(shown.steps, LIMITS.steps, LIMITS.step);
   }
   const author = names(o.author)[0];
-  const site = plain(page.site) || (() => { try { return new URL(pageUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+  const site =
+    plain(page.site) ||
+    (() => {
+      try {
+        return new URL(pageUrl).hostname.replace(/^www\./, '');
+      } catch {
+        return '';
+      }
+    })();
   return {
     title: (plain(o.name) || plain(page.title)).slice(0, LIMITS.title),
     summary: plain(o.description).slice(0, LIMITS.summary) || null,
@@ -159,14 +254,15 @@ function siteRecipe(r: Obj | null, pageUrl: string, page: PageAround): SiteRecip
     yield: yieldText ? yieldText.slice(0, LIMITS.yield) : null,
     prep: minutes(o.prepTime),
     cook: minutes(o.cookTime) ?? (minutes(o.prepTime) ? null : minutes(o.totalTime)),
-    ingredients, steps: how,
+    ingredients,
+    steps: how,
     // The page's language (inLanguage, else <html lang>), when the app knows it: its units are read in it.
     lang: pageLang(o.inLanguage, page.lang),
     tags: tagsOf(o),
     source: [author, site].filter(Boolean).join(' · ').slice(0, LIMITS.source) || null,
     sourceUrl: pageUrl,
     // A placeholder as the recipe's own image says it has none: the page's is then the site's, not the dish's.
-    photoUrl: image(list(o.image).some(Boolean) ? o.image : page.image, pageUrl)
+    photoUrl: image(list(o.image).some(Boolean) ? o.image : page.image, pageUrl),
   };
 }
 /** Enough of a recipe to import: a name, and ingredients or steps. */
@@ -176,13 +272,22 @@ const whole = (r: SiteRecipe): SiteRecipe | null => (r.title && (r.ingredients?.
 export function pageRecipe(html: string, pageUrl: string): SiteRecipe & { described: boolean } {
   const found: Obj[] = [];
   for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
-    try { findRecipes(JSON.parse(m[1].trim().replace(/^<!--|-->$/g, '')), found); } catch { /* a broken block: try the others */ }
+    try {
+      findRecipes(JSON.parse(m[1].trim().replace(/^<!--|-->$/g, '')), found);
+    } catch {
+      /* a broken block: try the others */
+    }
   }
   const r = found[0] ?? null;
   return {
-    ...siteRecipe(r, pageUrl, { lang: html.match(/<html[^>]*\slang=["']?([a-zA-Z-]+)/i)?.[1], site: meta(html, 'og:site_name'),
-      title: meta(html, 'og:title'), image: meta(html, 'og:image'), lines: () => shownLines(html) }),
-    described: !!r
+    ...siteRecipe(r, pageUrl, {
+      lang: html.match(/<html[^>]*\slang=["']?([a-zA-Z-]+)/i)?.[1],
+      site: meta(html, 'og:site_name'),
+      title: meta(html, 'og:title'),
+      image: meta(html, 'og:image'),
+      lines: () => shownLines(html),
+    }),
+    described: !!r,
   };
 }
 /** The recipe of a page, or null when the page describes none. Its tags are the site's own, still to be matched. */
@@ -199,11 +304,20 @@ export function recipeFromHtml(html: string, pageUrl: string): SiteRecipe | null
  */
 export function sentRecipe(raw: string, pageUrl: string): SiteRecipe | null {
   let x: Json;
-  try { x = JSON.parse(raw); } catch { return null; }
+  try {
+    x = JSON.parse(raw);
+  } catch {
+    return null;
+  }
   if (!isObj(x) || !isObj(x.ld)) return null;
   const { text } = x;
-  return siteRecipe(x.ld, pageUrl, { lang: x.lang, site: x.site, title: x.title, image: x.image,
-    lines: () => list(text).filter((l): l is string => typeof l === 'string') });
+  return siteRecipe(x.ld, pageUrl, {
+    lang: x.lang,
+    site: x.site,
+    title: x.title,
+    image: x.image,
+    lines: () => list(text).filter((l): l is string => typeof l === 'string'),
+  });
 }
 
 function pageLang(declared: Json, page: Json): Lang | null {

@@ -26,7 +26,7 @@ test('a line keeps its words and its style; only the leading quantity changes', 
   assert.equal(scaleLine('250 g de beurre', 0.5), '125 g de beurre');
   assert.equal(scaleLine('250 g de beurre', 1 / 3), '83 g de beurre');
   assert.equal(scaleLine('200g chocolate', 1.5), '300g chocolate');
-  assert.equal(scaleLine('2-3 gousses d\'ail', 2), '4-6 gousses d\'ail');
+  assert.equal(scaleLine("2-3 gousses d'ail", 2), "4-6 gousses d'ail");
   assert.equal(scaleLine('2 à 3 gousses', 2), '4 à 6 gousses');
   assert.equal(scaleLine('1 1/2 cup milk', 1 / 3), '½ cup milk');
   assert.equal(scaleLine('1/2 tasse de crème', 3 / 8), '¼ tasse de crème', 'the nearest eighth');

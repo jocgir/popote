@@ -14,9 +14,16 @@ export const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu,
  * first, then the most used), at most `max`; then « Create » when no category is exactly that. With nothing typed, the
  * most used ones.
  */
-export function suggest(query: string, chosen: string[], tags: Record<string, number>, label: (t: string) => string,
-  cmp: (a: string, b: string) => number = (a, b) => a.localeCompare(b), max = 8): TagOption[] {
-  const q = fold(query), taken = new Set(chosen);
+export function suggest(
+  query: string,
+  chosen: string[],
+  tags: Record<string, number>,
+  label: (t: string) => string,
+  cmp: (a: string, b: string) => number = (a, b) => a.localeCompare(b),
+  max = 8,
+): TagOption[] {
+  const q = fold(query),
+    taken = new Set(chosen);
   const rank = (t: string): number => {
     if (!q) return 1;
     const names = [fold(label(t)), fold(t)];
@@ -25,10 +32,15 @@ export function suggest(query: string, chosen: string[], tags: Record<string, nu
     if (names.some(n => n.split(/[ '’-]/).some(w => w.startsWith(q)))) return 2;
     return names.some(n => n.includes(q)) ? 3 : -1;
   };
-  const found = Object.keys(tags).filter(t => !taken.has(t)).map(t => ({ t, r: rank(t) })).filter(x => x.r >= 0)
-    .sort((a, b) => a.r - b.r || (tags[b.t] ?? 0) - (tags[a.t] ?? 0) || cmp(label(a.t), label(b.t))).slice(0, max);
+  const found = Object.keys(tags)
+    .filter(t => !taken.has(t))
+    .map(t => ({ t, r: rank(t) }))
+    .filter(x => x.r >= 0)
+    .sort((a, b) => a.r - b.r || (tags[b.t] ?? 0) - (tags[a.t] ?? 0) || cmp(label(a.t), label(b.t)))
+    .slice(0, max);
   const out: TagOption[] = found.map(x => ({ tag: x.t }));
-  const exact = Object.keys(tags).some(t => fold(label(t)) === q || fold(t) === q) || chosen.some(t => fold(label(t)) === q || fold(t) === q);
+  const exact =
+    Object.keys(tags).some(t => fold(label(t)) === q || fold(t) === q) || chosen.some(t => fold(label(t)) === q || fold(t) === q);
   if (q && !exact && query.trim().length <= LIMITS.tag) out.push({ create: query.trim().replace(/\s+/g, ' ') });
   return out;
 }
@@ -42,7 +54,10 @@ export function existing(text: string, tags: Record<string, number>, label: (t: 
 // ---- A website's categories ----
 
 /** A category as a site may name it: its tag, and its labels in every language. */
-export interface NamedTag { tag: string; labels: string[] }
+export interface NamedTag {
+  tag: string;
+  labels: string[];
+}
 /** Tags a web import gives a recipe at most. */
 export const SITE_TAGS = 6;
 
@@ -50,8 +65,14 @@ export const SITE_TAGS = 6;
  * A name's words, for comparing it whole: no case, Latin accents nor punctuation (« Hors-d’œuvre » → hors, d, oeuvre).
  * Only the Latin accents go: in Hindi or Japanese, a mark makes another letter.
  */
-const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/œ/g, 'oe')
-  .split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+const words = (s: string): string[] =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase()
+    .replace(/œ/g, 'oe')
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(Boolean);
 
 /**
  * A word and what its singular may be, its language unknown: « dishes » → dish, dishe; « gateaux » → gateau. A form
@@ -60,17 +81,29 @@ const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036
  */
 function singulars(w: string): string[] {
   const out = [w];
-  const cut = (end: RegExp, by = ''): void => { if (end.test(w)) { const s = w.replace(end, by); if (s.length >= 3) out.push(s); } };
+  const cut = (end: RegExp, by = ''): void => {
+    if (end.test(w)) {
+      const s = w.replace(end, by);
+      if (s.length >= 3) out.push(s);
+    }
+  };
   cut(/(?<!s)s$/);
   cut(/(?<=s|x|z|ch|sh|o|n|l|r|d)es$/);
   cut(/ies$/, 'y');
-  cut(/ves$/, 'f'); cut(/ves$/, 'fe');
-  cut(/(?<=eau|au|eu|ou)x$/); cut(/aux$/, 'al');
+  cut(/ves$/, 'f');
+  cut(/ves$/, 'fe');
+  cut(/(?<=eau|au|eu|ou)x$/);
+  cut(/aux$/, 'al');
   return out;
 }
 const sameWords = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
-const sameButNumber = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length
-  && a.every((w, i) => { const forms = singulars(b[i]); return singulars(w).some(f => forms.includes(f)); });
+const sameButNumber = (a: string[], b: string[]): boolean =>
+  a.length > 0 &&
+  a.length === b.length &&
+  a.every((w, i) => {
+    const forms = singulars(b[i]);
+    return singulars(w).some(f => forms.includes(f));
+  });
 
 /** Finds the existing category a name is (see siteTags), the categories' own names read once for many. */
 export function tagFinder(known: NamedTag[]): (name: string) => string | undefined {
@@ -92,6 +125,9 @@ export function tagFinder(known: NamedTag[]): (name: string) => string | undefin
  */
 export function siteTags(values: string[], known: NamedTag[]): string[] {
   const find = tagFinder(known);
-  const out = values.flatMap(v => { const whole = find(v); return whole ? [whole] : v.split(/[,;]/).map(find); });
+  const out = values.flatMap(v => {
+    const whole = find(v);
+    return whole ? [whole] : v.split(/[,;]/).map(find);
+  });
   return [...new Set(out.filter(t => t !== undefined))].slice(0, SITE_TAGS);
 }

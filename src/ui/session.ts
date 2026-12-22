@@ -19,7 +19,11 @@ export const loginUrl = (s?: SessionView | null): string => {
 /** The session's cookie is for the shared domain (descaps.ca): on another address (pages.dev), go to Popote's own. */
 const sameDomain = (url: string): boolean => {
   const tail = (x: string) => x.split('.').slice(-2).join('.');
-  try { return tail(new URL(url).hostname) === tail(location.hostname); } catch { return false; }
+  try {
+    return tail(new URL(url).hostname) === tail(location.hostname);
+  } catch {
+    return false;
+  }
 };
 /** Locally (npm run dev), the page stays where it is. */
 const local = (): boolean => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -33,19 +37,25 @@ export async function getSession(): Promise<SessionView | 'down' | 'away'> {
   const s = await api<SessionView>('GET', '/session').catch(() => null);
   if (!s) return 'down';
   if (s.site && !local() && !sameDomain(s.site) && new URL(s.site).origin !== location.origin) {
-    location.replace(s.site + '/' + location.hash); return 'away';
+    location.replace(s.site + '/' + location.hash);
+    return 'away';
   }
   // Signed in: without a lang cookie, the language chosen on the account (on another device) wins over the browser's.
   if (s.signedIn && choose(s.lang) !== lang()) await useLang(choose(s.lang));
   session = s;
   // An old account without a confirmed address: first, add one (the account page says why).
-  if (s.signedIn && s.needsEmail && !/^#(account|signin)\b/.test(location.hash)) { location.hash = 'account'; return 'away'; }
+  if (s.signedIn && s.needsEmail && !/^#(account|signin)\b/.test(location.hash)) {
+    location.hash = 'account';
+    return 'away';
+  }
   return s;
 }
 /** The session already read, if any. */
 export const known = (): SessionView | null => session;
 /** Forgets the session read: the next getSession() asks again (after signing in or out, or a change on the account). */
-export const forget = (): void => { session = null; };
+export const forget = (): void => {
+  session = null;
+};
 
 /** Signs out of every app of descaps.ca (the server removes the cookie for the whole domain and this host), then home. */
 export async function signOutNow(): Promise<void> {
@@ -67,22 +77,34 @@ app.addEventListener('click', e => {
 export function accountSlot(): string {
   if (!session?.signedIn) return '';
   return accountMenu({
-    lang: lang(), image: session.image, email: session.email,
+    lang: lang(),
+    image: session.image,
+    email: session.email,
     account: { href: '#account', current: /^#account\b/.test(location.hash) },
     items: [
       { label: tx('queue.title'), href: '#translations', current: location.hash === '#translations' },
       { label: tx('review.title'), href: '#review', current: location.hash === '#review' },
       { label: tx('sources.title'), href: '#sources', current: location.hash === '#sources' },
-      ...session.groups.filter(g => g.admin).map(g => ({ label: tx('nav.manageGroup', { name: g.name }), href: '#manage=' + encodeURIComponent(g.id) })),
+      ...session.groups
+        .filter(g => g.admin)
+        .map(g => ({ label: tx('nav.manageGroup', { name: g.name }), href: '#manage=' + encodeURIComponent(g.id) })),
     ],
   });
 }
 
 /** The top bar's links: the recipes, Explore, a new recipe; or Explore and signing in. (The account menu: accountSlot().) */
 export function navLinks(s: SessionView | null, here: 'recipes' | 'explore' | 'account' | '' = ''): string {
-  const a = (href: string, key: Parameters<typeof h>[0], on: boolean) => `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;
-  if (s?.email) return a('#', 'nav.recipes', here === 'recipes') + a('#explore', 'nav.explore', here === 'explore')
-    + `<a class="btn sm gold" href="#new">${h('nav.new')}</a>`;
+  const a = (href: string, key: Parameters<typeof h>[0], on: boolean) =>
+    `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;
+  if (s?.email)
+    return (
+      a('#', 'nav.recipes', here === 'recipes') +
+      a('#explore', 'nav.explore', here === 'explore') +
+      `<a class="btn sm gold" href="#new">${h('nav.new')}</a>`
+    );
   if (s?.signedIn) return a('#explore', 'nav.explore', here === 'explore');
-  return a('#explore', 'nav.explore', here === 'explore') + (s?.enabled ? `<a class="btn sm gold" href="${esc(loginUrl(s))}">${h('nav.login')}</a>` : '');
+  return (
+    a('#explore', 'nav.explore', here === 'explore') +
+    (s?.enabled ? `<a class="btn sm gold" href="${esc(loginUrl(s))}">${h('nav.login')}</a>` : '')
+  );
 }

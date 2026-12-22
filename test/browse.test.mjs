@@ -4,30 +4,63 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 class El {
-  constructor(tag = 'main') { this.tag = tag; this.style = {}; this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; }
-  addEventListener() {} removeEventListener() {} setAttribute() {} append() {} remove() {}
-  closest(s) { return s.split(', ').includes(this.tag) ? this : null; }
+  constructor(tag = 'main') {
+    this.tag = tag;
+    this.style = {};
+    this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+  }
+  addEventListener() {}
+  removeEventListener() {}
+  setAttribute() {}
+  append() {}
+  remove() {}
+  closest(s) {
+    return s.split(', ').includes(this.tag) ? this : null;
+  }
 }
-const store = new Map(), keys = new Set(), hashes = new Set(), toasts = [];
-let cooking = false, dialog = false, opened = [], requests = [], scrolled = 0, serve;
+const store = new Map(),
+  keys = new Set(),
+  hashes = new Set(),
+  toasts = [];
+let cooking = false,
+  dialog = false,
+  opened = [],
+  requests = [],
+  scrolled = 0,
+  serve;
 const toastBox = new El();
 Object.defineProperty(toastBox, 'textContent', { set: m => toasts.push(m) });
-const on = set => (type, f) => { if (type === 'keydown' || type === 'hashchange') set.add(f); };
-const off = set => (type, f) => { set.delete(f); };
+const on = set => (type, f) => {
+  if (type === 'keydown' || type === 'hashchange') set.add(f);
+};
+const off = set => (type, f) => {
+  set.delete(f);
+};
 Object.assign(globalThis, {
   HTMLElement: El,
   sessionStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
   location: { hash: '#f=all', replace: h => opened.push(h) },
   matchMedia: () => ({ matches: false }),
-  scrollTo: () => { scrolled++; },
-  addEventListener: on(hashes), removeEventListener: off(hashes),
-  document: {
-    title: 'Desserts · Popote', cookie: 'lang=en', activeElement: null, documentElement: new El('html'),
-    body: Object.assign(new El('body'), { classList: { contains: () => cooking } }),
-    createElement: t => new El(t), addEventListener: on(keys), removeEventListener: off(keys),
-    querySelector: s => s === 'dialog[open]' ? (dialog ? new El('dialog') : null) : s === '#toast' ? toastBox : new El()
+  scrollTo: () => {
+    scrolled++;
   },
-  fetch: async url => { requests.push(url); return serve(new URL(url, 'http://x').searchParams); }
+  addEventListener: on(hashes),
+  removeEventListener: off(hashes),
+  document: {
+    title: 'Desserts · Popote',
+    cookie: 'lang=en',
+    activeElement: null,
+    documentElement: new El('html'),
+    body: Object.assign(new El('body'), { classList: { contains: () => cooking } }),
+    createElement: t => new El(t),
+    addEventListener: on(keys),
+    removeEventListener: off(keys),
+    querySelector: s => (s === 'dialog[open]' ? (dialog ? new El('dialog') : null) : s === '#toast' ? toastBox : new El()),
+  },
+  fetch: async url => {
+    requests.push(url);
+    return serve(new URL(url, 'http://x').searchParams);
+  },
 });
 const { setBrowse, placeOf, wireBrowse, lastOf } = await import('../src/ui/browse.ts');
 
@@ -35,10 +68,23 @@ const recipes = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({
 const saved = () => JSON.parse(store.get('popote.browse'));
 let unwire = () => {};
 /** The recipe's page, open and wired; then `press` a key on it: whether the page took the key. */
-async function page(id) { const p = await placeOf(id); unwire(); unwire = p ? wireBrowse(new El(), p, { prev: 'Previous', next: 'Next' }) : () => {}; return p; }
+async function page(id) {
+  const p = await placeOf(id);
+  unwire();
+  unwire = p ? wireBrowse(new El(), p, { prev: 'Previous', next: 'Next' }) : () => {};
+  return p;
+}
 async function press(key, more = {}) {
   let taken = false;
-  for (const f of [...keys]) f({ key, target: new El('body'), preventDefault: () => { taken = true; }, ...more });
+  for (const f of [...keys])
+    f({
+      key,
+      target: new El('body'),
+      preventDefault: () => {
+        taken = true;
+      },
+      ...more,
+    });
   await new Promise(r => setTimeout(r, 5));
   return taken;
 }
@@ -46,34 +92,53 @@ async function press(key, more = {}) {
 function long(n, most = 1000) {
   setBrowse(recipes(1, 48), { query: 'filter=all', next: '48' });
   serve = q => {
-    const from = Number(q.get('cursor')), to = Math.min(n, from + (q.get('names') === '1' ? most : 48));
+    const from = Number(q.get('cursor')),
+      to = Math.min(n, from + (q.get('names') === '1' ? most : 48));
     return Response.json({ recipes: recipes(from + 1, to), next: to < n ? String(to) : null });
   };
 }
 beforeEach(() => {
-  unwire(); unwire = () => {};
-  store.clear(); toasts.length = 0; cooking = dialog = false; opened = []; requests = []; scrolled = 0; document.activeElement = null;
-  serve = () => { throw new Error('no request expected'); };
+  unwire();
+  unwire = () => {};
+  store.clear();
+  toasts.length = 0;
+  cooking = dialog = false;
+  opened = [];
+  requests = [];
+  scrolled = 0;
+  document.activeElement = null;
+  serve = () => {
+    throw new Error('no request expected');
+  };
 });
 
 test('← → go to the neighbours, round the ends; Home and End to the first and last', async () => {
   setBrowse(recipes(1, 5));
   await page('r3');
-  for (const [key, id, side] of [['ArrowLeft', 'r2', 'prev'], ['ArrowRight', 'r4', 'next'], ['Home', 'r1', 'prev'], ['End', 'r5', 'next']]) {
+  for (const [key, id, side] of [
+    ['ArrowLeft', 'r2', 'prev'],
+    ['ArrowRight', 'r4', 'next'],
+    ['Home', 'r1', 'prev'],
+    ['End', 'r5', 'next'],
+  ]) {
     assert.equal(await press(key), true, key);
     assert.equal(opened.at(-1), '#r=' + id);
     assert.equal(store.get('popote.slide'), side, key + ' slides');
   }
-  await page('r5'); await press('ArrowRight');
+  await page('r5');
+  await press('ArrowRight');
   assert.equal(opened.at(-1), '#r=r1');
-  await page('r1'); await press('ArrowLeft');
+  await page('r1');
+  await press('ArrowLeft');
   assert.equal(opened.at(-1), '#r=r5');
 });
 
 test('already there, or no list: the key is left to the browser', async () => {
   setBrowse(recipes(1, 3));
-  await page('r1'); assert.equal(await press('Home'), false);
-  await page('r3'); assert.equal(await press('End'), false);
+  await page('r1');
+  assert.equal(await press('Home'), false);
+  await page('r3');
+  assert.equal(await press('End'), false);
   setBrowse(recipes(1, 1));
   await page('r1');
   assert.deepEqual([await press('Home'), await press('End')], [false, false]);
@@ -87,8 +152,12 @@ test('not with a modifier, while typing, with a dialog open or in cooking mode',
   for (const key of ['Home', 'End']) {
     for (const m of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) assert.equal(await press(key, { [m]: true }), false, m);
     assert.equal(await press(key, { target: new El('input') }), false);
-    dialog = true; assert.equal(await press(key), false); dialog = false;
-    cooking = true; assert.equal(await press(key), false); cooking = false;
+    dialog = true;
+    assert.equal(await press(key), false);
+    dialog = false;
+    cooking = true;
+    assert.equal(await press(key), false);
+    cooking = false;
   }
   assert.deepEqual(opened, []);
 });

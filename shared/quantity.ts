@@ -2,8 +2,34 @@
 // « 2 1/2 tasses de farine », « 1,5 kg », « ½ c. à thé », « 2-3 gousses », « 1½ cup » are read; the rest of the line
 // is left as written. The result keeps the line's style: fractions stay fractions, a decimal comma stays a comma.
 
-const UNICODE: Record<string, number> = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅕': 1 / 5, '⅖': 2 / 5, '⅗': 3 / 5, '⅘': 4 / 5, '⅙': 1 / 6, '⅚': 5 / 6, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 };
-const FRACTIONS: [number, string][] = [[1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'], [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞']];
+const UNICODE: Record<string, number> = {
+  '½': 1 / 2,
+  '⅓': 1 / 3,
+  '⅔': 2 / 3,
+  '¼': 1 / 4,
+  '¾': 3 / 4,
+  '⅕': 1 / 5,
+  '⅖': 2 / 5,
+  '⅗': 3 / 5,
+  '⅘': 4 / 5,
+  '⅙': 1 / 6,
+  '⅚': 5 / 6,
+  '⅛': 1 / 8,
+  '⅜': 3 / 8,
+  '⅝': 5 / 8,
+  '⅞': 7 / 8,
+};
+const FRACTIONS: [number, string][] = [
+  [1 / 8, '⅛'],
+  [1 / 4, '¼'],
+  [1 / 3, '⅓'],
+  [3 / 8, '⅜'],
+  [1 / 2, '½'],
+  [5 / 8, '⅝'],
+  [2 / 3, '⅔'],
+  [3 / 4, '¾'],
+  [7 / 8, '⅞'],
+];
 const U = Object.keys(UNICODE).join('');
 
 // One amount: « 2 1/2 », « 2½ », « ½ », « 1/2 », « 1,5 », « 1.5 », « 3 ».
@@ -26,7 +52,8 @@ export function amountValue(s: string): number | null {
 /** An amount written back: as a fraction when the original was one and it falls near a common one, else a short decimal. */
 export function formatAmount(n: number, style: { fraction: boolean; comma: boolean }): string {
   if (style.fraction) {
-    const whole = Math.floor(n + 1e-9), rest = n - whole;
+    const whole = Math.floor(n + 1e-9),
+      rest = n - whole;
     if (rest < 0.04) return whole ? String(whole) : '⅛';
     if (rest > 0.96) return String(whole + 1);
     const near = FRACTIONS.find(([v]) => Math.abs(v - rest) < 0.04);
@@ -36,7 +63,7 @@ export function formatAmount(n: number, style: { fraction: boolean; comma: boole
     if (eighths === 8) return String(whole + 1);
     const f = FRACTIONS.find(([v]) => Math.abs(v - eighths / 8) < 1e-9)?.[1];
     if (!eighths) return String(whole);
-    return whole ? `${whole} ${f}` : f as string;
+    return whole ? `${whole} ${f}` : (f as string);
   }
   const r = n >= 10 ? Math.round(n) : n >= 1 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
   const s = String(r || Math.round(n * 1000) / 1000);
@@ -73,7 +100,8 @@ export function servingsOf(raw: unknown): number | null {
 export function leadingAmount(line: string): { q: number; q2: number | null; rest: string } | null {
   const m = line.match(LEAD);
   if (!m) return null;
-  const q = amountValue(m[2]), q2 = m[4] ? amountValue(m[4]) : null;
+  const q = amountValue(m[2]),
+    q2 = m[4] ? amountValue(m[4]) : null;
   if (q === null || !(q > 0)) return null;
   return { q, q2: q2 !== null && q2 > q ? q2 : null, rest: line.slice(m[0].length) };
 }

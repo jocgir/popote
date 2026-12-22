@@ -7,7 +7,8 @@ export async function shrink(file: Blob): Promise<Blob> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
   img.close();
   for (const q of [0.85, 0.7, 0.55]) {

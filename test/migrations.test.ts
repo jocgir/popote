@@ -6,8 +6,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 
 const DIR = new URL('../migrations/', import.meta.url);
-const files = readdirSync(DIR).filter(f => f.endsWith('.sql')).sort();
-const run = (db: DatabaseSync, f: string): void => { db.exec(readFileSync(new URL(f, DIR), 'utf8')); };
+const files = readdirSync(DIR)
+  .filter(f => f.endsWith('.sql'))
+  .sort();
+const run = (db: DatabaseSync, f: string): void => {
+  db.exec(readFileSync(new URL(f, DIR), 'utf8'));
+};
 
 test('0004: the groups a recipe was shared with become whole-group read shares', () => {
   const db = new DatabaseSync(':memory:');
@@ -16,11 +20,17 @@ test('0004: the groups a recipe was shared with become whole-group read shares',
   db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}'), ('r2','a1','A','Deux','${t}','${t}');
     INSERT INTO recipe_groups (recipe_id, group_id) VALUES ('r1','g1'), ('r1','g2'), ('r2','g1');`);
   for (const f of files.filter(f => f >= '0004')) run(db, f);
-  assert.deepEqual(db.prepare('SELECT recipe_id, role, kind, target, group_id FROM recipe_shares ORDER BY recipe_id, target').all().map(r => ({ ...r })), [
-    { recipe_id: 'r1', role: 'read', kind: 'group', target: 'g1', group_id: 'g1' },
-    { recipe_id: 'r1', role: 'read', kind: 'group', target: 'g2', group_id: 'g2' },
-    { recipe_id: 'r2', role: 'read', kind: 'group', target: 'g1', group_id: 'g1' }
-  ]);
+  assert.deepEqual(
+    db
+      .prepare('SELECT recipe_id, role, kind, target, group_id FROM recipe_shares ORDER BY recipe_id, target')
+      .all()
+      .map(r => ({ ...r })),
+    [
+      { recipe_id: 'r1', role: 'read', kind: 'group', target: 'g1', group_id: 'g1' },
+      { recipe_id: 'r1', role: 'read', kind: 'group', target: 'g2', group_id: 'g2' },
+      { recipe_id: 'r2', role: 'read', kind: 'group', target: 'g1', group_id: 'g1' },
+    ],
+  );
   assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='recipe_groups'").get()?.n, 0, 'the old table is gone');
   assert.throws(() => db.exec("INSERT INTO recipe_shares VALUES ('r1','own','group','g3','g3')"), /CHECK/);
 });
@@ -32,30 +42,56 @@ test('0005: one row per tag, filled from the recipes and kept in step by trigger
   db.exec(`INSERT INTO recipes (id, owner, author, title, tags, created, updated) VALUES ('r1','a1','A','Une','["dessert","noël"]','${t}','${t}'),
     ('r2','a1','A','Deux','not json','${t}','${t}')`);
   for (const f of files.filter(f => f >= '0005')) run(db, f);
-  const tags = (): unknown[] => db.prepare('SELECT recipe_id, tag FROM recipe_tags ORDER BY recipe_id, tag').all().map(r => [r.recipe_id, r.tag]);
-  assert.deepEqual(tags(), [['r1', 'dessert'], ['r1', 'noël']]);
-  db.exec(`INSERT INTO recipes (id, owner, author, title, tags, created, updated) VALUES ('r3','a1','A','Trois','["soupe"," "]','${t}','${t}')`);
+  const tags = (): unknown[] =>
+    db
+      .prepare('SELECT recipe_id, tag FROM recipe_tags ORDER BY recipe_id, tag')
+      .all()
+      .map(r => [r.recipe_id, r.tag]);
+  assert.deepEqual(tags(), [
+    ['r1', 'dessert'],
+    ['r1', 'noël'],
+  ]);
+  db.exec(
+    `INSERT INTO recipes (id, owner, author, title, tags, created, updated) VALUES ('r3','a1','A','Trois','["soupe"," "]','${t}','${t}')`,
+  );
   db.exec(`UPDATE recipes SET tags='["dessert"]' WHERE id='r1'`);
   db.exec(`UPDATE recipes SET title='Deux bis' WHERE id='r2'`);
-  assert.deepEqual(tags(), [['r1', 'dessert'], ['r3', 'soupe']]);
+  assert.deepEqual(tags(), [
+    ['r1', 'dessert'],
+    ['r3', 'soupe'],
+  ]);
   db.exec(`DELETE FROM recipes WHERE id='r3'`);
   assert.deepEqual(tags(), [['r1', 'dessert']]);
 });
 
 test('0008: only adds a table; a deleted recipe takes its dismissed suggestions along', () => {
   const sql = readFileSync(new URL(files.find(f => f.startsWith('0008'))!, DIR), 'utf8').replace(/--.*$/gm, '');
-  assert.deepEqual(sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g), ['CREATE'], 'the app already deployed is not affected');
+  assert.deepEqual(
+    sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g),
+    ['CREATE'],
+    'the app already deployed is not affected',
+  );
   const db = new DatabaseSync(':memory:');
   for (const f of files) run(db, f);
   const t = new Date().toISOString();
   db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}'), ('r2','a1','A','Deux','${t}','${t}');
     INSERT INTO dismissed_tags (recipe_id, tag, created) VALUES ('r1','porc','${t}'), ('r2','porc','${t}'); DELETE FROM recipes WHERE id='r1'`);
-  assert.deepEqual(db.prepare('SELECT recipe_id FROM dismissed_tags').all().map(r => r.recipe_id), ['r2']);
+  assert.deepEqual(
+    db
+      .prepare('SELECT recipe_id FROM dismissed_tags')
+      .all()
+      .map(r => r.recipe_id),
+    ['r2'],
+  );
 });
 
 test('0009: only adds a table; a deleted recipe takes what was read of its source along', () => {
   const sql = readFileSync(new URL(files.find(f => f.startsWith('0009'))!, DIR), 'utf8').replace(/--.*$/gm, '');
-  assert.deepEqual(sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g), ['CREATE'], 'the app already deployed is not affected');
+  assert.deepEqual(
+    sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g),
+    ['CREATE'],
+    'the app already deployed is not affected',
+  );
   const db = new DatabaseSync(':memory:');
   for (const f of files) run(db, f);
   const t = new Date().toISOString();
@@ -69,6 +105,12 @@ test('0007: a tag has one label per language; a model never replaces a human one
   for (const f of files) run(db, f);
   const t = new Date().toISOString();
   db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','en','breads','human','${t}')`);
-  assert.throws(() => db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','en','loaves','machine','${t}')`), /UNIQUE/);
-  assert.throws(() => db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','de','Brot','robot','${t}')`), /CHECK/);
+  assert.throws(
+    () => db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','en','loaves','machine','${t}')`),
+    /UNIQUE/,
+  );
+  assert.throws(
+    () => db.exec(`INSERT INTO tag_labels (tag, lang, label, origin, updated) VALUES ('pains','de','Brot','robot','${t}')`),
+    /CHECK/,
+  );
 });

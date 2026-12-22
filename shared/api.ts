@@ -2,12 +2,21 @@
 
 import type { Lang } from 'descaps-common';
 import type { Ingredient } from './units.ts';
-export interface Ok { ok: true }
-export interface ErrorResponse { error: string; code: string }
+export interface Ok {
+  ok: true;
+}
+export interface ErrorResponse {
+  error: string;
+  code: string;
+}
 
 /** A group (a family) of the signed-in account. */
 /** A group of the account; `admin`: it manages it (« Manage the group »). */
-export interface MyGroup { id: string; name: string; admin: boolean }
+export interface MyGroup {
+  id: string;
+  name: string;
+  admin: boolean;
+}
 
 /** GET /api/session: who is signed in, and where to sign in. */
 export interface SessionView {
@@ -38,7 +47,10 @@ export interface SessionView {
 /** Whom a recipe is shared with, or who may edit it: a whole group, a family of a group, or a person of a group. */
 export type ShareKind = 'group' | 'family' | 'member';
 /** One of them, by its Potluck id (a group's, a family's or a member's). */
-export interface ShareTarget { kind: ShareKind; id: string }
+export interface ShareTarget {
+  kind: ShareKind;
+  id: string;
+}
 /** One of them as the recipe page shows it. */
 export interface ShareView {
   kind: ShareKind;
@@ -80,7 +92,11 @@ export interface RecipeCard {
 }
 
 /** The recipe this one was adapted from, when the reader may see it. */
-export interface RecipeLink { id: string; title: string; author: string }
+export interface RecipeLink {
+  id: string;
+  title: string;
+  author: string;
+}
 
 /** GET /api/recipes/:id */
 export interface Recipe extends RecipeCard {
@@ -116,21 +132,38 @@ export interface Recipe extends RecipeCard {
  * GET /api/tags: the categories' names in a language, by tag (a tag without one is shown as written), and the
  * categories the editor offers (those of one's own recipes and of those shared with one), with how many recipes each.
  */
-export interface TagLabels { lang: Lang; labels: Record<string, string>; tags: Record<string, number>; names: Record<string, string[]> }
+export interface TagLabels {
+  lang: Lang;
+  labels: Record<string, string>;
+  tags: Record<string, number>;
+  names: Record<string, string[]>;
+}
 
-export interface TranslationState { lang: Lang; status: 'queued' | 'working' | 'tomorrow' | 'failed' }
+export interface TranslationState {
+  lang: Lang;
+  status: 'queued' | 'working' | 'tomorrow' | 'failed';
+}
 /**
  * One line of « Waiting translations »: a recipe (its title in the reader's language) and the language asked for.
  * `reason`, for a failure: the answer did not fit the recipe, or the service did not answer.
  */
-export interface WaitingTranslation extends TranslationState { id: number; recipe: string; title: string; reason?: 'answer' | 'service' }
+export interface WaitingTranslation extends TranslationState {
+  id: number;
+  recipe: string;
+  title: string;
+  reason?: 'answer' | 'service';
+}
 /**
  * GET /api/translations/waiting, and the answer of POST /api/translations/retry { id? } (one failure, or all of them):
  * the requests for the reader's own recipes, and those they asked for on a recipe they may still read. Failures first,
  * then in the queue's order. `ahead`: how many other requests come before their first waiting one, a count only.
  * `tomorrow`: the day's budget is spent.
  */
-export interface WaitingView { requests: WaitingTranslation[]; ahead: number; tomorrow: boolean }
+export interface WaitingView {
+  requests: WaitingTranslation[];
+  ahead: number;
+  tomorrow: boolean;
+}
 /** Which version of a recipe is shown, and what else there is. */
 export interface VersionView {
   /** The language shown: the original's, or a translation's. */
@@ -190,9 +223,17 @@ export interface RecipeInput {
  */
 export type RecipeFilter = 'all' | 'mine' | 'public' | `g:${string}` | `s:${string}`;
 /** A group as a filter, with the sub-groups that recipes the account reads are shared with. */
-export interface FilterGroup { id: string; name: string; subgroups: { id: string; name: string }[] }
+export interface FilterGroup {
+  id: string;
+  name: string;
+  subgroups: { id: string; name: string }[];
+}
 /** A category: a tag ('' for the recipes without one), how many recipes have it, and one of their photos. */
-export interface Category { tag: string; count: number; photo: string | null }
+export interface Category {
+  tag: string;
+  count: number;
+  photo: string | null;
+}
 /** GET /api/home?filter=…: the signed-in home page. */
 export interface HomeView {
   filters: FilterGroup[];
@@ -220,14 +261,23 @@ export interface ListNames {
   next: string | null;
 }
 /** GET /api/explore?q=…: public recipes. */
-export interface ExploreView { recipes: RecipeCard[] }
+export interface ExploreView {
+  recipes: RecipeCard[];
+}
 
 /** POST /api/import: a recipe read on a web page, to review before saving. */
-export interface ImportedRecipe extends RecipeInput { photoUrl: string | null; sourceUrl: string }
+export interface ImportedRecipe extends RecipeInput {
+  photoUrl: string | null;
+  sourceUrl: string;
+}
 
 /** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,
  * and my recipe imported from it already, if any. */
-export interface BulkLink { url: string; title: string | null; existing: string | null }
+export interface BulkLink {
+  url: string;
+  title: string | null;
+  existing: string | null;
+}
 /** POST /api/import/links: what a bulk import offers, at most LIMITS.bulk. */
 export interface BulkLinks {
   links: BulkLink[];
@@ -244,13 +294,20 @@ export interface BulkLinks {
   sent?: boolean;
 }
 /** POST /api/import/one: the recipe imported, or mine already imported from that address (existing). */
-export interface BulkImported { id: string; title: string; existing: boolean; photo?: boolean }
+export interface BulkImported {
+  id: string;
+  title: string;
+  existing: boolean;
+  photo?: boolean;
+}
 
 /** POST /api/import/sent: my recipe that has the page sent as its source, to compare; else the recipe read on it. */
 export type SentRecipe = { existing: string } | { existing: null; recipe: ImportedRecipe };
 
 /** GET /api/sources: my recipes with a source address and no photo, but those dismissed (« Check the sources »). */
-export interface SourcesView { recipes: { id: string; title: string; url: string }[] }
+export interface SourcesView {
+  recipes: { id: string; title: string; url: string }[];
+}
 /**
  * POST /api/recipes/:id/source (nothing, or what the bookmarklet sent: { page, recipe }): what a recipe's source says
  * now, to compare (shared/compare.ts). What the page does not give is null or empty.
@@ -280,7 +337,11 @@ export interface Created {
 }
 
 /** One text of a recipe and its translation, for the correction form. */
-export interface TranslationSegment { kind: 'title' | 'summary' | 'yield' | 'notes' | 'heading' | 'ingredient' | 'plural' | 'line' | 'step'; source: string; text: string }
+export interface TranslationSegment {
+  kind: 'title' | 'summary' | 'yield' | 'notes' | 'heading' | 'ingredient' | 'plural' | 'line' | 'step';
+  source: string;
+  text: string;
+}
 /** GET /api/recipes/:id/translations/:lang: a translation to correct, text by text (the original's beside it). */
 export interface TranslationEdit {
   lang: Lang;
@@ -293,13 +354,21 @@ export interface TranslationEdit {
   segments: TranslationSegment[];
 }
 /** PUT /api/recipes/:id/translations/:lang: the corrected texts, one per segment, in order. */
-export interface TranslationInput { texts: string[] }
+export interface TranslationInput {
+  texts: string[];
+}
 /** POST /api/recipes/:id/translate */
-export interface TranslateRequest { lang: Lang }
+export interface TranslateRequest {
+  lang: Lang;
+}
 /** POST /api/translations/batch: all my recipes into a language. */
-export interface BatchResult { queued: number }
+export interface BatchResult {
+  queued: number;
+}
 /** GET and PUT /api/reading-langs */
-export interface ReadingLangs { langs: Lang[] }
+export interface ReadingLangs {
+  langs: Lang[];
+}
 
 /**
  * POST /api/recipes/bulk: one action on several recipes (a list's selection). Making them public or private and
@@ -308,13 +377,30 @@ export interface ReadingLangs { langs: Lang[] }
  * `dismiss` keeps `tags` from being suggested again for them, `sure` adds the categories the rules are sure of.
  */
 export type BulkAction = 'public' | 'private' | 'share' | 'tag' | 'untag' | 'dismiss' | 'sure';
-export interface BulkRequest { ids: string[]; action: BulkAction; readers?: ShareTarget[]; tags?: string[] }
+export interface BulkRequest {
+  ids: string[];
+  action: BulkAction;
+  readers?: ShareTarget[];
+  tags?: string[];
+}
 /**
  * GET /api/categories/review?cursor=…: a recipe the reader may edit, its categories, and those its title and
  * ingredients call for: sure ones (apply) and possible ones (suggest). It has at least one of those, or no category.
  */
-export interface ReviewRecipe { id: string; title: string; tags: string[]; apply: string[]; suggest: string[] }
+export interface ReviewRecipe {
+  id: string;
+  title: string;
+  tags: string[];
+  apply: string[];
+  suggest: string[];
+}
 /** Some of them, and where the next ones start: every page is read before the list is complete (or sorted). */
-export interface ReviewView { recipes: ReviewRecipe[]; next: string | null }
+export interface ReviewView {
+  recipes: ReviewRecipe[];
+  next: string | null;
+}
 /** What became of each recipe: changed (or already so), or refused with the reason, in the request's language. */
-export interface BulkResult { done: string[]; failed: { id: string; code: string; error: string }[] }
+export interface BulkResult {
+  done: string[];
+  failed: { id: string; code: string; error: string }[];
+}

@@ -38,13 +38,19 @@ export async function openPage(req: Request, raw: unknown): Promise<{ url: strin
   const url = safeUrl(raw) || fail(400, 'import.badUrl');
   try {
     const r = await fetch(url, {
-      headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': req.headers.get('accept-language') || 'fr,en;q=0.8',
-        'user-agent': 'Mozilla/5.0 (compatible; Popote; +https://popote.descaps.ca)' },
-      redirect: 'follow', signal: AbortSignal.timeout(12000)
+      headers: {
+        accept: 'text/html,application/xhtml+xml',
+        'accept-language': req.headers.get('accept-language') || 'fr,en;q=0.8',
+        'user-agent': 'Mozilla/5.0 (compatible; Popote; +https://popote.descaps.ca)',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(12000),
     });
     const at = r.url && r.url.length <= LIMITS.url ? r.url : url;
     return { url: at, status: r.status, html: r.ok ? (await r.text()).slice(0, MAX_PAGE) : '' };
-  } catch { return { url, status: 0, html: '' }; }
+  } catch {
+    return { url, status: 0, html: '' };
+  }
 }
 /** Says why a page was not read: the site refuses the app (the person's browser may read it), it is gone, or else. */
 export function checkRead(status: number): void {
@@ -70,12 +76,20 @@ export async function importRecipe(env: Env, req: Request, b: Body): Promise<Res
 /** My recipes that have these addresses as their source, by address. */
 async function knownSources(env: Env, owner: string, urls: string[]): Promise<Map<string, { id: string; title: string }>> {
   const mine = new Map<string, { id: string; title: string }>();
-  for (const r of (await env.DB.prepare(`SELECT r.id, r.title, r.source_url, s.moved_to FROM recipes r
+  for (const r of (
+    await env.DB.prepare(`SELECT r.id, r.title, r.source_url, s.moved_to FROM recipes r
     LEFT JOIN source_reads s ON s.recipe_id=r.id AND s.url=r.source_url WHERE r.owner=? AND r.source_url IS NOT NULL ORDER BY r.created`)
-    .bind(owner).all<{ id: string; title: string; source_url: string; moved_to: string | null }>()).results) {
+      .bind(owner)
+      .all<{ id: string; title: string; source_url: string; moved_to: string | null }>()
+  ).results) {
     for (const u of [r.source_url, r.moved_to]) if (u && !mine.has(samePage(u))) mine.set(samePage(u), { id: r.id, title: r.title });
   }
-  return new Map(urls.flatMap(u => { const r = mine.get(samePage(u)); return r ? [[u, r]] : []; }));
+  return new Map(
+    urls.flatMap(u => {
+      const r = mine.get(samePage(u));
+      return r ? [[u, r]] : [];
+    }),
+  );
 }
 
 /** POST /api/import/sent { page, recipe }: my recipe that has this source, or the recipe, to check before saving. */
@@ -90,17 +104,32 @@ export async function importSent(env: Env, req: Request, b: Body): Promise<Respo
 }
 
 /** An article's recipe links, its next pages followed: until none is left, MAX_PAGES are read or enough are found. */
-async function articleLinks(req: Request, url: string, html: string): Promise<{ links: FoundLink[]; pages: number; listed: number | null }> {
+async function articleLinks(
+  req: Request,
+  url: string,
+  html: string,
+): Promise<{ links: FoundLink[]; pages: number; listed: number | null }> {
   const first = readArticle(html, url);
-  const links = first.links, seen = new Set([sourceKey(url)]), have = new Set(links.map(l => l.url));
-  let next = first.next, pages = 1;
+  const links = first.links,
+    seen = new Set([sourceKey(url)]),
+    have = new Set(links.map(l => l.url));
+  let next = first.next,
+    pages = 1;
   while (next && !seen.has(next) && pages < MAX_PAGES && links.length <= LIMITS.bulk) {
     seen.add(next);
     let page;
-    try { page = await fetchPage(req, next); } catch { break; }
+    try {
+      page = await fetchPage(req, next);
+    } catch {
+      break;
+    }
     pages++;
     const more = readArticle(page.html, page.url);
-    for (const l of more.links) if (!have.has(l.url)) { have.add(l.url); links.push(l); }
+    for (const l of more.links)
+      if (!have.has(l.url)) {
+        have.add(l.url);
+        links.push(l);
+      }
     next = more.next;
   }
   return { links, pages, listed: first.listed };
@@ -109,7 +138,11 @@ async function articleLinks(req: Request, url: string, html: string): Promise<{ 
 /** POST /api/import/links { url } (an article, or one recipe), { urls } (pasted addresses) or { page, lines } (sent). */
 export async function importLinks(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
-  let links: FoundLink[], article = false, pages: number | undefined, listed: number | null = null, sent = false;
+  let links: FoundLink[],
+    article = false,
+    pages: number | undefined,
+    listed: number | null = null,
+    sent = false;
   if (Array.isArray(b.urls)) {
     const seen = new Set<string>();
     links = [];
@@ -117,7 +150,10 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
       const u = safeUrl(raw);
       if (!u) continue;
       const url = sourceKey(u);
-      if (!seen.has(url)) { seen.add(url); links.push({ url, title: null }); }
+      if (!seen.has(url)) {
+        seen.add(url);
+        links.push({ url, title: null });
+      }
     }
     if (!links.length) fail(400, 'import.badUrl');
   } else if (typeof b.lines === 'string') {
@@ -130,19 +166,27 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
     const { url, html } = await fetchPage(req, b.url);
     const own = recipeFromHtml(html, url);
     if (own) links = [{ url: sourceKey(url), title: own.title }];
-    else { ({ links, pages, listed } = await articleLinks(req, url, html)); article = true; }
+    else {
+      ({ links, pages, listed } = await articleLinks(req, url, html));
+      article = true;
+    }
     if (!links.length) fail(422, 'import.noLinks');
   }
   const found = links.length;
   const truncated = found > LIMITS.bulk;
   links = links.slice(0, LIMITS.bulk);
-  const known = await knownSources(env, me.id, links.map(l => l.url));
+  const known = await knownSources(
+    env,
+    me.id,
+    links.map(l => l.url),
+  );
   return json({
     links: links.map(l => ({ url: l.url, title: l.title, existing: known.get(l.url)?.id ?? null })),
-    article, truncated,
+    article,
+    truncated,
     ...(pages ? { pages } : {}),
     ...(listed && listed > found ? { listed } : {}),
-    ...(sent ? { sent } : {})
+    ...(sent ? { sent } : {}),
   } satisfies BulkLinks);
 }
 
@@ -161,7 +205,13 @@ export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx
   const tags = await importedTags(env, me, recipe);
   // Saved as a recipe written by hand is (its language, its categories, its translations queued, its photo fetched),
   // never public; shared only with the groups chosen (checked there).
-  const res = await createRecipe(env, req, { ...recipe, tags, sourceUrl: at, public: false, readers: Array.isArray(b.readers) ? b.readers : [] }, lang, ctx);
-  const c = await res.json() as Created;
+  const res = await createRecipe(
+    env,
+    req,
+    { ...recipe, tags, sourceUrl: at, public: false, readers: Array.isArray(b.readers) ? b.readers : [] },
+    lang,
+    ctx,
+  );
+  const c = (await res.json()) as Created;
   return json({ id: c.id, title: recipe.title, existing: false, photo: !!c.photo } satisfies BulkImported);
 }

@@ -20,12 +20,16 @@ export async function viewImport(): Promise<void> {
   if (s === 'away') return;
   if (s === 'down' || !s.email) {
     const session = s === 'down' ? null : s;
-    app.innerHTML = top(navLinks(session)) + `<main class="wrap narrow"><div class="card center"><h2>${h('edit.loginFirst')}</h2>
+    app.innerHTML =
+      top(navLinks(session)) +
+      `<main class="wrap narrow"><div class="card center"><h2>${h('edit.loginFirst')}</h2>
       ${session?.enabled && session.login ? `<a class="btn big mt" href="${esc(loginUrl(session))}">${h('home.login')}</a>` : ''}</div></main>${footer()}`;
     return;
   }
   document.title = `${tx('keeper.title')} · ${tx('layout.appName')}`;
-  app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow"><h1>${h('keeper.title')}</h1>
+  app.innerHTML =
+    top(navLinks(s)) +
+    `<main class="wrap narrow"><h1>${h('keeper.title')}</h1>
     <div class="card mt" id="step"><p>${h('keeper.hint')}</p>
       <label class="btn big mt" for="zip">${h('keeper.choose')}</label><input type="file" id="zip" accept=".zip,application/zip" hidden>
       <p class="err" id="err" role="alert"></p></div></main>${footer()}`;
@@ -38,20 +42,30 @@ export async function viewImport(): Promise<void> {
       const page = [...entries.values()].find(x => /(^|\/)recipes\.html$/i.test(x.name));
       if (!page) throw new Error('no recipes.html');
       const recipes = keeperRecipes(await (await zipRead(file, page)).text());
-      if (!recipes.length) { $('#err').textContent = tx('keeper.empty'); return; }
+      if (!recipes.length) {
+        $('#err').textContent = tx('keeper.empty');
+        return;
+      }
       // A photo's path is relative to recipes.html (images/…), whatever folder the zip puts them in.
       const folder = page.name.slice(0, page.name.length - 'recipes.html'.length);
       const photoOf = (r: KeeperRecipe): ZipEntry | undefined => r.photos.map(p => entries.get(folder + p)).find(Boolean);
       review(s, file, recipes, photoOf);
-    } catch { $('#err').textContent = tx('keeper.notZip'); }
+    } catch {
+      $('#err').textContent = tx('keeper.notZip');
+    }
   };
 }
 
 /** What the export holds, whom to share it with, and the go-ahead. */
 function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecipe) => ZipEntry | undefined): void {
-  const n = recipes.length, photos = recipes.filter(photoOf).length;
-  const groups = s.groups.map(g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" checked>
-    <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`).join('');
+  const n = recipes.length,
+    photos = recipes.filter(photoOf).length;
+  const groups = s.groups
+    .map(
+      g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" checked>
+    <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`,
+    )
+    .join('');
   $('#step').innerHTML = `<h2>${h('keeper.found', { n, photos })}</h2>
     <details class="mt"><summary>${h('keeper.list')}</summary><ul class="titles">${recipes.map(r => `<li>${esc(r.title)}</li>`).join('')}</ul></details>
     <fieldset class="share"><legend>${h('edit.share')}</legend>
@@ -61,38 +75,63 @@ function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r
     </fieldset>
     <p class="hint">${h('keeper.again')}</p>
     <button class="btn big mt" id="go">${h('keeper.start', { n })}</button>`;
-  $('#go').onclick = () => run(file, recipes, photoOf, {
-    public: $<HTMLInputElement>('#public').checked,
-    readers: $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => ({ kind: 'group' as const, id: c.dataset.group as string }))
-  });
+  $('#go').onclick = () =>
+    run(file, recipes, photoOf, {
+      public: $<HTMLInputElement>('#public').checked,
+      readers: $$<HTMLInputElement>('[data-group]')
+        .filter(c => c.checked)
+        .map(c => ({ kind: 'group' as const, id: c.dataset.group as string })),
+    });
 }
 
-async function run(file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecipe) => ZipEntry | undefined, share: Pick<RecipeInput, 'public' | 'readers'>): Promise<void> {
+async function run(
+  file: File,
+  recipes: KeeperRecipe[],
+  photoOf: (r: KeeperRecipe) => ZipEntry | undefined,
+  share: Pick<RecipeInput, 'public' | 'readers'>,
+): Promise<void> {
   const n = recipes.length;
-  $('#step').innerHTML = `<h2 id="prog">${h('keeper.progress', { done: 0, n })}</h2><progress id="bar" max="${n}" value="0"></progress><p class="hint">${h('keeper.keepOpen')}</p>`;
-  let done = 0, added = 0, skipped = 0, refreshed = 0;
-  const failed: string[] = [], noPhoto: string[] = [];
+  $('#step').innerHTML =
+    `<h2 id="prog">${h('keeper.progress', { done: 0, n })}</h2><progress id="bar" max="${n}" value="0"></progress><p class="hint">${h('keeper.keepOpen')}</p>`;
+  let done = 0,
+    added = 0,
+    skipped = 0,
+    refreshed = 0;
+  const failed: string[] = [],
+    noPhoto: string[] = [];
   const one = async (r: KeeperRecipe): Promise<void> => {
     const { keeperId, photos: _photos, rating: _rating, ...fields } = r;
     const body: RecipeInput = { ...fields, ...share, origin: 'recipekeeper:' + keeperId };
     try {
       const c = await api<Created>('POST', '/recipes', body);
-      if (c.existing) { skipped++; if (c.refreshed) refreshed++; return; }
+      if (c.existing) {
+        skipped++;
+        if (c.refreshed) refreshed++;
+        return;
+      }
       added++;
       const p = photoOf(r);
       if (p) {
-        try { await upload(`/recipes/${encodeURIComponent(c.id)}/photo`, await shrink(await zipRead(file, p))); }
-        catch { noPhoto.push(r.title); }
+        try {
+          await upload(`/recipes/${encodeURIComponent(c.id)}/photo`, await shrink(await zipRead(file, p)));
+        } catch {
+          noPhoto.push(r.title);
+        }
       }
-    } catch { failed.push(r.title); }
-    finally {
+    } catch {
+      failed.push(r.title);
+    } finally {
       done++;
       $('#prog').textContent = tx('keeper.progress', { done, n });
       $<HTMLProgressElement>('#bar').value = done;
     }
   };
   const queue = [...recipes];
-  await Promise.all(Array.from({ length: PARALLEL }, async () => { for (let r = queue.shift(); r; r = queue.shift()) await one(r); }));
+  await Promise.all(
+    Array.from({ length: PARALLEL }, async () => {
+      for (let r = queue.shift(); r; r = queue.shift()) await one(r);
+    }),
+  );
   $('#step').innerHTML = `<h2>${h('keeper.done', { added, skipped })}</h2>
     ${refreshed ? `<p class="hint">${h('keeper.refreshed', { n: refreshed })}</p>` : ''}
     ${failed.length ? `<p class="err">${h('keeper.failed', { titles: failed.join(', ') })}</p>` : ''}

@@ -20,13 +20,22 @@ const KINDS: readonly ShareKind[] = ['group', 'family', 'member'];
 export const MAX_SHARES = 100;
 
 /** A row of recipe_shares. */
-export interface ShareRow { role: Role; kind: ShareKind; target: string; group_id: string }
+export interface ShareRow {
+  role: Role;
+  kind: ShareKind;
+  target: string;
+  group_id: string;
+}
 
 /**
  * Where the reader stands in Potluck: their groups, their member rows (one per group), and every id a share may name
  * for them (those groups, the families of those member rows, those member rows). Active members only.
  */
-export interface Reach { groups: string[]; members: string[]; targets: string[] }
+export interface Reach {
+  groups: string[];
+  members: string[];
+  targets: string[];
+}
 const NOBODY: Reach = { groups: [], members: [], targets: [] };
 const uniq = (xs: string[]): string[] => [...new Set(xs)];
 /** `IN (…)` with one bound value, a JSON array: no limit on how many ids, unlike one `?` per id. */
@@ -35,45 +44,72 @@ const inJson = 'IN (SELECT value FROM json_each(?))';
 export async function reach(env: Env, me: Account | null): Promise<Reach> {
   if (!me || !env.PL) return NOBODY;
   // The same membership as account.ts (by personal link or confirmed address, descaps-common), with the member rows' ids.
-  const ms = (await env.PL.prepare(`SELECT m.id, m.group_id FROM members m WHERE m.active=1 AND ${MINE}`).bind(me.id)
-    .all<{ id: string; group_id: string }>()).results;
+  const ms = (
+    await env.PL.prepare(`SELECT m.id, m.group_id FROM members m WHERE m.active=1 AND ${MINE}`)
+      .bind(me.id)
+      .all<{ id: string; group_id: string }>()
+  ).results;
   if (!ms.length) return NOBODY;
-  const members = ms.map(m => m.id), groups = uniq(ms.map(m => m.group_id));
-  const families = (await env.PL.prepare(`SELECT family_id FROM member_families WHERE member_id ${inJson}`).bind(JSON.stringify(members))
-    .all<{ family_id: string }>()).results.map(f => f.family_id);
+  const members = ms.map(m => m.id),
+    groups = uniq(ms.map(m => m.group_id));
+  const families = (
+    await env.PL.prepare(`SELECT family_id FROM member_families WHERE member_id ${inJson}`)
+      .bind(JSON.stringify(members))
+      .all<{ family_id: string }>()
+  ).results.map(f => f.family_id);
   return { groups, members, targets: uniq([...groups, ...families, ...members]) };
 }
 
 /** The SQL condition « the reader may read r », and its values: owner, public, or shared with them (either role). */
 export function readable(me: Account | null, at: Reach): { where: string; binds: string[] } {
-  const parts = ['r.public=1'], binds: string[] = [];
-  if (me) { parts.push('r.owner=?'); binds.push(me.id); }
-  if (at.targets.length) { parts.push(`r.id IN (SELECT recipe_id FROM recipe_shares WHERE target ${inJson})`); binds.push(JSON.stringify(at.targets)); }
+  const parts = ['r.public=1'],
+    binds: string[] = [];
+  if (me) {
+    parts.push('r.owner=?');
+    binds.push(me.id);
+  }
+  if (at.targets.length) {
+    parts.push(`r.id IN (SELECT recipe_id FROM recipe_shares WHERE target ${inJson})`);
+    binds.push(JSON.stringify(at.targets));
+  }
   return { where: `(${parts.join(' OR ')})`, binds };
 }
 /** A recipe the reader may read, or 404 (as if it did not exist). */
 export async function readRecipe(env: Env, id: string, me: Account | null, at: Reach): Promise<RecipeRow> {
   const { where, binds } = readable(me, at);
-  return await env.DB.prepare(`SELECT r.* FROM recipes r WHERE r.id=? AND ${where}`).bind(id, ...binds).first<RecipeRow>() || fail(404, 'recipe.notFound');
+  return (
+    (await env.DB.prepare(`SELECT r.* FROM recipes r WHERE r.id=? AND ${where}`)
+      .bind(id, ...binds)
+      .first<RecipeRow>()) || fail(404, 'recipe.notFound')
+  );
 }
 /** The reader may edit this recipe: its owner, or someone it names as an editor. */
 export async function mayEdit(env: Env, r: Pick<RecipeRow, 'id' | 'owner'>, me: Account | null, at: Reach): Promise<boolean> {
   if (!me) return false;
   if (r.owner === me.id) return true;
-  return !!at.targets.length && !!await env.DB.prepare(`SELECT 1 FROM recipe_shares WHERE recipe_id=? AND role='edit' AND target ${inJson}`)
-    .bind(r.id, JSON.stringify(at.targets)).first();
+  return (
+    !!at.targets.length &&
+    !!(await env.DB.prepare(`SELECT 1 FROM recipe_shares WHERE recipe_id=? AND role='edit' AND target ${inJson}`)
+      .bind(r.id, JSON.stringify(at.targets))
+      .first())
+  );
 }
 /** Of these recipes, those the reader may edit through a share (as an editor; owning one is apart): for a list's cards. */
 export async function editableIds(env: Env, ids: string[], at: Reach): Promise<Set<string>> {
   if (!ids.length || !at.targets.length) return new Set();
-  return new Set((await env.DB.prepare(`SELECT DISTINCT recipe_id FROM recipe_shares WHERE role='edit' AND recipe_id ${inJson} AND target ${inJson}`)
-    .bind(JSON.stringify(ids), JSON.stringify(at.targets)).all<{ recipe_id: string }>()).results.map(x => x.recipe_id));
+  return new Set(
+    (
+      await env.DB.prepare(`SELECT DISTINCT recipe_id FROM recipe_shares WHERE role='edit' AND recipe_id ${inJson} AND target ${inJson}`)
+        .bind(JSON.stringify(ids), JSON.stringify(at.targets))
+        .all<{ recipe_id: string }>()
+    ).results.map(x => x.recipe_id),
+  );
 }
 /** A recipe I may edit, or a refusal: 404 if I may not even read it, else 403. */
 export async function editableRecipe(env: Env, id: string, me: Account): Promise<{ r: RecipeRow; owner: boolean; at: Reach }> {
   const at = await reach(env, me);
   const r = await readRecipe(env, id, me, at);
-  if (!await mayEdit(env, r, me, at)) fail(403, 'recipe.cannotEdit');
+  if (!(await mayEdit(env, r, me, at))) fail(403, 'recipe.cannotEdit');
   return { r, owner: r.owner === me.id, at };
 }
 /** A recipe I own, or a refusal: 404 if I may not even read it, else 403 (an editor may not delete it). */
@@ -110,9 +146,13 @@ export async function chosenShares(env: Env, mine: string[], role: Role, raw: un
   const inPotluck = async (kind: 'family' | 'member', list: string[]): Promise<void> => {
     if (!list.length) return;
     if (!env.PL) fail(403, 'recipe.badGroup');
-    const sql = kind === 'family' ? `SELECT id, group_id FROM families WHERE id ${inJson}`
-      : `SELECT id, group_id FROM members WHERE active=1 AND in_memory=0 AND id ${inJson}`;
-    const found = new Map((await env.PL.prepare(sql).bind(JSON.stringify(list)).all<{ id: string; group_id: string }>()).results.map(x => [x.id, x.group_id]));
+    const sql =
+      kind === 'family'
+        ? `SELECT id, group_id FROM families WHERE id ${inJson}`
+        : `SELECT id, group_id FROM members WHERE active=1 AND in_memory=0 AND id ${inJson}`;
+    const found = new Map(
+      (await env.PL.prepare(sql).bind(JSON.stringify(list)).all<{ id: string; group_id: string }>()).results.map(x => [x.id, x.group_id]),
+    );
     for (const id of list) {
       const g = found.get(id);
       if (g === undefined) continue;
@@ -127,8 +167,17 @@ export async function chosenShares(env: Env, mine: string[], role: Role, raw: un
 /** The statements that make a recipe's shares of these roles exactly these rows. */
 export const shareStmts = (env: Env, id: string, roles: Role[], rows: ShareRow[]): D1PreparedStatement[] => [
   ...roles.map(role => env.DB.prepare('DELETE FROM recipe_shares WHERE recipe_id=? AND role=?').bind(id, role)),
-  ...rows.filter(s => roles.includes(s.role)).map(s => env.DB.prepare('INSERT OR IGNORE INTO recipe_shares (recipe_id, role, kind, target, group_id) VALUES (?,?,?,?,?)')
-    .bind(id, s.role, s.kind, s.target, s.group_id))
+  ...rows
+    .filter(s => roles.includes(s.role))
+    .map(s =>
+      env.DB.prepare('INSERT OR IGNORE INTO recipe_shares (recipe_id, role, kind, target, group_id) VALUES (?,?,?,?,?)').bind(
+        id,
+        s.role,
+        s.kind,
+        s.target,
+        s.group_id,
+      ),
+    ),
 ];
 
 /**
@@ -136,20 +185,33 @@ export const shareStmts = (env: Env, id: string, roles: Role[], rows: ShareRow[]
  * (one does not learn the names of a group one is not in). The ids go to the owner only, for the editor's picker. A
  * family or a person no longer in Potluck (or no longer active) is left out: it reaches nobody.
  */
-export async function shareViews(env: Env, rows: ShareRow[], owner: boolean, readerGroups: string[], lang: Lang): Promise<{ readers: ShareView[]; editors: ShareView[] }> {
+export async function shareViews(
+  env: Env,
+  rows: ShareRow[],
+  owner: boolean,
+  readerGroups: string[],
+  lang: Lang,
+): Promise<{ readers: ShareView[]; editors: ShareView[] }> {
   const seen = owner ? rows : rows.filter(s => readerGroups.includes(s.group_id));
   const groups = await groupNames(env, uniq(seen.map(s => s.group_id)));
   const names = async (kind: 'family' | 'member'): Promise<Record<string, string>> => {
     const list = uniq(seen.filter(s => s.kind === kind).map(s => s.target));
     if (!list.length || !env.PL) return {};
-    const sql = kind === 'family' ? `SELECT id, name FROM families WHERE id ${inJson}` : `SELECT id, name FROM members WHERE active=1 AND id ${inJson}`;
-    return Object.fromEntries((await env.PL.prepare(sql).bind(JSON.stringify(list)).all<{ id: string; name: string }>()).results.map(x => [x.id, x.name]));
+    const sql =
+      kind === 'family'
+        ? `SELECT id, name FROM families WHERE id ${inJson}`
+        : `SELECT id, name FROM members WHERE active=1 AND id ${inJson}`;
+    return Object.fromEntries(
+      (await env.PL.prepare(sql).bind(JSON.stringify(list)).all<{ id: string; name: string }>()).results.map(x => [x.id, x.name]),
+    );
   };
   const named: Record<ShareKind, Record<string, string>> = { group: groups, family: await names('family'), member: await names('member') };
   const cmp = new Intl.Collator(locale(lang)).compare;
-  const views = (role: Role): ShareView[] => seen.filter(s => s.role === role && named[s.kind][s.target] && groups[s.group_id])
-    .map(s => ({ kind: s.kind, name: named[s.kind][s.target], group: groups[s.group_id], ...(owner ? { id: s.target } : {}) }))
-    .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || cmp(a.group, b.group) || cmp(a.name, b.name));
+  const views = (role: Role): ShareView[] =>
+    seen
+      .filter(s => s.role === role && named[s.kind][s.target] && groups[s.group_id])
+      .map(s => ({ kind: s.kind, name: named[s.kind][s.target], group: groups[s.group_id], ...(owner ? { id: s.target } : {}) }))
+      .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || cmp(a.group, b.group) || cmp(a.name, b.name));
   return { readers: views('read'), editors: views('edit') };
 }
 
@@ -157,15 +219,29 @@ export async function shareViews(env: Env, rows: ShareRow[], owner: boolean, rea
 export async function shareOptions(env: Env, me: Account, lang: Lang): Promise<ShareGroup[]> {
   const at = await reach(env, me);
   if (!at.groups.length || !env.PL) return [];
-  const gs = JSON.stringify(at.groups), cmp = new Intl.Collator(locale(lang)).compare;
+  const gs = JSON.stringify(at.groups),
+    cmp = new Intl.Collator(locale(lang)).compare;
   const names = await groupNames(env, at.groups);
-  const families = (await env.PL.prepare(`SELECT id, group_id, name FROM families WHERE group_id ${inJson} ORDER BY pos, name`).bind(gs)
-    .all<{ id: string; group_id: string; name: string }>()).results;
-  const people = (await env.PL.prepare(`SELECT id, group_id, name FROM members WHERE active=1 AND in_memory=0 AND group_id ${inJson}`).bind(gs)
-    .all<{ id: string; group_id: string; name: string }>()).results.filter(p => !at.members.includes(p.id));
-  return at.groups.filter(g => names[g]).map(g => ({
-    id: g, name: names[g],
-    families: families.filter(f => f.group_id === g).map(f => ({ id: f.id, name: f.name })),
-    members: people.filter(p => p.group_id === g).map(p => ({ id: p.id, name: p.name })).sort((a, b) => cmp(a.name, b.name))
-  })).sort((a, b) => cmp(a.name, b.name));
+  const families = (
+    await env.PL.prepare(`SELECT id, group_id, name FROM families WHERE group_id ${inJson} ORDER BY pos, name`)
+      .bind(gs)
+      .all<{ id: string; group_id: string; name: string }>()
+  ).results;
+  const people = (
+    await env.PL.prepare(`SELECT id, group_id, name FROM members WHERE active=1 AND in_memory=0 AND group_id ${inJson}`)
+      .bind(gs)
+      .all<{ id: string; group_id: string; name: string }>()
+  ).results.filter(p => !at.members.includes(p.id));
+  return at.groups
+    .filter(g => names[g])
+    .map(g => ({
+      id: g,
+      name: names[g],
+      families: families.filter(f => f.group_id === g).map(f => ({ id: f.id, name: f.name })),
+      members: people
+        .filter(p => p.group_id === g)
+        .map(p => ({ id: p.id, name: p.name }))
+        .sort((a, b) => cmp(a.name, b.name)),
+    }))
+    .sort((a, b) => cmp(a.name, b.name));
 }

@@ -19,10 +19,15 @@ type Mine = Pick<Recipe, 'servings' | 'prep' | 'cook' | 'ingredients' | 'steps' 
 
 /** Ingredients as lines to read, without the gaps between groups. */
 export const ingredientLines = (list: Ingredient[], lang: Lang): string[] =>
-  list.map(x => typeof x === 'string' ? x : formatIngredient(x, 1, lang)).filter(Boolean);
+  list.map(x => (typeof x === 'string' ? x : formatIngredient(x, 1, lang))).filter(Boolean);
 
 /** A line without what only changes its look: case, spaces, punctuation, kinds of apostrophes. */
-const bare = (line: string): string => (isHeading(line) ? headingText(line) : line).normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}\p{M}/%°]+/gu, ' ').trim();
+const bare = (line: string): string =>
+  (isHeading(line) ? headingText(line) : line)
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}/%°]+/gu, ' ')
+    .trim();
 /** The same text, even cut into lines otherwise. */
 const same = (a: string[], b: string[]): boolean => a.map(bare).join(' ') === b.map(bare).join(' ');
 
@@ -33,26 +38,36 @@ export function compareSource(mine: Mine, source: SourceRead): Comparison {
   if (source.photoUrl) differs.push('photo');
   for (const k of ['servings', 'prep', 'cook'] as const) if (source[k] && source[k] !== mine[k]) differs.push(k);
   if (!otherLang) {
-    if (source.ingredients.length && !same(ingredientLines(mine.ingredients, lang), ingredientLines(source.ingredients, lang))) differs.push('ingredients');
+    if (source.ingredients.length && !same(ingredientLines(mine.ingredients, lang), ingredientLines(source.ingredients, lang)))
+      differs.push('ingredients');
     if (source.steps.length && !same(mine.steps, source.steps)) differs.push('steps');
   }
   return { differs, otherLang, missing: (['ingredients', 'steps'] as const).filter(k => !source[k].length) };
 }
 
 /** A line of both, of mine only, or of the source only. */
-export interface DiffLine { in: 'both' | 'mine' | 'source'; text: string }
+export interface DiffLine {
+  in: 'both' | 'mine' | 'source';
+  text: string;
+}
 /** Two lists of lines side by side: the longest common run of lines kept, the others marked with where they are. */
 export function diffLines(mine: string[], source: string[]): DiffLine[] {
-  const a = mine.map(bare), b = source.map(bare);
+  const a = mine.map(bare),
+    b = source.map(bare);
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) {
-    common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
-  }
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--) {
+      common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+    }
   const out: DiffLine[] = [];
-  let i = 0, j = 0;
+  let i = 0,
+    j = 0;
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) { out.push({ in: 'both', text: mine[i] }); i++; j++; }
-    else if (j >= b.length || (i < a.length && common[i + 1][j] >= common[i][j + 1])) out.push({ in: 'mine', text: mine[i++] });
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      out.push({ in: 'both', text: mine[i] });
+      i++;
+      j++;
+    } else if (j >= b.length || (i < a.length && common[i + 1][j] >= common[i][j + 1])) out.push({ in: 'mine', text: mine[i++] });
     else out.push({ in: 'source', text: source[j++] });
   }
   return out;
