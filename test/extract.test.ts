@@ -79,7 +79,8 @@ test("a photo, never the site's logo nor a placeholder", () => {
   assert.ok(!isPhotoUrl('data:image/png;base64,AAAA'));
   const of = (image: unknown, og: string) => recipeFromHtml(page({ '@type': 'Recipe', name: 'Soupe', recipeIngredient: ['1 oignon'], image }, `<meta property="og:image" content="${og}">`), 'https://x.example/soupe')?.photoUrl;
   assert.equal(of(undefined, '/assets/img/logo.png'), null);
-  assert.equal(of('/assets/img/na.jpg', '/img/soupe.jpg'), 'https://x.example/img/soupe.jpg', 'the page’s image instead');
+  assert.equal(of('/assets/img/na.jpg', '/img/backgrounds/cuisine.jpg'), null, 'no photo: the page’s image is the site’s');
+  assert.equal(of('', '/img/soupe.jpg'), 'https://x.example/img/soupe.jpg', 'none given: the page’s');
   assert.equal(of(['/img/logo.png', { '@type': 'ImageObject', url: '/img/soupe-2.jpg' }], ''), 'https://x.example/img/soupe-2.jpg');
 });
 
@@ -113,7 +114,7 @@ test('a photo without readable ingredients: enough to compare, not to import', (
 
 test('a recipe sent by the bookmarklet: read as text, or refused', () => {
   const text = ['#### Ingrédients', '6 oeufs', '#### Préparation', 'Cuire <script>alert(1)</script>.', 42];
-  const r = sentRecipe(JSON.stringify({ ld: { ...HOLLOW, name: '<b>Crêpes</b>', image: 'javascript:alert(1)' }, lang: 'fr-CA', site: 'Recettes', image: '/i.jpg', text }), 'https://recettes.example/crepes');
+  const r = sentRecipe(JSON.stringify({ ld: { ...HOLLOW, name: '<b>Crêpes</b>', image: '' }, lang: 'fr-CA', site: 'Recettes', image: '/i.jpg', text }), 'https://recettes.example/crepes');
   assert.deepEqual([r?.title, r?.lang, r?.source, r?.photoUrl, r?.ingredients], ['Crêpes', 'fr', 'Recettes', 'https://recettes.example/i.jpg', ['6 oeufs']]);
   for (const bad of ['', 'x', '[]', '{}', '{"ld":"x"}', 'null']) assert.equal(sentRecipe(bad, 'https://x.example'), null, bad);
   assert.ok(sentRecipe('{"ld":{},"text":"x"}', 'https://x.example'));

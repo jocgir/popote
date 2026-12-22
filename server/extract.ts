@@ -165,7 +165,8 @@ function siteRecipe(r: Obj | null, pageUrl: string, page: PageAround): SiteRecip
     tags: tagsOf(o),
     source: [author, site].filter(Boolean).join(' · ').slice(0, LIMITS.source) || null,
     sourceUrl: pageUrl,
-    photoUrl: image(o.image, pageUrl) ?? image(page.image, pageUrl)
+    // A placeholder as the recipe's own image says it has none: the page's is then the site's, not the dish's.
+    photoUrl: image(list(o.image).some(Boolean) ? o.image : page.image, pageUrl)
   };
 }
 /** Enough of a recipe to import: a name, and ingredients or steps. */
