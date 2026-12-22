@@ -121,7 +121,8 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       const set = (k: string, v: unknown) => { const el = $<HTMLInputElement>('#' + k); if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v); };
       if (d.lang) { langBox.value = d.lang; ing.setLang(d.lang); }
       for (const k of ['title', 'summary', 'servings', 'yield', 'prep', 'cook', 'steps', 'source', 'sourceUrl'] as const) set(k, d[k]);
-      if (Array.isArray(d.tags)) tags.set(d.tags);
+      // None of the site's categories exists here: those already chosen stay.
+      if (Array.isArray(d.tags) && d.tags.length) tags.set(d.tags);
       if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
       if (d.photoUrl && !photo) { photoUrl = d.photoUrl; removePhoto = false; preview(d.photoUrl); }
       toast(tx('edit.imported'));

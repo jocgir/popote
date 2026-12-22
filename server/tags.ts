@@ -9,6 +9,7 @@
 import { isLang, type Lang } from 'descaps-common';
 import { AUTO_LANGS } from '../shared/translation.ts';
 import { cleanTags } from '../shared/recipe.ts';
+import { siteTags } from '../shared/tags.ts';
 import type { TagLabels } from '../shared/api.ts';
 import { json, now, placeholders } from './util.ts';
 import { account, type Account } from './account.ts';
@@ -68,6 +69,21 @@ export async function canonicalTags(env: Env, tagsJson: string): Promise<string>
     .all<{ tag: string }>()).results.map(r => r.tag));
   const out = tags.map(t => known.has(t) ? t : rows.find(r => r.label === t)?.tag ?? t);
   return JSON.stringify([...new Set(out)]);
+}
+
+/**
+ * What a web import keeps of a site's categories: those that name a category in one's reach, the most used first when
+ * several would do. The others are dropped (shared/tags.ts), so another account's private tag never shows either.
+ */
+export async function importedTags(env: Env, me: Account, values: string[]): Promise<string[]> {
+  if (!values.length) return [];
+  const counts = await tagsInReach(env, me);
+  const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
+  if (!tags.length) return [];
+  const labels = new Map<string, string[]>(tags.map(t => [t, []]));
+  for (const r of (await env.DB.prepare('SELECT tag, label FROM tag_labels WHERE tag IN (SELECT value FROM json_each(?))').bind(JSON.stringify(tags))
+    .all<{ tag: string; label: string }>()).results) labels.get(r.tag)?.push(r.label);
+  return siteTags(values, tags.map(tag => ({ tag, labels: labels.get(tag) ?? [] })));
 }
 
 // ---- Naming the tags ----

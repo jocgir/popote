@@ -3,8 +3,11 @@
 // photo. Pure functions, with no network: server/importer.ts fetches the page, test/extract.test.ts checks them.
 import type { ImportedRecipe } from '../shared/api.ts';
 import { isLang, type Lang } from 'descaps-common';
-import { LIMITS, cleanLines, cleanSteps, cleanTags } from '../shared/recipe.ts';
+import { LIMITS, cleanLines, cleanSteps } from '../shared/recipe.ts';
 import { servingsOf } from '../shared/quantity.ts';
+
+/** A recipe as its page gives it. */
+export type SiteRecipe = ImportedRecipe & { tags: string[] };
 
 type Json = unknown;
 type Obj = Record<string, Json>;
@@ -75,17 +78,19 @@ const meta = (html: string, prop: string): string | null => {
 };
 
 /**
- * A recipe's tags on import: its category (recipeCategory: « Dessert », « appetizers ») and its cuisine (recipeCuisine:
- * « Italian »), never its keywords, which sites fill with search phrases (« best cranberry brie dip recipe »). Some
- * sites list in recipeCuisine one « … Cuisine » per ingredient or tool (« Kosher Salt Cuisine », « Skillet Cuisine »):
- * those are not cuisines, and are left out.
+ * What a site files its recipe under: its category (recipeCategory: « Dessert », « appetizers ») and its cuisine
+ * (recipeCuisine: « Italian »), never its keywords, which sites fill with search phrases (« best cranberry brie dip
+ * recipe »). Some sites list in recipeCuisine one « … Cuisine » per ingredient or tool (« Kosher Salt Cuisine »,
+ * « Skillet Cuisine »): those are not cuisines, and are left out. Sites also put holidays, occasions and diets there:
+ * the import keeps only those that name an existing category (importedTags in server/tags.ts), so none is cut here.
  */
 const NOT_A_CUISINE = /\scuisine\s*$/i;
 const tagsOf = (r: Obj): string[] =>
-  cleanTags([...list(r.recipeCategory), ...list(r.recipeCuisine)].map(plain).filter(t => !NOT_A_CUISINE.test(t))).slice(0, 6);
+  [...new Set([...list(r.recipeCategory), ...list(r.recipeCuisine)].map(x => plain(x).replace(/\s+/g, ' ').toLocaleLowerCase())
+    .filter(t => t && !NOT_A_CUISINE.test(t)))].slice(0, 50);
 
-/** The recipe of a page, ready for the editor, or null when the page describes none. */
-export function recipeFromHtml(html: string, pageUrl: string): ImportedRecipe | null {
+/** The recipe of a page, or null when the page describes none. Its tags are the site's own, still to be matched. */
+export function recipeFromHtml(html: string, pageUrl: string): SiteRecipe | null {
   const found: Obj[] = [];
   for (const m of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
     try { findRecipes(JSON.parse(m[1].trim().replace(/^<!--|-->$/g, '')), found); } catch { /* a broken block: try the others */ }

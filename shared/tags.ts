@@ -1,5 +1,6 @@
 // Choosing a recipe's categories in the editor (src/ui/tagpicker.ts): which existing categories match what is typed,
-// by their label in the page's language or as written, accents and case aside, and when « Create » is offered.
+// by their label in the page's language or as written, accents and case aside, and when « Create » is offered. And, for
+// a recipe read on a website (server/importer.ts), which existing categories the site's own ones name.
 import { LIMITS } from './recipe.ts';
 
 /** A suggestion: an existing category (its tag), or creating one from the text typed. */
@@ -36,4 +37,56 @@ export function suggest(query: string, chosen: string[], tags: Record<string, nu
 export function existing(text: string, tags: Record<string, number>, label: (t: string) => string): string | null {
   const q = fold(text);
   return Object.keys(tags).find(t => fold(t) === q) ?? Object.keys(tags).find(t => fold(label(t)) === q) ?? null;
+}
+
+// ---- A website's categories ----
+
+/** A category as a site may name it: its tag, and its labels in every language. */
+export interface NamedTag { tag: string; labels: string[] }
+/** Tags a web import gives a recipe at most. */
+const SITE_TAGS = 6;
+
+/**
+ * A name's words, for comparing it whole: no case, Latin accents nor punctuation (« Hors-d’œuvre » → hors, d, oeuvre).
+ * Only the Latin accents go: in Hindi or Japanese, a mark makes another letter.
+ */
+const words = (s: string): string[] => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/œ/g, 'oe')
+  .split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+
+/**
+ * A word and what its singular may be, its language unknown: « dishes » → dish, dishe; « gateaux » → gateau. A form
+ * that is no word does no harm: two names are the same only when they share one. Plurals in -s and -x only (English,
+ * French, Spanish, Portuguese), not those that change a vowel (« zuppa », « zuppe »).
+ */
+function singulars(w: string): string[] {
+  const out = [w];
+  const cut = (end: RegExp, by = ''): void => { if (end.test(w)) { const s = w.replace(end, by); if (s.length >= 3) out.push(s); } };
+  cut(/(?<!s)s$/);
+  cut(/(?<=s|x|z|ch|sh|o|n|l|r|d)es$/);
+  cut(/ies$/, 'y');
+  cut(/ves$/, 'f'); cut(/ves$/, 'fe');
+  cut(/(?<=eau|au|eu|ou)x$/); cut(/aux$/, 'al');
+  return out;
+}
+const sameWords = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
+const sameButNumber = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length
+  && a.every((w, i) => { const forms = singulars(b[i]); return singulars(w).some(f => forms.includes(f)); });
+
+/**
+ * The existing categories a site's ones name, by tag or by label in any language, case, accents and singular / plural
+ * aside; the others are dropped: an import never starts a category. Whole names only (« cocktail party » is not
+ * « cocktails »); a list in one text (« Dessert, Snack ») is read as its items. An exact name wins over another number,
+ * and a tag over a label; then the first of `known`.
+ */
+export function siteTags(values: string[], known: NamedTag[]): string[] {
+  const names = known.map(k => ({ tag: k.tag, own: [words(k.tag)], labels: k.labels.map(words) }));
+  const find = (text: string): string | undefined => {
+    const w = words(text);
+    for (const same of [sameWords, sameButNumber]) {
+      const hit = names.find(n => n.own.some(x => same(w, x))) ?? names.find(n => n.labels.some(x => same(w, x)));
+      if (hit) return hit.tag;
+    }
+  };
+  const out = values.flatMap(v => { const whole = find(v); return whole ? [whole] : v.split(/[,;]/).map(find); });
+  return [...new Set(out.filter(t => t !== undefined))].slice(0, SITE_TAGS);
 }

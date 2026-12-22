@@ -1,8 +1,9 @@
 // The editor's categories: chosen from the existing ones (those of one's own recipes and of those shared with one,
 // GET /api/tags), as removable chips, so a typo, a plural or another language does not start a new category. Typing
 // suggests categories by their name in the page's language or as written, accents and case aside; a new one takes an
-// explicit « Create « … » », the last suggestion. An imported category that does not exist yet shows as a chip marked
-// new. Touch and keyboard alike: arrows, Enter (or a comma) to choose, Escape to close, Backspace removes the last chip.
+// explicit « Create « … » », the last suggestion, and shows as a chip marked new. An import brings
+// existing ones only. Touch and keyboard alike: arrows, Enter (or a comma) to choose, Escape to close, Backspace removes
+// the last chip.
 // The input is an ARIA combobox and the suggestions its listbox.
 import { LIMITS } from '../../shared/recipe.ts';
 import { esc } from './dom.ts';
@@ -16,7 +17,7 @@ interface Chip { tag: string; fresh: boolean }
 export interface TagPicker {
   /** The tags chosen, as the API takes them: existing ones as kept, new ones as typed. */
   value(): string[];
-  /** Replaces the chips (an import): each one an existing category when it names one, else new. */
+  /** Replaces the chips with existing categories (an import's, matched by the server). */
   set(tags: string[]): void;
   /** Text typed and not yet chosen, if any. */
   pending(): string;
@@ -105,12 +106,7 @@ export function tagPicker(host: HTMLElement, id: string, initial: string[]): Tag
   host.addEventListener('click', e => { if (e.target === host || e.target === list) input.focus(); });
 
   const set = (list: string[]): void => {
-    chips = [];
-    for (const t of list) {
-      const known = existing(t, tags(), name);
-      const tag = known ?? t.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
-      if (tag && chips.length < LIMITS.tags && !chips.some(c => c.tag === tag)) chips.push({ tag, fresh: !known });
-    }
+    chips = list.slice(0, LIMITS.tags).map(tag => ({ tag, fresh: false }));
     drawChips();
   };
   // A recipe's own tags are kept as they are, even one no longer in reach (a recipe shared with one, its owner's tag).
