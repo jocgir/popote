@@ -213,6 +213,13 @@ export interface BulkLinks {
   article: boolean;
   /** There were more than LIMITS.bulk: only the first ones are listed. */
   truncated: boolean;
+  /** The article's pages read (its next pages followed), when it is an article. */
+  pages?: number;
+  /** How many items the article's own list (its schema.org ItemList) says it has, when more than the links found: the
+   * page loads the others as one scrolls, which the « Send to Popote » bookmarklet reaches. */
+  listed?: number;
+  /** They were sent by the « Send to Popote » bookmarklet, from the page as the person's browser showed it. */
+  sent?: boolean;
 }
 /** POST /api/import/one: the recipe imported, or mine already imported from that address (existing). */
 export interface BulkImported { id: string; title: string; existing: boolean; photo?: boolean }

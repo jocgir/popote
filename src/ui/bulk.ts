@@ -1,11 +1,15 @@
 // Importing many recipes from the web (#bulk): addresses pasted one per line, or one article that lists recipes (whose
-// recipe links the server finds, server/links.ts). The person ticks those to import, then each is imported in turn
+// recipe links the server finds, server/links.ts, following its next pages), or the links of a page as the person's own
+// browser shows it, sent by the « Send to Popote » bookmarklet (#bulk&page=…&lines=…, for articles that load their list
+// as one scrolls: the list travels in the address's #fragment, which no server sees, then in the body of
+// POST /api/import/links). The person ticks those to import, then each is imported in turn
 // (POST /api/import/one), with its result on its line: imported, already there (same source address), or failed and
 // why; a failure does not stop the others. They are private, or shared with the groups ticked; never public: they are
 // other sites' recipes. Their French and English versions are queued like any recipe's, within the daily budget.
 import type { BulkImported, BulkLink, BulkLinks, SessionView } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
-import { $, $$, app, esc } from './dom.ts';
+import { bookmarklet } from '../../shared/bookmarklet.ts';
+import { $, $$, app, esc, copy, toast } from './dom.ts';
 import { api } from './api.ts';
 import { top, footer } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
@@ -14,7 +18,20 @@ import { h, tx } from './lang.ts';
 /** What was pasted, kept when the person comes back to change it. */
 let pasted = '';
 
+/** Where the bookmarklet's links wait (for signing in, say) until the page reads them. */
+const SENT = 'popote.bulkSent';
+interface Sent { page: string; lines: string }
+/** The bookmarklet's links in the address: kept aside, and the address made short again (before signing in, say). */
+function takeSent(): void {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const lines = q.get('lines'), page = q.get('page');
+  if (lines === null) return;
+  if (page) sessionStorage.setItem(SENT, JSON.stringify({ page, lines } satisfies Sent));
+  history.replaceState(null, '', location.pathname + location.search + '#bulk');
+}
+
 export async function viewBulk(): Promise<void> {
+  takeSent();
   const s = await getSession();
   if (s === 'away') return;
   if (s === 'down' || !s.email) {
@@ -25,7 +42,35 @@ export async function viewBulk(): Promise<void> {
   }
   document.title = `${tx('bulk.title')} · ${tx('layout.appName')}`;
   app.innerHTML = top(navLinks(s)) + `<main class="wrap narrow"><h1>${h('bulk.title')}</h1><div class="card mt" id="step"></div></main>${footer()}`;
-  ask(s);
+  const raw = sessionStorage.getItem(SENT);
+  if (!raw) { ask(s); return; }
+  sessionStorage.removeItem(SENT);
+  // Sent from another page by the bookmarklet: its recipes, straight away.
+  $('#step').innerHTML = `<p class="hint" role="status">${h('bulk.finding')}</p>`;
+  try {
+    const sent = JSON.parse(raw) as Sent;
+    pick(s, await api<BulkLinks>('POST', '/import/links', { page: sent.page, lines: sent.lines }));
+  } catch (x) { ask(s); $('#err').textContent = (x as Error).message; }
+}
+
+/** How to install and use the bookmarklet: drag it (a computer), or copy it into a bookmark (an iPad, a phone). */
+function sendHelp(open: boolean): string {
+  const name = tx('bulk.send.name', { app: tx('layout.appName') });
+  return `<details class="send mt"${open ? ' open' : ''}><summary>${h('bulk.send.title', { name })}</summary>
+    <p class="hint">${h('bulk.send.why')}</p>
+    <p><a class="btn sm" id="sendLink" href="${esc(bookmarklet(location.origin))}" draggable="true">${esc(name)}</a></p>
+    <p class="hint">${h('bulk.send.computer', { name })}</p>
+    <p class="hint">${h('bulk.send.ipad')}</p>
+    <ol class="hint steps"><li>${h('bulk.send.step1')} <button type="button" class="btn sm ghost" id="sendCopy">${h('bulk.send.copy')}</button></li>
+      <li>${h('bulk.send.step2', { name })}</li><li>${h('bulk.send.step3')}</li><li>${h('bulk.send.step4', { name })}</li></ol>
+  </details>`;
+}
+function bindSendHelp(): void {
+  const link = document.querySelector<HTMLAnchorElement>('#sendLink');
+  if (!link) return;
+  // Here it would only send this page: it is to be dragged to the bookmarks, or copied.
+  link.onclick = e => { e.preventDefault(); toast(tx('bulk.send.notHere', { name: link.textContent || '' })); };
+  $('#sendCopy').onclick = () => copy(bookmarklet(location.origin), tx('bulk.send.copied'));
 }
 
 /** An address as a line shows it: its site and its path, without https://www. */
@@ -37,7 +82,8 @@ function ask(s: SessionView): void {
   $('#step').innerHTML = `<p>${h('bulk.hint')}</p>
     <form class="mt" id="findForm"><textarea id="urls" rows="6" placeholder="https://…" aria-label="${h('bulk.urls')}" autocapitalize="off" spellcheck="false">${esc(pasted)}</textarea>
       <button class="btn big mt" id="find">${h('bulk.find')}</button></form>
-    <p class="err" id="err" role="alert"></p>`;
+    <p class="err" id="err" role="alert"></p>${sendHelp(false)}`;
+  bindSendHelp();
   $<HTMLFormElement>('#findForm').onsubmit = async e => {
     e.preventDefault();
     pasted = $<HTMLTextAreaElement>('#urls').value;
@@ -52,13 +98,22 @@ function ask(s: SessionView): void {
   };
 }
 
+/** Where the recipes found come from, and when some may be missing, how to reach them. */
+function note(found: BulkLinks): string {
+  if (found.sent) return `<p class="hint">${h('bulk.fromBrowser')}</p>`;
+  if (!found.article) return '';
+  if (found.listed) return `<p class="hint">${h('bulk.listed', { n: found.links.length, listed: found.listed })}</p>${sendHelp(true)}`;
+  if (found.pages && found.pages > 1) return `<p class="hint">${h('bulk.pages', { pages: found.pages })}</p>`;
+  return `<p class="hint">${h('bulk.fromArticle')}</p>${sendHelp(false)}`;
+}
+
 /** The recipes found, to tick; whom to share them with; the go-ahead. */
 function pick(s: SessionView, found: BulkLinks): void {
   const { links } = found;
   const groups = s.groups.map(g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}">
     <span>${esc(g.name)}<small>${h('edit.groupHint')}</small></span></label>`).join('');
   $('#step').innerHTML = `<h2>${h('bulk.found', { n: links.length })}</h2>
-    ${found.article ? `<p class="hint">${h('bulk.fromArticle')}</p>` : ''}
+    ${note(found)}
     ${found.truncated ? `<p class="hint">${h('bulk.truncated', { max: LIMITS.bulk })}</p>` : ''}
     <div class="row mt"><button type="button" class="link" id="all">${h('bulk.all')}</button><button type="button" class="link" id="none">${h('bulk.none')}</button></div>
     <ul class="bulk">${links.map((l, i) => `<li><label class="chk"><input type="checkbox" data-i="${i}" ${l.existing ? '' : 'checked'}>
@@ -78,6 +133,7 @@ function pick(s: SessionView, found: BulkLinks): void {
   $('#all').onclick = () => { for (const b of boxes) b.checked = true; count(); };
   $('#none').onclick = () => { for (const b of boxes) b.checked = false; count(); };
   $('#back').onclick = () => ask(s);
+  bindSendHelp();
   count();
   $('#go').onclick = () => run(s, boxes.filter(b => b.checked).map(b => links[Number(b.dataset.i)]),
     $$<HTMLInputElement>('[data-group]').filter(c => c.checked).map(c => ({ kind: 'group' as const, id: c.dataset.group as string })));

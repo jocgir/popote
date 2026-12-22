@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isRecipeUrl, recipeLinks, sourceKey } from '../server/links.ts';
+import { isRecipeUrl, nextPage, readArticle, recipeLinks, sentLinks, sourceKey } from '../server/links.ts';
 
 const ARTICLE = 'https://magazine.example/food/g12345678/party-bites/';
 const fixture = readFileSync(new URL('./fixtures/roundup.html', import.meta.url), 'utf8');
@@ -31,6 +31,49 @@ test('an ItemList of other pages gives their addresses and names', () => {
   assert.deepEqual(recipeLinks(html, ARTICLE), [
     { url: 'https://cooking.example/recipes/maple-glazed-nuts', title: 'Maple Glazed Nuts' },
     { url: 'https://cooking.example/recipe/42/cheese-straws', title: 'Cheese Straws' }
+  ]);
+});
+
+test("an ItemList of this page's slides: the recipe link its names hold, and how many items it lists", () => {
+  const slide = (n: number, name: string, description = '') => ({ '@type': 'ListItem', position: n, url: `${ARTICLE}#slide-${n}`, name, description });
+  const ld = { '@type': 'ItemList', numberOfItems: 30, itemListElement: [
+    slide(1, '<p><a href="https://cooking.example/cooking/recipe-ideas/a2001/cheese-log-recipe/">Cheese Log</a></p>'),
+    slide(2, 'Pretzel Bites', 'Salty and soft. Get the recipe from <a href="https://www.bakes.example/2023/11/soft-pretzel-bites/">Bakes</a>.'),
+    slide(3, 'Olives', 'No link here.')
+  ] };
+  const r = readArticle(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`, ARTICLE);
+  assert.deepEqual(r.links, [
+    { url: 'https://cooking.example/cooking/recipe-ideas/a2001/cheese-log-recipe/', title: 'Cheese Log' },
+    { url: 'https://www.bakes.example/2023/11/soft-pretzel-bites/', title: 'Pretzel Bites' }
+  ]);
+  assert.equal(r.listed, 30, 'numberOfItems, more than the items given');
+  assert.equal(readArticle(fixture, ARTICLE).listed, 2);
+  assert.equal(readArticle('<p>No list</p>', ARTICLE).listed, null);
+});
+
+test("an article's next page: rel=next, or an obvious « page 2 » link on its own site; never a guess it does not link to", () => {
+  assert.equal(nextPage('<link rel="next" href="/food/g12345678/party-bites/2/">', ARTICLE), 'https://magazine.example/food/g12345678/party-bites/2/');
+  assert.equal(nextPage('<a class="more" rel="nofollow next" href="?page=2">More</a>', ARTICLE), ARTICLE + '?page=2');
+  assert.equal(nextPage('<a href="https://magazine.example/food/g12345678/party-bites/?page=2&utm_source=x">2</a>', ARTICLE), ARTICLE + '?page=2');
+  assert.equal(nextPage('<a href="/food/g12345678/party-bites/?page=1">1</a><a href="/food/g12345678/party-bites/?page=3">3</a>', ARTICLE + '?page=2'), ARTICLE + '?page=3');
+  assert.equal(nextPage('<a href="https://other.example/best-dips/page/2/">Older</a>', 'https://blog.example/best-dips/'), null, 'another site');
+  assert.equal(nextPage('<a href="https://blog.example/best-dips/page/3/">3</a>', 'https://blog.example/best-dips/page/2/'), 'https://blog.example/best-dips/page/3/');
+  assert.equal(nextPage('<a href="https://blog.example/best-dips/page/2">2</a>', 'https://blog.example/best-dips'), 'https://blog.example/best-dips/page/2');
+  // None: no next page linked, another site's, this page itself, a link in a script, a post's ?p= id.
+  for (const html of ['<a href="/food/">Food</a>', '<link rel="next" href="https://other.example/2/">', `<link rel="next" href="${ARTICLE}#more">`,
+    '<script>x = "<a href=\'?page=2\'>"</script>', '<a href="/?p=2">A post</a>']) assert.equal(nextPage(html, ARTICLE), null, html);
+  assert.equal(nextPage('<a href="/?p=3">Next</a>', 'https://blog.example/?p=2'), 'https://blog.example/?p=3', '?p= when the page has it');
+});
+
+test('the links a page showed in the browser, sent by the bookmarklet: filtered and named as an article\'s', () => {
+  const lines = [`# 72 Party Bites`, 'https://magazine.example/author/123/jane-doe/ Jane Doe', '# Cranberry Brie Bites',
+    'https://cooking.example/cooking/recipe-ideas/a56610/cranberry-brie-bites-recipe/ Cooking Example', '# Soft Pretzels',
+    'https://www.bakes.example/2023/11/soft-pretzel-bites/?utm_source=mag Get the recipe', 'https://www.pinterest.com/pin/1-brie-recipe/ Pin it',
+    '# Stuffed Mushrooms', 'https://cooking.example/recipes/stuffed-mushrooms', 'javascript:alert(1) Get the recipe', 'not a line'].join('\n');
+  assert.deepEqual(sentLinks(lines, ARTICLE), [
+    { url: 'https://cooking.example/cooking/recipe-ideas/a56610/cranberry-brie-bites-recipe/', title: 'Cranberry Brie Bites' },
+    { url: 'https://www.bakes.example/2023/11/soft-pretzel-bites/', title: 'Soft Pretzels' },
+    { url: 'https://cooking.example/recipes/stuffed-mushrooms', title: 'Stuffed Mushrooms' }
   ]);
 });
 

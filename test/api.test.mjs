@@ -522,12 +522,17 @@ test('a bulk import: an article’s recipes, each imported once by its address, 
       <h2>Soupe aux pois</h2><a href="/recettes/soupe-aux-pois">Voir la recette</a>
       <h2>Tourtière</h2><a href="/recettes/tourtiere-du-lac">Voir la recette</a></body></html>`,
     '/vide': '<html><body><a href="/a-propos/">À propos</a></body></html>',
+    // An article in pages: the first links the second (« ?page=2 »), which says it has no other.
+    '/fetes': `<html><head><link rel="next" href="/fetes?page=2"></head><body><h2>Pain aux bananes</h2><a href="/recettes/pain-aux-bananes">Voir la recette</a>
+      <a href="/fetes?page=2">Suivante</a></body></html>`,
+    '/fetes?page=2': `<html><body><h2>Soupe aux pois</h2><a href="/recettes/soupe-aux-pois">Voir la recette</a><a href="/recettes/pain-aux-bananes">Encore</a>
+      <a href="/fetes">Précédente</a></body></html>`,
     '/recettes/pain-aux-bananes': recipe('Pain aux bananes', ['3 bananes', '2 tasses de farine']),
     '/recettes/soupe-aux-pois': recipe('Soupe aux pois', ['1 tasse de pois jaunes']),
     '/recettes/tourtiere-du-lac': '<html><body>Bientôt</body></html>'
   };
   const site = createServer((req, res) => {
-    const page = pages[new URL(req.url, 'http://x').pathname];
+    const u = new URL(req.url, 'http://x'), page = pages[u.pathname + u.search] ?? pages[u.pathname];
     res.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(page || 'Introuvable');
   });
   await new Promise(r => site.listen(0, '127.0.0.1', r));
@@ -540,6 +545,18 @@ test('a bulk import: an article’s recipes, each imported once by its address, 
     assert.equal(found.article, true);
     assert.deepEqual(found.links, [{ url: pain, title: 'Pain aux bananes', existing: null }, { url: soupe, title: 'Soupe aux pois', existing: null },
       { url: at + '/recettes/tourtiere-du-lac', title: 'Tourtière', existing: null }]);
+    // An article in pages: its next pages followed, each recipe once.
+    const paged = await ok('POST', '/import/links', { url: at + '/fetes' }, ZOE);
+    assert.deepEqual(paged.links.map(l => l.title), ['Pain aux bananes', 'Soupe aux pois']);
+    assert.equal(paged.pages, 2);
+    // Sent by the bookmarklet: the page's links as the browser showed them, read here (nothing fetched: the site has no
+    // such page), filtered and named as an article's.
+    const sent = await ok('POST', '/import/links', { page: 'https://magazine.example/food/g1/bites/', lines:
+      `# Bites\nhttps://magazine.example/author/1/jane-doe/ Jane\n# Pain aux bananes\n${pain} Voir la recette\n# Ailleurs\nhttps://cooking.example/recipes/hot-spinach-dip Get the recipe` }, ZOE);
+    assert.deepEqual(sent.links, [{ url: pain, title: 'Pain aux bananes', existing: null }, { url: 'https://cooking.example/recipes/hot-spinach-dip', title: 'Ailleurs', existing: null }]);
+    assert.equal(sent.sent, true);
+    assert.equal((await api('POST', '/import/links', { page: 'javascript:alert(1)', lines: pain }, ZOE)).body.code, 'import.badUrl');
+    assert.equal((await api('POST', '/import/links', { page: at + '/x', lines: '# Rien' }, ZOE)).body.code, 'import.noLinks');
     // A recipe page itself is the one recipe offered.
     assert.deepEqual(await ok('POST', '/import/links', { url: pain }, ZOE), { links: [{ url: pain, title: 'Pain aux bananes', existing: null }], article: false, truncated: false });
     assert.equal((await api('POST', '/import/links', { url: at + '/vide' }, ZOE)).body.code, 'import.noLinks');
