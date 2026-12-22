@@ -177,6 +177,8 @@
   "edit.tagCreate": "Kreye « {name} »",
   "edit.tagNew": "nouvo",
   "edit.tagRemove": "Retire {name}",
+  "edit.tagSuggested": "Sijesyon:",
+  "edit.tagAdd": "Ajoute {name}",
   "edit.tagsPending": "« {name} » poko chwazi: pran l nan lis la, oswa kreye l.",
   "edit.source": "Sous",
   "edit.sourceHint": "Kote l soti: « Grann Rita », yon liv, yon sit.",

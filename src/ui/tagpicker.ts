@@ -4,6 +4,7 @@
 // explicit « Create « … » », the last suggestion, and shows as a chip marked new. An import brings
 // existing ones only. Touch and keyboard alike: arrows, Enter (or a comma) to choose, Escape to close, Backspace removes
 // the last chip.
+// The editor may offer categories worked out from the recipe (offer), below: a tap adds one, none is added alone.
 // The input is an ARIA combobox and the suggestions its listbox.
 import { LIMITS } from '../../shared/recipe.ts';
 import { esc } from './dom.ts';
@@ -19,6 +20,8 @@ export interface TagPicker {
   value(): string[];
   /** Replaces the chips with existing categories (an import's, matched by the server). */
   set(tags: string[]): void;
+  /** Categories to suggest below the field, those already chosen aside; none: no line at all. */
+  offer(tags: string[]): void;
   /** Text typed and not yet chosen, if any. */
   pending(): string;
   focus(): void;
@@ -26,7 +29,7 @@ export interface TagPicker {
 
 /** Draws the picker in `host`, its input getting `id` (for the field's label). */
 export function tagPicker(host: HTMLElement, id: string, initial: string[]): TagPicker {
-  let chips: Chip[] = [], options: Option[] = [], active = -1, open = false;
+  let chips: Chip[] = [], options: Option[] = [], active = -1, open = false, offered: string[] = [];
   const listId = id + 'List';
   host.classList.add('tpick');
   host.innerHTML = `<ul class="tchips" aria-label="${h('edit.tags')}"></ul>
@@ -39,10 +42,29 @@ export function tagPicker(host: HTMLElement, id: string, initial: string[]): Tag
   const tags = (): Record<string, number> => reachableTags();
   const name = (t: string): string => tagLabel(t);
 
+  const offers = document.createElement('div');
+  offers.className = 'toffer';
+  offers.hidden = true;
+  host.after(offers);
+  const drawOffers = (): void => {
+    const left = chips.length >= LIMITS.tags ? [] : offered.filter(t => !chips.some(c => c.tag === t));
+    offers.innerHTML = left.length ? `<span>${h('edit.tagSuggested')}</span>` + left.map(t =>
+      `<button type="button" data-tag="${esc(t)}" aria-label="${h('edit.tagAdd', { name: name(t) })}">+ ${esc(name(t))}</button>`).join('') : '';
+    offers.hidden = !left.length;
+  };
+  offers.addEventListener('click', e => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-tag]');
+    if (!b) return;
+    chips.push({ tag: b.dataset.tag!, fresh: false });
+    drawChips();
+    // The keyboard's place, without opening the list (nor a phone's keyboard).
+    (offers.querySelector<HTMLElement>('button') ?? list.querySelector<HTMLElement>('li:last-child button'))?.focus();
+  });
   const drawChips = (): void => {
     list.innerHTML = chips.map((c, i) => `<li class="tchip${c.fresh ? ' new' : ''}"><span>${esc(name(c.tag))}</span>${c.fresh ? `<small>${h('edit.tagNew')}</small>` : ''}
       <button type="button" data-rm="${i}" aria-label="${h('edit.tagRemove', { name: name(c.tag) })}">×</button></li>`).join('');
     input.hidden = chips.length >= LIMITS.tags;
+    drawOffers();
   };
   const drawList = (): void => {
     box.innerHTML = options.map((o, i) => `<li role="option" id="${listId}-${i}" data-i="${i}" aria-selected="${i === active}"${'create' in o ? ' class="create"' : ''}>${
@@ -112,6 +134,6 @@ export function tagPicker(host: HTMLElement, id: string, initial: string[]): Tag
   // A recipe's own tags are kept as they are, even one no longer in reach (a recipe shared with one, its owner's tag).
   chips = initial.map(t => ({ tag: t, fresh: false }));
   drawChips();
-  return { value: () => chips.map(c => c.tag), set, pending: () => input.value.trim(), focus: () => input.focus() };
+  return { value: () => chips.map(c => c.tag), set, offer: tags => { offered = tags; drawOffers(); }, pending: () => input.value.trim(), focus: () => input.focus() };
 }
 

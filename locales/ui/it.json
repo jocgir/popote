@@ -177,6 +177,8 @@
   "edit.tagCreate": "Crea «{name}»",
   "edit.tagNew": "nuova",
   "edit.tagRemove": "Rimuovi {name}",
+  "edit.tagSuggested": "Suggerimenti:",
+  "edit.tagAdd": "Aggiungi {name}",
   "edit.tagsPending": "«{name}» non è ancora scelta: prendila dall'elenco o creala.",
   "edit.source": "Fonte",
   "edit.sourceHint": "Da dove viene: «Nonna Rita», un libro, un sito.",

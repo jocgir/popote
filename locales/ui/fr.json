@@ -177,6 +177,8 @@
   "edit.tagCreate": "Créer « {name} »",
   "edit.tagNew": "nouvelle",
   "edit.tagRemove": "Retirer {name}",
+  "edit.tagSuggested": "Suggestions :",
+  "edit.tagAdd": "Ajouter {name}",
   "edit.tagsPending": "« {name} » n'est pas encore choisie : prenez-la dans la liste, ou créez-la.",
   "edit.source": "Source",
   "edit.sourceHint": "D'où elle vient : « Grand-maman Rita », un livre, un site.",

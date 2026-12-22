@@ -177,6 +177,8 @@
   "edit.tagCreate": "创建“{name}”",
   "edit.tagNew": "新",
   "edit.tagRemove": "移除 {name}",
+  "edit.tagSuggested": "建议：",
+  "edit.tagAdd": "添加 {name}",
   "edit.tagsPending": "“{name}”尚未选定：请从列表中选择，或创建它。",
   "edit.source": "来源",
   "edit.sourceHint": "它从哪里来：「丽塔奶奶」、一本书、一个网站。",

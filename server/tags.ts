@@ -9,8 +9,9 @@
 import { isLang, type Lang } from 'descaps-common';
 import { AUTO_LANGS } from '../shared/translation.ts';
 import { cleanTags } from '../shared/recipe.ts';
-import { siteTags } from '../shared/tags.ts';
-import type { TagLabels } from '../shared/api.ts';
+import { SITE_TAGS, siteTags } from '../shared/tags.ts';
+import { ruledTags } from '../shared/tagrules.ts';
+import type { RecipeInput, TagLabels } from '../shared/api.ts';
 import { json, now, placeholders } from './util.ts';
 import { account, type Account } from './account.ts';
 import { reach } from './sharing.ts';
@@ -49,11 +50,17 @@ export async function tagsInReach(env: Env, me: Account | null): Promise<Record<
   return Object.fromEntries(rows.map(r => [r.tag, r.n]));
 }
 
-/** GET /api/tags: the categories' names in the page's language, by tag, and the categories in one's reach. */
+/**
+ * GET /api/tags: the categories' names in the page's language, by tag, and the categories in one's reach, with their
+ * French and English names: the editor's suggestions know a category by those, whatever the page's language.
+ */
 export async function tagLabels(env: Env, req: Request, lang: Lang): Promise<Response> {
   const me = await account(env, req);
   const [labels, tags] = await Promise.all([labelsIn(env, lang, !!me), tagsInReach(env, me)]);
-  return json({ lang, labels, tags } satisfies TagLabels);
+  const names: Record<string, string[]> = {};
+  if (me) for (const r of (await env.DB.prepare(`SELECT tag, label FROM tag_labels WHERE lang IN ('fr','en') AND tag IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(Object.keys(tags))).all<{ tag: string; label: string }>()).results) (names[r.tag] ??= []).push(r.label);
+  return json({ lang, labels, tags, names } satisfies TagLabels);
 }
 
 /**
@@ -72,18 +79,20 @@ export async function canonicalTags(env: Env, tagsJson: string): Promise<string>
 }
 
 /**
- * What a web import keeps of a site's categories: those that name a category in one's reach, the most used first when
- * several would do. The others are dropped (shared/tags.ts), so another account's private tag never shows either.
+ * A web import's categories, among those in one's reach only: those the site's own ones name, the most used first when
+ * several would do (the others are dropped, shared/tags.ts), then those its title and ingredients call for
+ * (shared/tagrules.ts), SITE_TAGS at most. So another account's private tag never shows either.
  */
-export async function importedTags(env: Env, me: Account, values: string[]): Promise<string[]> {
-  if (!values.length) return [];
+export async function importedTags(env: Env, me: Account, recipe: RecipeInput & { tags: string[] }): Promise<string[]> {
   const counts = await tagsInReach(env, me);
   const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
   if (!tags.length) return [];
   const labels = new Map<string, string[]>(tags.map(t => [t, []]));
   for (const r of (await env.DB.prepare('SELECT tag, label FROM tag_labels WHERE tag IN (SELECT value FROM json_each(?))').bind(JSON.stringify(tags))
     .all<{ tag: string; label: string }>()).results) labels.get(r.tag)?.push(r.label);
-  return siteTags(values, tags.map(tag => ({ tag, labels: labels.get(tag) ?? [] })));
+  const known = tags.map(tag => ({ tag, labels: labels.get(tag) ?? [] }));
+  const ruled = ruledTags({ title: recipe.title, ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [], lang: recipe.lang }, known);
+  return [...new Set([...siteTags(recipe.tags, known), ...ruled.apply])].slice(0, SITE_TAGS);
 }
 
 // ---- Naming the tags ----

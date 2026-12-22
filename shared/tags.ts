@@ -44,7 +44,7 @@ export function existing(text: string, tags: Record<string, number>, label: (t: 
 /** A category as a site may name it: its tag, and its labels in every language. */
 export interface NamedTag { tag: string; labels: string[] }
 /** Tags a web import gives a recipe at most. */
-const SITE_TAGS = 6;
+export const SITE_TAGS = 6;
 
 /**
  * A name's words, for comparing it whole: no case, Latin accents nor punctuation (« Hors-d’œuvre » → hors, d, oeuvre).
@@ -72,6 +72,18 @@ const sameWords = (a: string[], b: string[]): boolean => a.length > 0 && a.lengt
 const sameButNumber = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length
   && a.every((w, i) => { const forms = singulars(b[i]); return singulars(w).some(f => forms.includes(f)); });
 
+/** Finds the existing category a name is (see siteTags), the categories' own names read once for many. */
+export function tagFinder(known: NamedTag[]): (name: string) => string | undefined {
+  const names = known.map(k => ({ tag: k.tag, own: [words(k.tag)], labels: k.labels.map(words) }));
+  return text => {
+    const w = words(text);
+    for (const same of [sameWords, sameButNumber]) {
+      const hit = names.find(n => n.own.some(x => same(w, x))) ?? names.find(n => n.labels.some(x => same(w, x)));
+      if (hit) return hit.tag;
+    }
+  };
+}
+
 /**
  * The existing categories a site's ones name, by tag or by label in any language, case, accents and singular / plural
  * aside; the others are dropped: an import never starts a category. Whole names only (« cocktail party » is not
@@ -79,14 +91,7 @@ const sameButNumber = (a: string[], b: string[]): boolean => a.length > 0 && a.l
  * and a tag over a label; then the first of `known`.
  */
 export function siteTags(values: string[], known: NamedTag[]): string[] {
-  const names = known.map(k => ({ tag: k.tag, own: [words(k.tag)], labels: k.labels.map(words) }));
-  const find = (text: string): string | undefined => {
-    const w = words(text);
-    for (const same of [sameWords, sameButNumber]) {
-      const hit = names.find(n => n.own.some(x => same(w, x))) ?? names.find(n => n.labels.some(x => same(w, x)));
-      if (hit) return hit.tag;
-    }
-  };
+  const find = tagFinder(known);
   const out = values.flatMap(v => { const whole = find(v); return whole ? [whole] : v.split(/[,;]/).map(find); });
   return [...new Set(out.filter(t => t !== undefined))].slice(0, SITE_TAGS);
 }

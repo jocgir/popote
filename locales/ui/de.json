@@ -177,6 +177,8 @@
   "edit.tagCreate": "„{name}“ erstellen",
   "edit.tagNew": "neu",
   "edit.tagRemove": "{name} entfernen",
+  "edit.tagSuggested": "Vorschläge:",
+  "edit.tagAdd": "{name} hinzufügen",
   "edit.tagsPending": "„{name}“ ist noch nicht gewählt: aus der Liste wählen oder erstellen.",
   "edit.source": "Quelle",
   "edit.sourceHint": "Woher es kommt: „Oma Rita“, ein Buch, eine Website.",

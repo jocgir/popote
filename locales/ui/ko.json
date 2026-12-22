@@ -177,6 +177,8 @@
   "edit.tagCreate": "‘{name}’ 만들기",
   "edit.tagNew": "새 태그",
   "edit.tagRemove": "{name} 삭제",
+  "edit.tagSuggested": "추천:",
+  "edit.tagAdd": "{name} 추가",
   "edit.tagsPending": "‘{name}’이(가) 아직 선택되지 않았습니다: 목록에서 고르거나 만드세요.",
   "edit.source": "출처",
   "edit.sourceHint": "어디서 온 레시피인지: 「리타 할머니」, 책, 웹사이트.",
