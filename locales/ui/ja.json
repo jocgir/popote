@@ -302,5 +302,17 @@
   "reading.batch": "自分のレシピをすべて翻訳",
   "reading.batchHint": "翻訳は1日の無料枠の範囲で少しずつ行われ、上限に達すると翌日に再開します。",
   "reading.batchGo": "翻訳",
-  "reading.batchQueued": "{n, plural, =0 {翻訳するレシピはありません} other {# 件のレシピが待機中}}"
+  "reading.batchQueued": "{n, plural, =0 {翻訳するレシピはありません} other {# 件のレシピが待機中}}",
+  "queue.title": "待機中の翻訳",
+  "queue.none": "待機中の翻訳はありません",
+  "queue.resumes": "本日の上限に達しました。翻訳は明日再開します。",
+  "queue.failed": "{n, plural, other {失敗 # 件}}",
+  "queue.open": "{n, plural, other {これから # 件}}",
+  "queue.ahead": "{n, plural, other {先に待っている他の翻訳が # 件あります}}",
+  "queue.retryAll": "すべて再試行",
+  "queue.queued": "待機中",
+  "queue.working": "処理中",
+  "queue.tomorrow": "明日再開",
+  "queue.reason.answer": "受け取った翻訳が不完全でした",
+  "queue.reason.service": "翻訳サービスから応答がありませんでした"
 }

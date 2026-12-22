@@ -70,7 +70,8 @@ export function readingSection(el: HTMLElement, reading: Lang[]): void {
     <div class="row mt"><button class="btn" type="button" id="readSave">${h('reading.save')}</button></div>
     <h3 class="mt">${h('reading.batch')}</h3><p class="hint">${h('reading.batchHint')}</p>
     <div class="row mt"><select id="batchLang" aria-label="${h('reading.batch')}">${LANGS.map(l => `<option value="${l}"${l === page ? ' selected' : ''}>${esc(langName(l))}</option>`).join('')}</select>
-      <button class="btn ghost" type="button" id="batchGo">${h('reading.batchGo')}</button></div>`;
+      <button class="btn ghost" type="button" id="batchGo">${h('reading.batchGo')}</button>
+      <a href="#translations">${h('queue.title')}</a></div>`;
   el.append(box);
   const save = $<HTMLButtonElement>('#readSave', box);
   save.onclick = async () => {

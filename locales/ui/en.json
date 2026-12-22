@@ -302,5 +302,17 @@
   "reading.batch": "Translate all my recipes",
   "reading.batchHint": "Translations are made little by little, within the day's free quota; once it is used up, they resume the next day.",
   "reading.batchGo": "Translate",
-  "reading.batchQueued": "{n, plural, =0 {No recipe to translate} one {# recipe queued} other {# recipes queued}}"
+  "reading.batchQueued": "{n, plural, =0 {No recipe to translate} one {# recipe queued} other {# recipes queued}}",
+  "queue.title": "Waiting translations",
+  "queue.none": "No translation is waiting",
+  "queue.resumes": "Today's quota is used up: translations will resume tomorrow.",
+  "queue.failed": "{n, plural, one {# failed} other {# failed}}",
+  "queue.open": "{n, plural, one {# to come} other {# to come}}",
+  "queue.ahead": "{n, plural, one {# other translation before yours} other {# other translations before yours}}",
+  "queue.retryAll": "Try all again",
+  "queue.queued": "waiting",
+  "queue.working": "in progress",
+  "queue.tomorrow": "resumes tomorrow",
+  "queue.reason.answer": "the translation received was incomplete",
+  "queue.reason.service": "the translation service did not answer"
 }

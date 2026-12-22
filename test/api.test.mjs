@@ -506,6 +506,75 @@ test('« Translate all my recipes into … »: one’s own recipes, after what p
   await until(async () => (await read(R.pouding, JULES, { 'accept-language': 'es' })).version.lang === 'es', 'the Spanish version');
 });
 
+test('« Waiting translations »: my recipes’ and those I asked for on a recipe I still read; of the others, a count only', async () => {
+  const waiting = (who, extra) => ok('GET', '/translations/waiting', null, who, extra);
+  const recipe = async (title, who, readers = []) => (await ok('POST', '/recipes', { title, lang: 'fr', readers, ingredients: ['Sel'], steps: ['Mêler.'] }, who)).id;
+  const day = new Date().toISOString().slice(0, 10), ago = min => new Date(Date.now() - min * 60_000).toISOString();
+  // The day's budget is spent: the queue stays still while the test looks at it.
+  popote(`INSERT OR REPLACE INTO translation_budget (day, neurons, calls) VALUES ('${day}', 8000, 0)`);
+  const secret = await recipe('Secret de Sam', SAM), shared = await recipe('Soupe partagée', JULES, [group('PG')]), open = await recipe('Soupe publique', SAM);
+  await ok('PUT', `/recipes/${open}/sharing`, { public: true }, SAM);
+  const rows = [
+    // id, recipe, language, asked by, priority, status, minutes ago, error
+    [9001, secret, 'de', null, -9, 'queued', 1], [9002, secret, 'es', 'acc-sam', -9, 'queued', 1],
+    [9003, secret, 'it', 'acc-fan', -9, 'queued', 1], // asked for while she read it: no longer
+    [9004, shared, 'de', 'acc-fan', -8, 'queued', 1], [9005, shared, 'es', null, -7, 'working', 1], [9006, shared, 'it', null, -7, 'working', 10],
+    [9007, shared, 'pt', 'acc-fan', -6, 'failed', 5, 'answer did not fit: 1 texts for 3'], [9008, shared, 'ko', null, -6, 'failed', 5, '3040: Capacity temporarily exceeded'],
+    [9009, shared, 'ja', null, -6, 'failed', 60 * 25, 'old'], [9010, shared, 'ru', null, -6, 'failed', 9, 'asked again since'], [9011, shared, 'ru', null, -6, 'done', 8],
+    [9012, open, 'de', 'acc-fan', -5, 'queued', 1], [9013, open, 'es', 'acc-jules', -5, 'queued', 1],
+    [9014, secret, 'pt', 'acc-fan', -6, 'failed', 5, 'x']
+  ];
+  popote(`INSERT INTO translation_requests (id, recipe_id, lang, requested_by, priority, status, tries, created, updated, error) VALUES ${rows.map(([id, r, l, by, p, st, min, e]) =>
+    `(${id}, '${r}', '${l}', ${by ? `'${by}'` : 'NULL'}, ${p}, '${st}', 1, '${ago(min)}', '${ago(min)}', ${e ? `'${e}'` : 'NULL'})`).join(', ')}`);
+  const mine = v => v.requests.filter(q => q.id > 9000 && q.id < 9100).map(q => [q.id, q.status]);
+
+  // Signed out: nothing.
+  assert.equal((await api('GET', '/translations/waiting')).status, 401);
+  assert.equal((await api('POST', '/translations/retry', {})).status, 401);
+
+  // Fanny: what she asked for, on what she still reads; never Sam's private recipe, though she once asked for it.
+  let raw = await api('GET', '/translations/waiting', null, FANNY);
+  assert.deepEqual(mine(raw.body), [[9007, 'failed'], [9004, 'tomorrow'], [9012, 'tomorrow']]);
+  assert.equal(raw.body.tomorrow, true);
+  assert.equal(raw.body.ahead, 3, 'the private recipe’s requests are counted only');
+  assert.ok(!JSON.stringify(raw.body).includes('Secret') && !JSON.stringify(raw.body).includes(secret), 'neither its title nor its id');
+  assert.deepEqual(raw.body.requests[0], { id: 9007, recipe: shared, title: 'Soupe partagée', lang: 'pt', status: 'failed', reason: 'answer' }, 'a readable reason, not the error');
+
+  // Jules: everything on his recipe, whoever asked; an interrupted « working » waits; failures of the last day, not asked again since.
+  const j = await waiting(JULES);
+  assert.deepEqual(mine(j), [[9007, 'failed'], [9008, 'failed'], [9005, 'working'], [9004, 'tomorrow'], [9006, 'tomorrow'], [9013, 'tomorrow']]);
+  assert.equal(j.requests.find(q => q.id === 9008).reason, 'service');
+  // Sam owns the private and the public recipes; Léa reads the shared one, but asked for nothing.
+  assert.deepEqual(mine(await waiting(SAM)).map(([id]) => id).sort(), [9001, 9002, 9003, 9012, 9013, 9014]);
+  assert.deepEqual(await waiting(LEA), { requests: [], ahead: 0, tomorrow: true });
+
+  // Retrying: only what one sees, and only failures.
+  for (const [who, id] of [[FANNY, 9014], [FANNY, 9008], [LEA, 9007], [FANNY, 9004], [FANNY, 'x'], [FANNY, null]])
+    assert.equal((await api('POST', '/translations/retry', { id }, who)).status, 404, `${who} ${id}`);
+  // Jules retries what Fanny asked for: it waits again, and she still sees it.
+  const again = await ok('POST', '/translations/retry', { id: 9007 }, JULES);
+  assert.ok(!again.requests.some(q => q.id === 9007) && again.requests.some(q => q.id === 9008));
+  const f = await waiting(FANNY);
+  assert.deepEqual(f.requests.filter(q => q.lang === 'pt').map(q => [q.recipe, q.status]), [[shared, 'tomorrow']]);
+  assert.equal((await api('POST', '/translations/retry', { id: 9007 }, JULES)).status, 404, 'once');
+  // All of them: each one's own only.
+  await ok('POST', '/translations/retry', {}, FANNY);
+  assert.ok((await waiting(SAM)).requests.some(q => q.id === 9014 && q.status === 'failed'), 'Sam’s failure is not hers to retry');
+  assert.ok(!(await ok('POST', '/translations/retry', {}, JULES)).requests.some(q => q.status === 'failed'));
+
+  // The recipe is no longer shared with Fanny: her requests on it are gone from her list, not from the owner's.
+  await ok('PUT', `/recipes/${shared}/sharing`, { readers: [] }, JULES);
+  raw = await api('GET', '/translations/waiting', null, FANNY);
+  assert.deepEqual(mine(raw.body), [[9012, 'tomorrow']]);
+  assert.ok(!JSON.stringify(raw.body).includes('partagée') && !JSON.stringify(raw.body).includes(shared));
+  assert.ok(mine(await waiting(JULES)).some(([id]) => id === 9004));
+
+  // A new day: looking at the list drains it, and titles come in the reader's language.
+  popote('DELETE FROM translation_budget');
+  await until(async () => !(await waiting(FANNY)).requests.length, 'Fanny’s list to empty');
+  popote("UPDATE translation_requests SET status='done' WHERE status<>'done'");
+});
+
 test('importing needs an account and a web address', async () => {
   assert.equal((await api('POST', '/import', { url: 'https://x.example' })).status, 401);
   assert.equal((await api('POST', '/import', { url: 'javascript:alert(1)' }, JULES)).body.code, 'import.badUrl');

@@ -302,5 +302,17 @@
   "reading.batch": "Tradui tout resèt mwen yo",
   "reading.batchHint": "Tradiksyon yo fèt piti piti, nan kota gratis jounen an; lè l fini, yo kontinye demen.",
   "reading.batchGo": "Tradui",
-  "reading.batchQueued": "{n, plural, =0 {Pa gen resèt pou tradui} one {# resèt ap tann} other {# resèt ap tann}}"
+  "reading.batchQueued": "{n, plural, =0 {Pa gen resèt pou tradui} one {# resèt ap tann} other {# resèt ap tann}}",
+  "queue.title": "Tradiksyon k ap tann",
+  "queue.none": "Pa gen tradiksyon k ap tann",
+  "queue.resumes": "Kota jounen an fini: tradiksyon yo ap kontinye demen.",
+  "queue.failed": "{n, plural, one {# echwe} other {# echwe}}",
+  "queue.open": "{n, plural, one {# k ap vini} other {# k ap vini}}",
+  "queue.ahead": "{n, plural, one {# lòt tradiksyon anvan pa w yo} other {# lòt tradiksyon anvan pa w yo}}",
+  "queue.retryAll": "Eseye tout ankò",
+  "queue.queued": "ap tann",
+  "queue.working": "ap fèt",
+  "queue.tomorrow": "ap kontinye demen",
+  "queue.reason.answer": "tradiksyon ki rive a pa t konplè",
+  "queue.reason.service": "sèvis tradiksyon an pa t reponn"
 }

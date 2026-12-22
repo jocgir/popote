@@ -318,15 +318,25 @@ export async function versionFor(env: Env, r: RecipeRow, page: Lang, reading: La
   return { text: tr, lang: t.lang as Lang, view, queued };
 }
 
+/** A failure is told for a day. */
+export const recentFailure = (): string => new Date(Date.now() - 86_400_000).toISOString();
+/** Nothing is translated for now: today's budget is spent (or this deployment has no translator). */
+export const paused = async (env: Env): Promise<boolean> => await spent(env) || !translator(env);
+/**
+ * A request's state, as people see it. One left « working » by an interrupted run is waiting, not in progress: it is
+ * taken again once STUCK_MS have passed (claim).
+ */
+export const stateOf = (q: { status: string; updated: string }, wait: boolean): TranslationState['status'] =>
+  q.status === 'failed' ? 'failed' : q.status === 'working' && q.updated >= new Date(Date.now() - STUCK_MS).toISOString() ? 'working' : wait ? 'tomorrow' : 'queued';
+
 /** A recipe's open requests, as the page shows them: queued, being translated, or waiting for tomorrow's budget. */
 export async function pending(env: Env, id: string): Promise<TranslationState[]> {
   const rows = (await env.DB.prepare(`SELECT lang, status, updated FROM translation_requests WHERE recipe_id=? AND (status IN ('queued', 'working')
-    OR (status='failed' AND updated > ?)) ORDER BY id`).bind(id, new Date(Date.now() - 86_400_000).toISOString()).all<{ lang: string; status: string }>()).results;
+    OR (status='failed' AND updated > ?)) ORDER BY id`).bind(id, recentFailure()).all<{ lang: string; status: string; updated: string }>()).results;
   if (!rows.length) return [];
-  const paused = await spent(env) || !translator(env);
+  const wait = await paused(env);
   return rows.filter(x => isLang(x.lang)).map((x): TranslationState => ({
-    lang: x.lang as Lang,
-    status: x.status === 'failed' ? 'failed' : x.status === 'working' ? 'working' : paused ? 'tomorrow' : 'queued'
+    lang: x.lang as Lang, status: stateOf(x, wait)
   }));
 }
 

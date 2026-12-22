@@ -302,5 +302,17 @@
   "reading.batch": "Alle meine Rezepte übersetzen",
   "reading.batchHint": "Die Übersetzungen entstehen nach und nach im kostenlosen Tageskontingent; ist es aufgebraucht, geht es am nächsten Tag weiter.",
   "reading.batchGo": "Übersetzen",
-  "reading.batchQueued": "{n, plural, =0 {Kein Rezept zu übersetzen} one {# Rezept in der Warteschlange} other {# Rezepte in der Warteschlange}}"
+  "reading.batchQueued": "{n, plural, =0 {Kein Rezept zu übersetzen} one {# Rezept in der Warteschlange} other {# Rezepte in der Warteschlange}}",
+  "queue.title": "Ausstehende Übersetzungen",
+  "queue.none": "Keine ausstehenden Übersetzungen",
+  "queue.resumes": "Das Tageskontingent ist aufgebraucht: Die Übersetzungen gehen morgen weiter.",
+  "queue.failed": "{n, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
+  "queue.open": "{n, plural, one {# ausstehend} other {# ausstehend}}",
+  "queue.ahead": "{n, plural, one {# andere Übersetzung vor Ihren} other {# andere Übersetzungen vor Ihren}}",
+  "queue.retryAll": "Alle noch einmal versuchen",
+  "queue.queued": "in der Warteschlange",
+  "queue.working": "läuft",
+  "queue.tomorrow": "geht morgen weiter",
+  "queue.reason.answer": "die erhaltene Übersetzung war unvollständig",
+  "queue.reason.service": "der Übersetzungsdienst hat nicht geantwortet"
 }
