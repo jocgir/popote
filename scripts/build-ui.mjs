@@ -9,7 +9,7 @@ import { rmSync } from 'node:fs';
 const options = {
   entryPoints: { app: new URL('../src/ui/main.ts', import.meta.url).pathname },
   outdir: new URL('../public/', import.meta.url).pathname,
-  chunkNames: 'chunks/[name].[hash]',
+  chunkNames: 'chunks/[name]-[hash]',
   bundle: true,
   splitting: true,
   format: 'esm',
