@@ -28,6 +28,11 @@ const SAME: [string, Text, Text][] = [
     '750 ml de céréales de riz', '250 ml de pépites de chocolat', '1 pincée de sel'] }],
   ['one quantity changed, one ingredient left out', bananaBread, { title: 'Le pain aux bananes moelleux', lines: ['3 bananes', '2 tasses de farine', '3/4 tasse de sucre', '1/2 tasse de beurre', '2 oeufs', '1 c. à thé de bicarbonate de soude', '1/2 c. à thé de sel'] }],
   ['short, in another order', crepes, { title: 'Recette de crêpes', lines: ['2 oeufs', '300 ml de lait', '250 ml de farine', '15 ml de beurre', 'Sel'] }],
+  // What real sites do: a spoon's name doubled, « (e) », a typo in a line without a quantity, a brand on one side.
+  ['a site with typos, and a brand', { title: 'Barres tendres à l’érable', lines: ['1/3 tasse de beurre ou de margarine fondue', '1 tasse de noix hachées', '1/4 c. à thé de poudre à pâte', '1 pincée de sel',
+    '14 oz de lait Vache Bleue', '2 tasses de flocons d’avoine', '1/2 tasse de sirop d’érable'] },
+  { title: 'Barres tendres érable', lines: ['75 mL ou 1/3 tasse beurre ou margarine fondu(e)', '250 mL ou 1 tasse noix haché', '1 mL ou 1/4 c. à thé à thé poudre à pâte', 'pincé sell sel',
+    '300 mL ou 1 boîte lait concentré sucré', '500 mL ou 2 tasses flocons d’avoine', '125 mL ou 1/2 tasse sirop d’érable'] }],
   ['in English', { title: 'Oat cookies', lang: 'en', lines: ['1 cup butter, softened', '2 eggs', '2 cups rolled oats', '1 1/2 cups flour', '1 tsp baking soda'] },
     { title: 'Oat Cookie', lang: 'en', lines: ['1 cup (240 ml) butter', '2 large eggs', '2 cups oats', '1 1/2 cups all-purpose flour', '1 teaspoon baking soda', 'Salt to taste'] }]
 ];
@@ -39,6 +44,7 @@ const OTHER: [string, Text, Text][] = [
   ['other pancakes', crepes, { title: 'Crêpes américaines', lines: ['1 1/2 tasse de farine', '1 1/4 tasse de lait', '1 œuf', '1 c. à soupe de sucre', '1 c. à soupe de poudre à pâte', '3 c. à soupe de beurre fondu', '1/2 c. à thé de sel'] }],
   ['the same ingredients, another dish', bananaBread, { ...bananaBread, title: 'Muffins du dimanche' }],
   ['only two ingredients: too few to tell', { title: 'Limonade', lines: ['1 tasse de sucre', '4 citrons'] }, { title: 'Limonade', lines: ['1 tasse de sucre', '4 citrons'] }],
+  ['the same names, no quantities on the site', whiteBread, { title: 'Pain blanc', lines: ['farine', 'eau tiède', 'sucre blanc', 'levure sèche', 'sel fin', 'huile'] }],
   ['the site gives no ingredients', crepes, { title: 'Crêpes', lines: [] }]
 ];
 

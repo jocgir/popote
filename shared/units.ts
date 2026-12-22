@@ -60,7 +60,7 @@ const VOLUME: Record<string, number> = { ml: 1, l: 1000, tsp: 5, tbsp: 15, cup: 
 const WEIGHT: Record<string, number> = { g: 1, kg: 1000, lb: 454, oz: 28.35 };
 /**
  * Whether two measures are the same amount: in the same unit, exactly; in two units of volume or of weight, about (a
- * cup is 240 or 250 ml, ⅓ cup is written 75 or 80). Null when they do not compare: a can and grams, cups and grams.
+ * cup is 240 or 250 ml, ⅓ cup is written 75 or 80, ¼ tsp 1 ml). Null when they do not compare: a can and grams, cups and grams.
  */
 export function sameAmount(a: Measure, b: Measure): boolean | null {
   if (a.q === undefined || b.q === undefined) return null;
@@ -73,6 +73,8 @@ export function sameAmount(a: Measure, b: Measure): boolean | null {
   const sizes = [VOLUME, WEIGHT].filter(s => s[a.u!] && s[b.u!]);
   if (!sizes.length) return null;
   if (sizes.some(s => close(s[a.u!], s[b.u!], 0.12))) return true;
+  // Pinches of a spoon are rounded to the millilitre.
+  if (sizes[0] === VOLUME && Math.abs(a.q * VOLUME[a.u] - b.q * VOLUME[b.u]) <= 0.5) return true;
   // « 14 oz » of condensed milk is a weight: it is not another amount than 300 ml.
   return sizes[0] === VOLUME && (a.u === 'oz' || b.u === 'oz') ? null : false;
 }
@@ -83,6 +85,8 @@ const NAME_FIRST: Partial<Record<Lang, string>> = { zh: ' ', ja: ' ', ko: ' ', r
 const TIGHT = new Set<Lang>(['zh', 'ja', 'ko']);
 /** « ou » in each language: what the editor writes between two choices (isAlternative reads them all). */
 export const OR_WORD: Record<Lang, string> = { fr: 'ou', en: 'or', es: 'o', pt: 'ou', de: 'oder', it: 'oppure', zh: '或', ja: 'または', ru: 'или', ko: '또는', hi: 'या', ht: 'oswa' };
+/** The end of a spoon's name written twice, as some sites do (« 1/4 c. à thé à thé bicarbonate »). */
+const SPOON_AGAIN = /^(?:[àa]\s+(?:thé|the|café|cafe|soupe|table)\s+)+/i;
 /** « or » before a second measure (« 125 mL ou 1/2 tasse »). */
 const OR_START = new RegExp(`^(?:${[...new Set(Object.values(OR_WORD))].join('|')})(?:\\s+|(?=\\d))`, 'i');
 
@@ -256,13 +260,13 @@ export function parseIngredient(line: string, lang: Lang, also?: Measure[]): Mea
   const alias = um ? aliases.find(([a]) => a === um[1].toLocaleLowerCase()) : undefined;
   if (um && alias) {
     out.u = alias[1];
-    rest = rest.slice(um[0].length).trim();
+    rest = rest.slice(um[0].length).trim().replace(SPOON_AGAIN, '');
     // What follows the unit: a size in parentheses, kept after the name for a container (« boîte (796 ml) »); the same
     // amount in another unit (« (500 ml) », « / 50 g »), dropped, since it would not follow the servings.
     const second = (text: string): { m: Measure; rest: string } | null => {
       const n = leadingAmount(text), after = n?.rest.trim() ?? '', w = after.match(UNIT_RE);
       const u = w && aliases.find(([a]) => a === w[1].toLocaleLowerCase())?.[1];
-      return n && w && u ? { m: { q: n.q, ...(n.q2 !== null ? { q2: n.q2 } : {}), u, t: '' }, rest: after.slice(w[0].length).trim() } : null;
+      return n && w && u ? { m: { q: n.q, ...(n.q2 !== null ? { q2: n.q2 } : {}), u, t: '' }, rest: after.slice(w[0].length).trim().replace(SPOON_AGAIN, '') } : null;
     };
     let size = '';
     const pm = rest.match(/^(\([^)]{1,40}\))\s*/);

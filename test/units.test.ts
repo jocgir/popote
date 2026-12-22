@@ -126,6 +126,8 @@ test('one amount in two measures: the first is kept, with a clean name', () => {
   assert.deepEqual(parseIngredient('125 mL ou 1/2 tasse farine', 'fr'), { q: 125, u: 'ml', t: 'farine' });
   assert.deepEqual(parseIngredient('300 mL or 1 can condensed milk', 'en'), { q: 300, u: 'ml', t: 'condensed milk' });
   assert.deepEqual(parseIngredient('125 ml ou 1/2 tasse (115 g) de beurre', 'fr'), { q: 125, u: 'ml', t: 'beurre' });
+  assert.deepEqual(parseIngredient('1 mL ou 1/4 c. à thé à thé poudre à pâte', 'fr'), { q: 1, u: 'ml', t: 'poudre à pâte' }, 'rounded, and doubled words');
+  assert.deepEqual(parseIngredient('2 c. à soupe à soupe de miel', 'fr'), { q: 2, u: 'tbsp', t: 'miel' });
   const also: Measure[] = [];
   parseIngredient('1 tasse (250 ml) de lait', 'fr', also);
   assert.deepEqual(also, [{ q: 250, u: 'ml', t: '' }]);
@@ -136,7 +138,7 @@ test('one amount in two measures: the first is kept, with a clean name', () => {
 });
 test('the same amount in two units', () => {
   const same = (a: string, b: string) => sameAmount(parseIngredient(a + ' x', 'en')!, parseIngredient(b + ' x', 'en')!);
-  for (const [a, b] of [['1 cup', '240 ml'], ['1/3 cup', '75 ml'], ['1 lb', '454 g'], ['2 tbsp', '1 oz'], ['2-3 cups', '3 cups']]) assert.equal(same(a, b), true, `${a} = ${b}`);
+  for (const [a, b] of [['1 cup', '240 ml'], ['1/3 cup', '75 ml'], ['1 lb', '454 g'], ['2 tbsp', '1 oz'], ['2-3 cups', '3 cups'], ['1/2 tsp', '2 ml']]) assert.equal(same(a, b), true, `${a} = ${b}`);
   for (const [a, b] of [['1 cup', '1 tbsp'], ['1 cup', '3/4 cup'], ['1 lb', '300 g'], ['2 eggs', '3 eggs']]) assert.equal(same(a, b), false, `${a} ≠ ${b}`);
   for (const [a, b] of [['14 oz', '300 ml'], ['1 cup', '120 g'], ['1 can', '300 ml'], ['2 eggs', '1 cup']]) assert.equal(same(a, b), null, `${a} ? ${b}`);
 });

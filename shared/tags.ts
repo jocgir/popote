@@ -58,7 +58,7 @@ export const words = (s: string): string[] => s.normalize('NFD').replace(/[\u030
  * that is no word does no harm: two names are the same only when they share one. Plurals in -s and -x only (English,
  * French, Spanish, Portuguese), not those that change a vowel (« zuppa », « zuppe »).
  */
-function singulars(w: string): string[] {
+export function singulars(w: string): string[] {
   const out = [w];
   const cut = (end: RegExp, by = ''): void => { if (end.test(w)) { const s = w.replace(end, by); if (s.length >= 3) out.push(s); } };
   cut(/(?<!s)s$/);

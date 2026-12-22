@@ -5,14 +5,19 @@
 import type { Lang } from 'descaps-common';
 import { isAlternative, isHeading } from '../shared/recipe.ts';
 import { isMeasure, parseIngredient, sameAmount, withUnit, type Ingredient, type Measure } from '../shared/units.ts';
-import { sameWord, words } from '../shared/tags.ts';
+import { singulars, words } from '../shared/tags.ts';
 
 /** Words that say nothing of a dish or an ingredient, in the languages written with spaces. */
 const SMALL = new Set(('a à au aux avec d de del des di do du e el en et gout i l la las le les los mit o of or ou oder para per pour s sans '
   + 'taste the to un una und une with y and for in da dos das com con recette recettes recipe recipes receta rezept ricetta receita').split(' '));
 /** A text's words that count, each once. */
 const key = (s: string): string[] => [...new Set(words(s).filter(w => !SMALL.has(w) && !/^\d+$/.test(w)))];
-/** How many words of a are in b too, singular and plural aside. */
+/** Feminines that do more than add an e (« molle », « fraîche »), without accents, and their masculine. */
+const MASCULINE: Record<string, string> = { molle: 'mou', fraiche: 'frais', seche: 'sec', douce: 'doux', blanche: 'blanc', epaisse: 'epais', entiere: 'entier' };
+/** What a word may be, its number and gender aside: « hachées » → hachées, hachée, haché. */
+const forms = (w: string): string[] => singulars(w).flatMap(s => MASCULINE[s] ? [s, MASCULINE[s]] : s.length > 3 && s.endsWith('e') ? [s, s.slice(0, -1)] : [s]);
+const sameWord = (a: string, b: string): boolean => { const x = forms(b); return forms(a).some(f => x.includes(f)); };
+/** How many words of a are in b too, whatever their number and gender. */
 const shared = (a: string[], b: string[]): number => a.filter(w => b.some(x => sameWord(w, x))).length;
 const sameKey = (a: string[], b: string[]): boolean => a.length > 0 && a.length === b.length && shared(a, b) === a.length;
 /** The shorter one's words are all in the other: « beurre », « beurre ramolli ». */
@@ -60,7 +65,7 @@ function agree(a: Item, b: Item): boolean | null {
  * - at least 3 of these, and half of them, in the same quantity;
  * - at most one other quantity for three that are the same.
  * A quantity that cannot be compared counts neither way. A name with more words (« beurre ramolli ») is the same
- * ingredient only with the same quantity.
+ * ingredient only with the same quantity, or when one of them says none (« sel », « 1 pincée de sel fin »).
  */
 export function likeness(a: { ingredients: Ingredient[]; lang: Lang }, b: { ingredients: Ingredient[]; lang: Lang }): number {
   const x = items(a.ingredients, a.lang), y = items(b.ingredients, b.lang), total = x.length + y.length;
@@ -77,6 +82,7 @@ export function likeness(a: { ingredients: Ingredient[]; lang: Lang }, b: { ingr
   same += pair((i, j) => sameKey(i.name, j.name) && agree(i, j) === true);
   same += pair((i, j) => within(i.name, j.name) && agree(i, j) === true);
   unknown += pair((i, j) => sameKey(i.name, j.name) && agree(i, j) === null);
+  unknown += pair((i, j) => within(i.name, j.name) && (!i.amounts.length || !j.amounts.length));
   other += pair((i, j) => sameKey(i.name, j.name));
   const pairs = same + other + unknown;
   if (same < 3 || 2 * pairs < 0.8 * total || 2 * same < pairs || same < 3 * other) return 0;
