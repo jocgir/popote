@@ -12,6 +12,7 @@ import { go } from './nav.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
 import { loadTags } from './tags.ts';
 import { tagPicker } from './tagpicker.ts';
+import { importLinks } from './importlinks.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { shareFields, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
@@ -55,7 +56,8 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     ${owner ? '' : `<p class="hint">${h('edit.asEditor', { author: r.author || '' })}</p>`}
     ${id ? '' : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
       <form class="copy mt" id="impForm"><input type="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" required>
-      <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p></div>`}
+      <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p>
+      <p class="hint">${importLinks()}</p></div>`}
     <form class="card mt" id="form" novalidate>
       ${field('title', h('edit.title'), text('title', r.title, LIMITS.title, 'required autocomplete="off"'))}
       ${field('summary', h('edit.summary'), `<textarea id="summary" maxlength="${LIMITS.summary}" rows="2">${esc(r.summary ?? '')}</textarea>`)}

@@ -213,7 +213,7 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
 
-  // The previous and next recipes of the list it was opened from: buttons, arrow keys, swipes (src/ui/browse.ts).
+  // The previous and next recipes of the list it was opened from: buttons, arrow keys (Home and End for its first and last), swipes (src/ui/browse.ts).
   slideIn($('main'));
   const backLink = $<HTMLAnchorElement>('[data-back]');
   if (backLink) backLink.onclick = e => { const b = backOf(r.id); if (b) { e.preventDefault(); goBack(b); } };

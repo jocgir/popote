@@ -308,6 +308,14 @@ test('the home page and the lists: filters, categories with a count and a photo,
   assert.ok(p1.filters, 'the first page has the filters');
   const p2 = await ok('GET', `/recipes?filter=mine&tag=dessert&limit=2&cursor=${encodeURIComponent(p1.next)}`, null, ZOE);
   assert.deepEqual([p2.recipes.map(r => r.title), p2.next, p2.filters], [['Flan'], null, undefined]);
+  // The rest of a list by name only (the End key): ids and titles in the same order, from the same cursor.
+  const names = await ok('GET', `/recipes?filter=mine&names=1&cursor=${encodeURIComponent((await ok('GET', '/recipes?filter=mine&limit=1', null, ZOE)).next)}`, null, ZOE);
+  assert.deepEqual(names, { recipes: [['crepes', 'crêpes'], ['flan', 'Flan'], ['pain', 'Pain'], ['soupe', 'Soupe aux pois']].map(([k, title]) => ({ id: z[k], title })), next: null });
+  const n1 = await ok('GET', '/recipes?filter=mine&names=1&limit=3', null, ZOE);
+  const n2 = await ok('GET', `/recipes?filter=mine&names=1&limit=3&cursor=${encodeURIComponent(n1.next)}`, null, ZOE);
+  assert.deepEqual([...n1.recipes, ...n2.recipes].map(r => r.title), ['Brownies', 'crêpes', 'Flan', 'Pain', 'Soupe aux pois']);
+  assert.equal(n2.next, null);
+  assert.equal((await api('GET', '/recipes?filter=mine&names=1')).status, 401);
   assert.deepEqual((await list(ZOE, 'filter=mine&tag=')).map(r => r.title), ['Pain'], 'no tag');
   assert.deepEqual((await list(ZOE, 'q=POIS')).map(r => r.title), ['Soupe aux pois']);
   const r1 = await ok('GET', '/recipes?filter=mine&sort=recent&limit=3', null, ZOE);
