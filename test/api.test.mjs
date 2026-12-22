@@ -601,6 +601,48 @@ test('a bulk import: an article’s recipes, each imported once by its address, 
   } finally { site.close(); }
 });
 
+test('a web import never starts a category: it keeps the site’s ones that name a category in one’s reach', async () => {
+  const page = (name, recipeCategory, recipeCuisine) => `<html><head><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Recipe',
+    name, recipeIngredient: ['1 cup flour'], recipeInstructions: 'Bake.', inLanguage: 'en', recipeCategory, recipeCuisine })}</script></head><body></body></html>`;
+  const site = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      .end(page('Bites ' + req.url, ['Super Bowl', 'Side Dish', 'snack', 'Dessert', 'BREAKFAST', 'cocktail party', 'Cachette de Jules'], 'Italian'));
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`, made = [];
+  const single = async who => (await ok('POST', '/import', { url: at + '/single' }, who)).tags;
+  const bulk = async (path, who) => {
+    const { id } = await ok('POST', '/import/one', { url: at + path }, who);
+    made.push([id, who]);
+    return (await read(id, who)).tags;
+  };
+  try {
+    wrangler('d1', 'execute', 'DB', '--command', `INSERT INTO tag_labels (tag, lang, label, origin, model, updated) VALUES
+      ('accompagnements','en','side dishes','human',NULL,${C}), ('collations','en','snacks','human',NULL,${C}), ('déjeuners','en','breakfasts','human',NULL,${C})`);
+    // Jules's private tag is his only, even where the site names it.
+    const mine = await ok('POST', '/recipes', { title: 'À moi', lang: 'fr', tags: 'cachette de jules' }, JULES);
+    made.push([mine.id, JULES]);
+    // No category yet: none.
+    assert.deepEqual(await single(SAM), []);
+    assert.deepEqual(await bulk('/first', SAM), []);
+    const own = await ok('POST', '/recipes', { title: 'Mes catégories', lang: 'fr', tags: 'accompagnements, collations, desserts, déjeuners, cocktails' }, SAM);
+    made.push([own.id, SAM]);
+    const before = Object.keys((await ok('GET', '/tags', null, SAM)).tags).sort();
+    const kept = ['accompagnements', 'collations', 'desserts', 'déjeuners'];
+    assert.deepEqual(await single(SAM), kept, 'the editor gets existing categories only');
+    assert.deepEqual(await bulk('/second', SAM), kept, 'a bulk import saves existing categories only');
+    assert.deepEqual(Object.keys((await ok('GET', '/tags', null, SAM)).tags).sort(), before, 'no new category');
+    assert.ok((await single(JULES)).includes('cachette de jules'), 'his own is used for him');
+    // Shared with one: a category one sees too.
+    assert.ok(!(await single(FANNY)).includes('cachette de jules'));
+    await ok('PUT', '/recipes/' + mine.id, { title: 'À moi', lang: 'fr', tags: 'cachette de jules', readers: [group('PG')] }, JULES);
+    assert.ok((await single(FANNY)).includes('cachette de jules'));
+  } finally {
+    site.close();
+    for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);
+  }
+});
+
 test('an imported recipe remembers its origin: importing it again finds it instead of doubling it', async () => {
   const body = { title: 'Pouding chômeur', ingredients: ['1 tasse de sirop'], origin: 'recipekeeper:aaaa-1111' };
   const first = await ok('POST', '/recipes', body, JULES);

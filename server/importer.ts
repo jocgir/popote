@@ -1,6 +1,7 @@
 // Importing recipes from the web.
 //   POST /api/import { url }: fetches a recipe page and reads its recipe (server/extract.ts), for the editor to show
 //     before anything is saved. The photo is fetched only when the recipe is saved (photoUrl).
+//     Here as in /api/import/one, the site's categories are kept only when they name an existing one (server/tags.ts).
 //   POST /api/import/links { url }, { urls } or { page, lines }: the recipes a bulk import offers (#bulk): the recipe
 //     links of an article that lists recipes (server/links.ts), following its next pages (at most MAX_PAGES), or the
 //     page itself when it is one recipe; or the addresses pasted, one per line; or the links a page showed in the
@@ -9,13 +10,14 @@
 //   POST /api/import/one { url, readers? }: imports one of them, as it is: a recipe already in my book (same source
 //     address) is not imported again. Private, or shared with the groups chosen; never public (other sites' content).
 //     The page asks for them one at a time: that keeps each request short and the sites' servers spared.
-import type { BulkImported, BulkLinks, Created } from '../shared/api.ts';
+import type { BulkImported, BulkLinks, Created, ImportedRecipe } from '../shared/api.ts';
 import { LIMITS } from '../shared/recipe.ts';
 import { json, fail, safeUrl, placeholders, HttpError } from './util.ts';
 import { needAccount } from './account.ts';
 import { recipeFromHtml } from './extract.ts';
 import { readArticle, sentLinks, sourceKey, type FoundLink } from './links.ts';
 import { createRecipe } from './recipes.ts';
+import { importedTags } from './tags.ts';
 import type { Ctx } from './translations.ts';
 import type { Body, Env } from './types.ts';
 import type { Lang } from 'descaps-common';
@@ -44,9 +46,10 @@ async function fetchPage(req: Request, raw: unknown): Promise<{ url: string; htm
 }
 
 export async function importRecipe(env: Env, req: Request, b: Body): Promise<Response> {
-  await needAccount(env, req);
+  const me = await needAccount(env, req);
   const { url, html } = await fetchPage(req, b.url);
-  return json(recipeFromHtml(html, url) || fail(422, 'import.noRecipe'));
+  const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
+  return json({ ...recipe, tags: await importedTags(env, me, recipe.tags) } satisfies ImportedRecipe);
 }
 
 /** My recipes imported from these addresses (their source address), by address. */
@@ -127,9 +130,10 @@ export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx
   if (known) return json({ id: known.id, title: known.title, existing: true } satisfies BulkImported);
   const { html } = await fetchPage(req, url);
   const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
+  const tags = await importedTags(env, me, recipe.tags);
   // Saved as a recipe written by hand is (its language, its categories, its translations queued, its photo fetched),
   // never public; shared only with the groups chosen (checked there).
-  const res = await createRecipe(env, req, { ...recipe, sourceUrl: url, public: false, readers: Array.isArray(b.readers) ? b.readers : [] }, lang, ctx);
+  const res = await createRecipe(env, req, { ...recipe, tags, sourceUrl: url, public: false, readers: Array.isArray(b.readers) ? b.readers : [] }, lang, ctx);
   const c = await res.json() as Created;
   return json({ id: c.id, title: recipe.title, existing: false, photo: !!c.photo } satisfies BulkImported);
 }
