@@ -25,4 +25,4 @@ async function send<T>(method: string, path: string, body?: BodyInit, type?: str
 export const api = <T = Ok>(method: string, path: string, body?: unknown): Promise<T> =>
   send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : 'application/json');
 /** Sends a file's bytes as the body (a photo). */
-export const upload = (path: string, blob: Blob): Promise<Ok> => send<Ok>('PUT', path, blob, blob.type || 'application/octet-stream');
+export const upload = <T = Ok>(path: string, blob: Blob): Promise<T> => send<T>('PUT', path, blob, blob.type || 'application/octet-stream');

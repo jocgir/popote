@@ -1,11 +1,11 @@
-// Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photo (shrunk here before
-// it is sent), its fields, and, for its owner, whom it is shared with (groups, families, people; everyone when public;
+// Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photos
+// (src/ui/photoedit.ts), its fields, and, for its owner, whom it is shared with (groups, families, people; everyone when public;
 // or nobody) and who may also edit it. One of its editors changes its content only.
 import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
-import { shrink } from './photo.ts';
+import { photoEditor } from './photoedit.ts';
 import { $, app, esc, toast, val } from './dom.ts';
-import { api, ApiError, upload } from './api.ts';
+import { api } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
@@ -14,7 +14,8 @@ import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
-import { bindSendHelp, sendHelp } from './sendhelp.ts';
+import { bindSimilar, looksLike, similarButtons } from './similar.ts';
+import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 import { ingredientEditor } from './ingredients.ts';
 import { shareFields, wirePickers, pickerValue } from './share.ts';
 import { LANGS, LANG_NAMES, isLang, langOf, locale, type Lang } from 'descaps-common';
@@ -76,9 +77,6 @@ export async function viewEdit(id: string | null): Promise<void> {
 function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[]): void {
   const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : langOf(uiLang()));
   const owner = !!r.mine;
-  let photo: Blob | null = null,
-    photoUrl: string | null = null,
-    removePhoto = false;
   app.innerHTML =
     top(navLinks(s)) +
     `<main class="wrap narrow"><h1>${h(id ? 'edit.titleEdit' : 'edit.titleNew')}</h1>
@@ -95,9 +93,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       ${field('title', h('edit.title'), text('title', r.title, LIMITS.title, 'required autocomplete="off"'))}
       ${field('summary', h('edit.summary'), `<textarea id="summary" maxlength="${LIMITS.summary}" rows="2">${esc(r.summary ?? '')}</textarea>`)}
       <label class="f">${h('edit.photo')}</label>
-      <div class="phedit"><div class="ph" id="phPrev">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : ''}</div>
-        <div><label class="btn ghost sm" for="phFile">${h('edit.photoChoose')}</label><input type="file" id="phFile" accept="image/*" hidden>
-        <button type="button" class="btn ghost sm" id="phDel" ${r.photo ? '' : 'hidden'}>${h('edit.photoRemove')}</button></div></div>
+      <div id="photos"></div>
       <div class="cols">
         <div>${field('servings', h('edit.servings'), `<input type="text" inputmode="decimal" id="servings" value="${esc(r.servings ?? '')}">`, h('edit.servingsHint'))}</div>
         <div>${field('yield', h('edit.yield'), text('yield', r.yield, LIMITS.yield), h('edit.yieldHint'))}</div>
@@ -158,28 +154,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     box.value = '';
     $<HTMLDetailsElement>('.ipaste').open = false;
   };
-  const preview = (src: string | null): void => {
-    $('#phPrev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : '';
-    $('#phDel').hidden = !src;
-  };
-  $<HTMLInputElement>('#phFile').onchange = async e => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (!f) return;
-    try {
-      photo = await shrink(f);
-      photoUrl = null;
-      removePhoto = false;
-      preview(URL.createObjectURL(photo));
-    } catch (x) {
-      toast((x as Error).message || tx('edit.photoUnreadable'));
-    }
-  };
-  $('#phDel').onclick = () => {
-    photo = null;
-    photoUrl = null;
-    removePhoto = true;
-    preview(null);
-  };
+  const photos = photoEditor($('#photos'), r.photos || []);
 
   // Importing: the form is filled with what the page holds, to review before saving.
   const fill = (d: ImportedRecipe): void => {
@@ -196,11 +171,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     if (Array.isArray(d.tags) && d.tags.length) tags.set(d.tags);
     if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
     offer();
-    if (d.photoUrl && !photo) {
-      photoUrl = d.photoUrl;
-      removePhoto = false;
-      preview(d.photoUrl);
-    }
+    if (d.photoUrl) photos.imported(d.photoUrl);
     toast(tx('edit.imported'));
     $('#title').focus();
   };
@@ -219,11 +190,20 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       $('#impErr').textContent = '';
       $('#impHelp').innerHTML = '';
       try {
-        fill(await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }));
+        const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }),
+          box = $('#impHelp');
+        if (!d.similar) fill(d);
+        else {
+          box.innerHTML = `<p class="mt" role="status">${looksLike(d.similar)}</p>${similarButtons(d.similar)}`;
+          bindSimilar(box, d.similar, d.sourceUrl, () => {
+            box.innerHTML = '';
+            fill(d);
+          });
+        }
       } catch (x) {
         $('#impErr').textContent = (x as Error).message;
-        // The site refuses the app: the bookmarklet sends the page from the person's browser.
-        if (x instanceof ApiError && x.code === 'import.refused') {
+        // The bookmarklet sends the page from the person's browser.
+        if (browserMay(x)) {
           $('#impHelp').innerHTML = sendHelp(false);
           bindSendHelp();
         }
@@ -269,7 +249,6 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       ...(owner ? { author: val('#author'), public: $<HTMLInputElement>('#public').checked } : {}),
       // Without groups there is no picker: the sharing stays as it is.
       ...(owner && options.length ? { readers: pickerValue('read'), editors: pickerValue('edit') } : {}),
-      ...(photoUrl ? { photoUrl } : {}),
     };
     const save = $<HTMLButtonElement>('#save');
     save.disabled = true;
@@ -277,14 +256,8 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     try {
       let rid = id;
       if (rid) await api('PUT', '/recipes/' + encodeURIComponent(rid), body);
-      else {
-        const c = await api<Created>('POST', '/recipes', body);
-        rid = c.id;
-        if (photoUrl && !c.photo) toast(tx('edit.photoNotFetched'), 4000);
-      }
-      const path = `/recipes/${encodeURIComponent(rid)}/photo`;
-      if (photo) await upload(path, photo).catch(x => toast((x as Error).message, 4000));
-      else if (removePhoto && id) await api('DELETE', path);
+      else rid = (await api<Created>('POST', '/recipes', body)).id;
+      await photos.save(rid);
       go('r=' + encodeURIComponent(rid));
     } catch (x) {
       $('#err').textContent = (x as Error).message;

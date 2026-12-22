@@ -4,7 +4,8 @@
 // as one scrolls: the list travels in the address's #fragment, which no server sees, then in the body of
 // POST /api/import/links). The person ticks those to import, then each is imported in turn
 // (POST /api/import/one), with its result on its line: imported, already there (same source address), or failed and
-// why; a failure does not stop the others. They are private, or shared with the groups ticked; never public: they are
+// why; a failure does not stop the others. One that looks like a recipe they have (src/ui/similar.ts) is not ticked in
+// advance, or, when only its ingredients tell, not created but listed at the end, to decide on. They are private, or shared with the groups ticked; never public: they are
 // other sites' recipes. Their French and English versions are queued like any recipe's, within the daily budget.
 import type { BulkImported, BulkLink, BulkLinks, SessionView } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
@@ -13,6 +14,7 @@ import { api } from './api.ts';
 import { top, footer } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { h, tx } from './lang.ts';
+import { bindSimilar, looksLike, similarButtons, undecided } from './similar.ts';
 import { bindSendHelp, sendHelp } from './sendhelp.ts';
 
 /** What was pasted, kept when the person comes back to change it. */
@@ -50,6 +52,14 @@ export async function viewBulk(): Promise<void> {
   app.innerHTML =
     top(navLinks(s)) + `<main class="wrap narrow"><h1>${h('bulk.title')}</h1><div class="card mt" id="step"></div></main>${footer()}`;
   const raw = sessionStorage.getItem(SENT);
+  if (!raw && undecided.size) {
+    // Back from comparing one: those still to decide on.
+    $('#step').innerHTML =
+      `<div id="decide"></div><div class="row mt"><button type="button" class="btn ghost" id="again">${h('bulk.again')}</button></div>`;
+    decide();
+    bindAgain(s);
+    return;
+  }
   if (!raw) {
     ask(s);
     return;
@@ -138,8 +148,8 @@ function pick(s: SessionView, found: BulkLinks): void {
     <div class="row mt"><button type="button" class="link" id="all">${h('bulk.all')}</button><button type="button" class="link" id="none">${h('bulk.none')}</button></div>
     <ul class="bulk">${links
       .map(
-        (l, i) => `<li><label class="chk"><input type="checkbox" data-i="${i}" ${l.existing ? '' : 'checked'}>
-      <span>${esc(l.title || short(l.url))}<small>${esc(l.title ? site(l.url) : '')}${l.existing ? ` <b>${h('bulk.already')}</b>` : ''}</small></span></label></li>`,
+        (l, i) => `<li><label class="chk"><input type="checkbox" data-i="${i}" ${l.existing || l.similar ? '' : 'checked'}>
+      <span>${esc(l.title || short(l.url))}<small>${esc(l.title ? site(l.url) : '')}${l.existing ? ` <b>${h('bulk.already')}</b>` : ''}</small>${l.similar ? `<small>${looksLike(l.similar)}</small>` : ''}</span></label></li>`,
       )
       .join('')}</ul>
     <fieldset class="share"><legend>${h('bulk.share')}</legend>
@@ -212,14 +222,20 @@ async function run(s: SessionView, chosen: BulkLink[], readers: Readers): Promis
       if (!document.contains(list)) return;
       line(i, '…', 'now', h('bulk.importing'));
       try {
-        const r = await api<BulkImported>('POST', '/import/one', { url: l.url, readers });
-        const open = `<a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>`;
-        if (r.existing) {
-          existing++;
-          line(i, '=', 'same', open, r.title);
+        // Ticked although the list said what it looks like: the person has decided.
+        const r = await api<BulkImported>('POST', '/import/one', { url: l.url, readers, create: !!l.similar });
+        if (r.similar) {
+          undecided.set(l.url, { title: r.title, similar: r.similar, readers });
+          line(i, '?', 'same', looksLike(r.similar), r.title);
         } else {
-          added++;
-          line(i, '✓', 'ok', open, r.title);
+          const open = `<a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>`;
+          if (r.existing) {
+            existing++;
+            line(i, '=', 'same', open, r.title);
+          } else {
+            added++;
+            line(i, '✓', 'ok', open, r.title);
+          }
         }
       } catch (x) {
         failed.push(l);
@@ -235,13 +251,50 @@ async function run(s: SessionView, chosen: BulkLink[], readers: Readers): Promis
   }
   $('#prog').textContent = tx('bulk.done', { added, existing, failed: failed.length });
   $('#keep').remove();
-  $('#end').innerHTML = `${added ? `<p class="hint">${h('bulk.translations')}</p>` : ''}
+  $('#end').innerHTML = `<div id="decide"></div>${added ? `<p class="hint">${h('bulk.translations')}</p>` : ''}
     <div class="row mt">${failed.length ? `<button class="btn" id="retry">${h('bulk.retry', { n: failed.length })}</button>` : ''}
       <a class="btn ${failed.length ? 'ghost' : ''}" href="#">${h('keeper.toBook')}</a><button type="button" class="btn ghost" id="again">${h('bulk.again')}</button></div>`;
   document.querySelector<HTMLButtonElement>('#retry')?.addEventListener('click', () => run(s, failed, readers));
+  bindAgain(s);
+  decide();
+}
+function bindAgain(s: SessionView): void {
   $('#again').onclick = () => {
     pasted = '';
+    undecided.clear();
     ask(s);
     scrollTo(0, 0);
   };
+}
+
+/** Those that look like a recipe the person has, each to link and compare, or to create. */
+function decide(): void {
+  const box = $('#decide'),
+    all = [...undecided];
+  box.innerHTML = all.length
+    ? `<h3 class="mt">${h('similar.decide', { n: all.length })}</h3><ul class="bulk res">${all
+        .map(
+          ([, u]) =>
+            `<li><span class="t"><b class="name">${esc(u.title)}</b><small class="say">${looksLike(u.similar)}</small>${similarButtons(u.similar)}</span></li>`,
+        )
+        .join('')}</ul>`
+    : '';
+  for (const [i, li] of $$('li', box).entries()) {
+    const [url, u] = all[i],
+      say = $('.say', li);
+    bindSimilar(li, u.similar, url, async () => {
+      const buttons = $$<HTMLButtonElement>('button', li);
+      for (const b of buttons) b.disabled = true;
+      try {
+        const r = await api<BulkImported>('POST', '/import/one', { url, readers: u.readers, create: true });
+        if (r.similar) return;
+        undecided.delete(url);
+        say.innerHTML = `✓ <a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>`;
+        $('.row', li).remove();
+      } catch (x) {
+        say.textContent = tx('bulk.failed', { reason: (x as Error).message });
+        for (const b of buttons) b.disabled = false;
+      }
+    });
+  }
 }

@@ -9,9 +9,9 @@
 // --dry-run read and check everything, write the SQL file and say what would be imported, change nothing
 //
 // The recipes keep their tags (courses and categories, near-duplicates merged: server/recipekeeper.ts), times,
-// yields, notes, sources and their main photo (Popote keeps one per recipe). Each recipe remembers its origin
+// yields, notes, sources and their photos (at most LIMITS.photos). Each recipe remembers its origin
 // (recipekeeper:<its Recipe Keeper id>), so running the import again, here or with the app's « Import from Recipe
-// Keeper » button, updates the recipes instead of doubling them (an update keeps how each one is shared). Real recipes and photos never go in git: keep the zip out of the repository.
+// Keeper » button, updates the recipes instead of doubling them (an update keeps how each one is shared, and adds the photos it does not have yet). Real recipes and photos never go in git: keep the zip out of the repository.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
@@ -82,40 +82,39 @@ try {
       .digest('base64url')
       .slice(0, 16);
 
-  /** The main photo's bytes, shrunk (macOS sips) when too big for one statement; null when there is none or it cannot be. */
-  const photo = r => {
-    for (const p of r.photos) {
-      let file = join(dir, p);
-      if (!existsSync(file)) continue;
-      if (statSync(file).size > MAX_PHOTO) {
-        const small = join(dir, 'small-' + p.replace(/\W/g, '_') + '.jpg');
-        for (const size of [1000, 800, 640, 500]) {
-          try {
-            execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', 'low', '-Z', String(size), file, '--out', small], {
-              stdio: 'ignore',
-            });
-          } catch {
-            break;
-          }
-          if (statSync(small).size <= MAX_PHOTO) {
-            file = small;
-            break;
-          }
+  /** A photo's bytes, shrunk (macOS sips) when too big for one statement, and the hash of its file; null when it cannot be read. */
+  const photo = p => {
+    let file = join(dir, p);
+    if (!existsSync(file)) return null;
+    const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
+    if (statSync(file).size > MAX_PHOTO) {
+      const small = join(dir, 'small-' + p.replace(/\W/g, '_') + '.jpg');
+      for (const size of [1000, 800, 640, 500]) {
+        try {
+          execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', 'low', '-Z', String(size), file, '--out', small], {
+            stdio: 'ignore',
+          });
+        } catch {
+          break;
         }
-        if (statSync(file).size > MAX_PHOTO) return null;
+        if (statSync(small).size <= MAX_PHOTO) {
+          file = small;
+          break;
+        }
       }
-      const bytes = readFileSync(file),
-        type = imageType(bytes);
-      if (type) return { bytes, type };
+      if (statSync(file).size > MAX_PHOTO) return null;
     }
-    return null;
+    const bytes = readFileSync(file),
+      type = imageType(bytes);
+    return type && { bytes, type, hash };
   };
 
   const now = new Date().toISOString();
   const lines = [],
     report = { photos: 0, noPhoto: [] };
   for (const r of recipes) {
-    const p = photo(r),
+    const read = r.photos.map(photo),
+      photos = [...new Map(read.filter(Boolean).map(p => [p.hash, p])).values()].slice(0, LIMITS.photos),
       origin = 'recipekeeper:' + r.keeperId;
     // Its language: the one its text is clearly in, else the account's, else French; its lines with a quantity are read in it.
     const lang = guessLang([...r.ingredients, ...r.steps]) ?? (isLang(account.lang) ? account.lang : 'fr');
@@ -140,10 +139,8 @@ try {
     // The recipe is found by its owner and origin, whichever way it was imported (this script or the app's button).
     const mine = `owner=${q(account.id)} AND origin=${q(origin)}`;
     // Already imported: its content is updated; its sharing stays. New: inserted, shared as asked.
-    lines.push(
-      `UPDATE recipes SET ${keys.map(k => `${k}=${v(k)}`).join(', ')}, photo=photo+${p ? 1 : 0}, updated=${q(now)} WHERE ${mine};`,
-    );
-    lines.push(`INSERT INTO recipes (id, owner, ${keys.join(', ')}, public, photo, origin, created, updated) SELECT ${q(id(r))}, ${q(account.id)}, ${keys.map(v).join(', ')}, ${o.share === 'public' ? 1 : 0}, ${p ? 1 : 0}, ${q(origin)}, ${q(now)}, ${q(now)}
+    lines.push(`UPDATE recipes SET ${keys.map(k => `${k}=${v(k)}`).join(', ')}, updated=${q(now)} WHERE ${mine};`);
+    lines.push(`INSERT INTO recipes (id, owner, ${keys.join(', ')}, public, photo, origin, created, updated) SELECT ${q(id(r))}, ${q(account.id)}, ${keys.map(v).join(', ')}, ${o.share === 'public' ? 1 : 0}, 0, ${q(origin)}, ${q(now)}, ${q(now)}
       WHERE NOT EXISTS (SELECT 1 FROM recipes WHERE ${mine});`);
     // Shared with the groups only when new (its created is this run's).
     if (o.share === 'groups')
@@ -151,12 +148,27 @@ try {
         lines.push(
           `INSERT OR IGNORE INTO recipe_shares (recipe_id, role, kind, target, group_id) SELECT id, 'read', 'group', ${q(g)}, ${q(g)} FROM recipes WHERE ${mine} AND created=${q(now)};`,
         );
-    if (p) {
+    // Its photos, those it does not have yet (server/photos.ts does the same for the app's button): the main one when it
+    // has none, else after the others. One imported before their hashes were kept is the first of those not found.
+    const has = h =>
+      `EXISTS (SELECT 1 FROM photos p WHERE p.recipe_id=r.id AND p.origin=${q(h)}) OR EXISTS (SELECT 1 FROM extra_photos x WHERE x.recipe_id=r.id AND x.origin=${q(h)})`;
+    const its = `recipe_id IN (SELECT id FROM recipes WHERE ${mine})`;
+    if (photos.length)
       lines.push(
-        `INSERT INTO photos (recipe_id, type, data) SELECT id, ${q(p.type)}, X'${p.bytes.toString('hex')}' FROM recipes WHERE ${mine} ON CONFLICT(recipe_id) DO UPDATE SET type=excluded.type, data=excluded.data;`,
+        `UPDATE photos SET origin=CASE ${photos.map(p => `WHEN NOT EXISTS (SELECT 1 FROM extra_photos x WHERE x.recipe_id=photos.recipe_id AND x.origin=${q(p.hash)}) THEN ${q(p.hash)}`).join(' ')} END WHERE origin IS NULL AND ${its};`,
       );
-      report.photos++;
-    } else if (r.photos.length) report.noPhoto.push(r.title);
+    photos.forEach((p, i) => {
+      const data = `${q(p.type)}, X'${p.bytes.toString('hex')}', ${q(p.hash)}`;
+      lines.push(`INSERT INTO extra_photos (recipe_id, pos, type, data, origin) SELECT r.id, (SELECT COALESCE(MAX(pos), 0) + 1 FROM extra_photos WHERE recipe_id=r.id), ${data} FROM recipes r
+        WHERE ${mine} AND EXISTS (SELECT 1 FROM photos WHERE recipe_id=r.id) AND NOT (${has(p.hash)}) AND (SELECT COUNT(*) FROM extra_photos WHERE recipe_id=r.id) < ${LIMITS.photos - 1};`);
+      if (!i)
+        lines.push(
+          `INSERT INTO photos (recipe_id, type, data, origin) SELECT r.id, ${data} FROM recipes r WHERE ${mine} AND NOT EXISTS (SELECT 1 FROM photos WHERE recipe_id=r.id);`,
+          `UPDATE recipes SET photo=${Date.now()} WHERE ${mine} AND photo=0 AND EXISTS (SELECT 1 FROM photos WHERE recipe_id=recipes.id);`,
+        );
+    });
+    if (photos.length) report.photos++;
+    if (read.includes(null)) report.noPhoto.push(r.title);
   }
   const out = join(dir, 'import.sql');
   writeFileSync(out, lines.join('\n') + '\n');
@@ -164,7 +176,7 @@ try {
   console.log(
     `${recipes.length} recipes for ${email} (signed « ${author} »), ${report.photos} with a photo, shared: ${o.share}${o.share === 'groups' ? ` (${groups.length} group(s))` : ''}.`,
   );
-  if (report.noPhoto.length) console.log(`Photo too big or unreadable, imported without: ${report.noPhoto.join(', ')}`);
+  if (report.noPhoto.length) console.log(`A photo too big or unreadable, left out: ${report.noPhoto.join(', ')}`);
   const tags = {};
   for (const r of recipes) for (const t of r.tags) tags[t] = (tags[t] || 0) + 1;
   console.log(

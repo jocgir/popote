@@ -23,7 +23,7 @@ import {
   shareViews,
   type ShareRow,
 } from './sharing.ts';
-import { fetchPhoto, photoAddress } from './photos.ts';
+import { copyPhotos, fetchPhoto, missingPhotos, photoAddress, photoAddresses } from './photos.ts';
 import { afterSave, readingLangs, versionFor } from './translate.ts';
 import { canonicalTags } from './tags.ts';
 import { dismissStmt, dismissedTags } from './review.ts';
@@ -126,6 +126,7 @@ export async function recipeView(env: Env, req: Request, id: string, lang: Lang,
   const t = shown.text;
   const out: Recipe = {
     ...card({ ...r, title: t.title, summary: t.summary, shared: shares.length }, me),
+    photos: await photoAddresses(env, r),
     servings: r.servings,
     yield: t.yield,
     prep: r.prep,
@@ -208,7 +209,8 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
         : (guessLang(texts) ?? (env.PL ? await accountLang(env.PL, me.id).catch(() => null) : null) ?? uiLang);
   // An import: a recipe already brought in from the same place is not created again (importing again adds only the new
   // ones). Untouched since then (updated is still its creation time), its contents follow the import, which may read
-  // the source better than before; its author, sharing and photo stay. Edited here, it stays as it is.
+  // the source better than before, and the photos it does not have yet are asked for (missing); its author, sharing and
+  // photos stay. Edited here, it stays as it is.
   const origin = typeof b.origin === 'string' && /^[a-z]+:[\w.-]{1,100}$/.test(b.origin) ? b.origin : null;
   if (origin) {
     const known = await env.DB.prepare('SELECT id, created, updated, lang FROM recipes WHERE owner=? AND origin=?')
@@ -255,7 +257,12 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
         await afterSave(env, known.id);
         drainLater(env, ctx);
       }
-      return json({ id: known.id, existing: true, refreshed: res.meta.changes > 0 } satisfies Created);
+      return json({
+        id: known.id,
+        existing: true,
+        refreshed: res.meta.changes > 0,
+        ...(b.photoHashes ? { missing: await missingPhotos(env, known.id, b.photoHashes) } : {}),
+      } satisfies Created);
     }
     if (known) return json({ id: known.id, existing: true } satisfies Created);
   }
@@ -296,6 +303,7 @@ export async function createRecipe(env: Env, req: Request, b: Body, uiLang: Lang
   drainLater(env, ctx);
   const out: Created = { id };
   if (b.photoUrl) out.photo = await fetchPhoto(env, id, b.photoUrl);
+  if (b.photoHashes) out.missing = await missingPhotos(env, id, b.photoHashes);
   return json(out);
 }
 
@@ -366,6 +374,7 @@ export async function deleteRecipe(env: Env, req: Request, id: string): Promise<
   await env.DB.batch([
     env.DB.prepare('DELETE FROM recipe_shares WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM photos WHERE recipe_id=?').bind(id),
+    env.DB.prepare('DELETE FROM extra_photos WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipe_translations WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM translation_requests WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipes WHERE id=?').bind(id),
@@ -391,7 +400,7 @@ export async function copyRecipe(env: Env, req: Request, id: string): Promise<Re
       t,
       id,
     ),
-    env.DB.prepare('INSERT INTO photos (recipe_id, type, data) SELECT ?, type, data FROM photos WHERE recipe_id=?').bind(nid, id),
+    ...copyPhotos(env, id, nid),
     // Its translations come along, as they are: made from the same text, they stay up to date until it changes.
     env.DB.prepare(`INSERT INTO recipe_translations (recipe_id, lang, title, summary, yield, notes, ingredients, steps, origin, review, source_hash, model, edited_by, created, updated)
       SELECT ?, lang, title, summary, yield, notes, ingredients, steps, origin, review, source_hash, model, edited_by, created, updated FROM recipe_translations WHERE recipe_id=?`).bind(

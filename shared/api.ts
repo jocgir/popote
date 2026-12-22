@@ -76,7 +76,7 @@ export interface RecipeCard {
   summary: string | null;
   author: string;
   tags: string[];
-  /** The photo's address, or null. */
+  /** Its main photo's address, or null. */
   photo: string | null;
   /** Total time in minutes (preparation and cooking), or null. */
   time: number | null;
@@ -100,6 +100,8 @@ export interface RecipeLink {
 
 /** GET /api/recipes/:id */
 export interface Recipe extends RecipeCard {
+  /** The addresses of all its photos, the main one first. */
+  photos: string[];
   servings: number | null;
   yield: string | null;
   prep: number | null;
@@ -210,10 +212,12 @@ export interface RecipeInput {
   readers?: ShareTarget[];
   /** Who may also edit its content. When missing, they stay as they are. */
   editors?: ShareTarget[];
-  /** A photo to fetch from the web (from an import), when there is none yet. */
+  /** A photo to fetch from the web (from an import), for a new recipe. */
   photoUrl?: string | null;
   /** Where an imported recipe comes from (« recipekeeper:<id> »): set on creation only, never shown. */
   origin?: string | null;
+  /** With an origin: the hashes of its photos as exported, in order. The answer says which ones to send (missing). */
+  photoHashes?: string[];
 }
 
 /**
@@ -265,18 +269,29 @@ export interface ExploreView {
   recipes: RecipeCard[];
 }
 
+/**
+ * A recipe one may edit that a site's one looks like (server/similar.ts), for the person to say whether it is the same.
+ * `known`: it has this very source.
+ */
+export interface SimilarRecipe {
+  id: string;
+  title: string;
+  known?: true;
+}
 /** POST /api/import: a recipe read on a web page, to review before saving. */
 export interface ImportedRecipe extends RecipeInput {
   photoUrl: string | null;
   sourceUrl: string;
+  similar?: SimilarRecipe;
 }
 
 /** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,
- * and my recipe imported from it already, if any. */
+ * and my recipe imported from it already, if any, else the one with its title. */
 export interface BulkLink {
   url: string;
   title: string | null;
   existing: string | null;
+  similar?: SimilarRecipe;
 }
 /** POST /api/import/links: what a bulk import offers, at most LIMITS.bulk. */
 export interface BulkLinks {
@@ -293,13 +308,12 @@ export interface BulkLinks {
   /** They were sent by the « Send to Popote » bookmarklet, from the page as the person's browser showed it. */
   sent?: boolean;
 }
-/** POST /api/import/one: the recipe imported, or mine already imported from that address (existing). */
-export interface BulkImported {
-  id: string;
-  title: string;
-  existing: boolean;
-  photo?: boolean;
-}
+/**
+ * POST /api/import/one: the recipe imported, or mine already imported from that address (existing); or, nothing
+ * created, the one it looks like (similar).
+ */
+export type BulkImported =
+  { id: string; title: string; existing: boolean; photo?: boolean; similar?: undefined } | { title: string; similar: SimilarRecipe };
 
 /** POST /api/import/sent: my recipe that has the page sent as its source, to compare; else the recipe read on it. */
 export type SentRecipe = { existing: string } | { existing: null; recipe: ImportedRecipe };
@@ -309,12 +323,15 @@ export interface SourcesView {
   recipes: { id: string; title: string; url: string }[];
 }
 /**
- * POST /api/recipes/:id/source (nothing, or what the bookmarklet sent: { page, recipe }): what a recipe's source says
+ * POST /api/recipes/:id/source (nothing, what the bookmarklet sent: { page, recipe }, or { url }, an address that is not
+ * its source yet): what a recipe's source says
  * now, to compare (shared/compare.ts). What the page does not give is null or empty.
  */
 export interface SourceRead {
   /** The language of its text, as read; its ingredients are read in it. */
   lang: Lang | null;
+  /** The source's name: its author and its site. */
+  source: string | null;
   servings: number | null;
   yield: string | null;
   prep: number | null;
@@ -325,11 +342,22 @@ export interface SourceRead {
   photoUrl: string | null;
 }
 
+/** PUT and POST /api/recipes/:id/photo: the address of the photo added (or of the same one, already there). */
+export interface PhotoAdded {
+  photo: string;
+}
+/** PUT /api/recipes/:id/photos { order, remove }: the addresses of its photos as they are now, the main one first. */
+export interface PhotosArranged {
+  photos: string[];
+}
+
 /** POST /api/recipes, POST /api/recipes/:id/copy */
 export interface Created {
   id: string;
   /** The photo from photoUrl was fetched. */
   photo?: boolean;
+  /** The photoHashes the recipe does not have, to send with PUT /api/recipes/:id/photo?origin=<hash>. None for a recipe edited since its import. */
+  missing?: string[];
   /** A recipe with this origin was already in the book: nothing was created, id is that recipe. */
   existing?: boolean;
   /** That recipe, untouched since its import, took the contents just sent (they differed). */

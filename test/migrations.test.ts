@@ -114,3 +114,52 @@ test('0007: a tag has one label per language; a model never replaces a human one
     /CHECK/,
   );
 });
+
+test('0010: the photos already there are kept as they are; the app deployed before it still works on the migrated base', () => {
+  const sql = readFileSync(new URL(files.find(f => f.startsWith('0010'))!, DIR), 'utf8').replace(/--.*$/gm, '');
+  assert.deepEqual(sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g), ['CREATE', 'CREATE', 'ALTER'], 'only adds');
+  const db = new DatabaseSync(':memory:');
+  for (const f of files.filter(f => f < '0010')) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, photo, created, updated) VALUES ('r1','a1','A','Une',3,'${t}','${t}'), ('r2','a1','A','Deux',1,'${t}','${t}'), ('r3','a1','A','Trois',0,'${t}','${t}');
+    INSERT INTO photos (recipe_id, type, data) VALUES ('r1','image/jpeg',X'FFD8FF01'), ('r2','image/png',X'89504E47')`);
+  // What a photo's address is made of (recipes.photo), its type and its bytes.
+  const photos = (): unknown[] =>
+    db
+      .prepare('SELECT r.id, r.photo, p.type, hex(p.data) data FROM recipes r LEFT JOIN photos p ON p.recipe_id=r.id ORDER BY r.id')
+      .all()
+      .map(r => Object.values(r));
+  const before = photos();
+  for (const f of files.filter(f => f >= '0010')) run(db, f);
+  assert.deepEqual(photos(), before);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM extra_photos').get()?.n, 0);
+  // The statements of the version online: a photo set, replaced, copied and removed, a recipe deleted.
+  const set = db.prepare(
+    'INSERT INTO photos (recipe_id, type, data) VALUES (?,?,?) ON CONFLICT(recipe_id) DO UPDATE SET type=excluded.type, data=excluded.data',
+  );
+  set.run('r3', 'image/png', new Uint8Array([1]));
+  set.run('r1', 'image/png', new Uint8Array([2]));
+  db.exec(`INSERT INTO recipes (id, owner, author, title, photo, created, updated) VALUES ('r4','a1','A','Copie',1,'${t}','${t}');
+    INSERT INTO photos (recipe_id, type, data) SELECT 'r4', type, data FROM photos WHERE recipe_id='r1'; DELETE FROM photos WHERE recipe_id='r2'`);
+  assert.deepEqual(
+    db
+      .prepare('SELECT recipe_id, hex(data) data FROM photos ORDER BY recipe_id')
+      .all()
+      .map(r => Object.values(r)),
+    [
+      ['r1', '02'],
+      ['r3', '01'],
+      ['r4', '02'],
+    ],
+  );
+  // An address is never used again, and the others go with their recipe.
+  db.exec(`INSERT INTO extra_photos (recipe_id, pos, type, data) VALUES ('r1',1,'image/png',X'01'), ('r3',1,'image/png',X'01'); DELETE FROM extra_photos WHERE recipe_id='r3';
+    INSERT INTO extra_photos (recipe_id, pos, type, data) VALUES ('r3',1,'image/png',X'01'); DELETE FROM recipes WHERE id='r1'`);
+  assert.deepEqual(
+    db
+      .prepare('SELECT id, recipe_id FROM extra_photos')
+      .all()
+      .map(r => Object.values(r)),
+    [[3, 'r3']],
+  );
+});

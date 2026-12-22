@@ -576,7 +576,7 @@ test('a photo: set by the owner, read by whoever reads the recipe, copied with a
   assert.equal((await putPhoto(R.chili, JULES, PNG)).status, 403);
   assert.equal((await putPhoto(R.chili, SAM, PNG)).status, 200);
   const card = (await ok('GET', '/explore')).recipes[0];
-  assert.match(card.photo, new RegExp(`^/api/recipes/${R.chili}/photo\\?v=1$`));
+  assert.match(card.photo, new RegExp(`^/api/recipes/${R.chili}/photo\\?v=\\d+$`));
   const img = await fetch(BASE + card.photo);
   assert.equal(img.status, 200);
   assert.equal(img.headers.get('content-type'), 'image/png');
@@ -588,8 +588,165 @@ test('a photo: set by the owner, read by whoever reads the recipe, copied with a
   assert.equal((await fetch(`${BASE}/api/recipes/${R.tarte}/photo`, { headers: { cookie: 'pl_session=' + FANNY } })).status, 200);
   const copy = await ok('POST', `/recipes/${R.chili}/copy`, null, JULES);
   assert.equal((await fetch(`${BASE}/api/recipes/${copy.id}/photo`, { headers: { cookie: 'pl_session=' + JULES } })).status, 200);
-  await ok('DELETE', `/recipes/${copy.id}/photo`, null, JULES);
+  await ok('PUT', `/recipes/${copy.id}/photos`, { remove: [(await ok('GET', '/recipes/' + copy.id, null, JULES)).photo] }, JULES);
   assert.equal((await ok('GET', '/recipes/' + copy.id, null, JULES)).photo, null);
+});
+
+/** Another photo each time: the PNG with bytes after its end. */
+const png = n => Buffer.concat([PNG, Buffer.from('photo ' + n)]);
+const addPhoto = async (id, who, n, qs = '') => {
+  const r = await fetch(`${BASE}/api/recipes/${id}/photo${qs}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'image/png', cookie: `pl_session=${who}` },
+    body: png(n),
+  });
+  const body = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(body));
+  return body.photo;
+};
+/** Which photos a recipe shows, in order: the n of each png(n), read at the address it gives. */
+const shows = async (id, who) => {
+  const { photos, photo } = await ok('GET', '/recipes/' + id, null, who);
+  assert.equal(photo, photos[0] ?? null, 'the main photo is the first');
+  return Promise.all(
+    photos.map(async a =>
+      Number(
+        Buffer.from(await (await fetch(BASE + a, { headers: { cookie: 'pl_session=' + who } })).arrayBuffer())
+          .subarray(PNG.length)
+          .toString()
+          .slice(6),
+      ),
+    ),
+  );
+};
+const status = async (path, who) => (await fetch(BASE + path, { headers: who ? { cookie: 'pl_session=' + who } : {} })).status;
+
+test('several photos: added in order, 6 at most, the same one once; put in order and removed; no address used twice', async () => {
+  const { id } = await ok('POST', '/recipes', { title: 'Tourtière', editors: [person('m-lea')], readers: [group('PG')] }, JULES);
+  const at = [];
+  for (const n of [1, 2, 3, 4, 5]) at.push(await addPhoto(id, JULES, n));
+  assert.equal(await addPhoto(id, JULES, 3), at[2], 'already there');
+  assert.equal(await addPhoto(id, JULES, 1), at[0]);
+  at.push(await addPhoto(id, LEA, 6));
+  assert.deepEqual(await shows(id, JULES), [1, 2, 3, 4, 5, 6]);
+  assert.equal((await putPhoto(id, JULES, png(7))).status, 400, 'one too many');
+  const listed = async () => (await list(JULES, 'filter=mine')).find(r => r.id === id).photo;
+  assert.equal(await listed(), at[0]);
+
+  // Another main one: the old one takes its rank; addresses follow the photos, a photo that did not move keeps its own.
+  const arrange = async (body, who = JULES) => (await ok('PUT', `/recipes/${id}/photos`, body, who)).photos;
+  const moved = await arrange({ order: [at[3], at[1], at[0], at[2], at[4], at[5]] });
+  assert.deepEqual(await shows(id, JULES), [4, 2, 1, 3, 5, 6]);
+  assert.notEqual(moved[0], at[0]);
+  assert.deepEqual([moved[1], moved[3], moved[4], moved[5]], [at[1], at[2], at[4], at[5]]);
+  assert.equal(await listed(), moved[0]);
+  // The main one removed: the next takes its place. One not named stays, after the others; an unknown one is ignored.
+  const left = await arrange({ order: [moved[4], moved[3]], remove: [moved[0], moved[1], '/nothing', at[0], 3] }, LEA);
+  assert.deepEqual(await shows(id, JULES), [5, 3, 1, 6]);
+  assert.equal(await status(moved[1], JULES), 404, 'removed');
+  // Neither a reader nor a stranger changes them.
+  assert.deepEqual(
+    [
+      (await api('PUT', `/recipes/${id}/photos`, { remove: left }, FANNY)).status,
+      (await api('PUT', `/recipes/${id}/photos`, { remove: left }, SAM)).status,
+    ],
+    [403, 404],
+  );
+  assert.deepEqual(await arrange({ remove: left }), []);
+  assert.deepEqual([await shows(id, JULES), await listed()], [[], null]);
+  const again = await addPhoto(id, JULES, 8);
+  assert.ok(![...at, ...moved, ...left].includes(again), 'a browser may still keep the photo of an earlier address');
+  await ok('DELETE', '/recipes/' + id, null, JULES);
+});
+
+test('the other photos too: private with the recipe, copied with it, gone with it; no translation for them', async () => {
+  const { id } = await ok(
+    'POST',
+    '/recipes',
+    { title: 'Cipaille', lang: 'fr', ingredients: ['1 tasse de lard'], steps: ['Cuire.'] },
+    JULES,
+  );
+  const english = () =>
+    until(async () => {
+      const { version } = await read(id, JULES, EN, 'en');
+      return version.lang === 'en' && version;
+    }, 'the English version');
+  await english();
+  for (const n of [1, 2, 3]) await addPhoto(id, JULES, n);
+  const r = await read(id, JULES, undefined, 'original'),
+    [main, second, third] = r.photos;
+  // Saved from the editor, photos only.
+  await ok('PUT', '/recipes/' + id, r, JULES);
+  await ok('PUT', `/recipes/${id}/photos`, { order: [main, third, second] }, JULES);
+  const v = await english();
+  assert.deepEqual([v.stale, v.pending], [false, []]);
+  for (const a of [main, second, third])
+    assert.deepEqual([await status(a, JULES), await status(a, FANNY), await status(a, SAM), await status(a)], [200, 404, 404, 404], a);
+  // Not by way of a recipe one may read.
+  const open = (await ok('POST', '/recipes', { title: 'Ouverte', public: true }, SAM)).id;
+  assert.equal(await status(second.replace(id, open), SAM), 404);
+  // Shared with the group, then public.
+  await ok('PUT', `/recipes/${id}/sharing`, { readers: [group('PG')] }, JULES);
+  assert.deepEqual([await status(second, FANNY), await status(second, SAM), await status(second)], [200, 404, 404]);
+  await ok('PUT', `/recipes/${id}/sharing`, { public: true, readers: [] }, JULES);
+  assert.equal(await status(second), 200);
+  const copy = (await ok('POST', `/recipes/${id}/copy`, null, SAM)).id;
+  assert.deepEqual(await shows(copy, SAM), [1, 3, 2]);
+  await ok('DELETE', '/recipes/' + id, null, JULES);
+  assert.equal(await status(second), 404);
+  assert.deepEqual(await shows(copy, SAM), [1, 3, 2], 'the copy has its own');
+  const rows = JSON.parse(
+    wrangler('d1', 'execute', 'DB', '--json', '--command', `SELECT COUNT(*) n FROM extra_photos WHERE recipe_id='${id}'`),
+  )[0].results[0].n;
+  assert.equal(rows, 0);
+  for (const x of [copy, open]) await ok('DELETE', '/recipes/' + x, null, SAM);
+});
+
+test('Recipe Keeper imported twice: the photos missing are asked for, once each; not for a recipe edited since', async () => {
+  const hash = n =>
+    createHash('sha256')
+      .update('keeper ' + n)
+      .digest('hex');
+  const recipe = (o, ...n) => ({
+    title: 'Grands-pères',
+    ingredients: ['1 tasse de sirop'],
+    origin: 'recipekeeper:' + o,
+    photoHashes: n.map(hash),
+  });
+  /** What src/ui/keeper.ts does: the recipe, then the photos asked for. */
+  const run = async (body, only = 9) => {
+    const c = await ok('POST', '/recipes', body, JULES);
+    for (const h of (c.missing ?? []).slice(0, only))
+      await addPhoto(
+        c.id,
+        JULES,
+        [1, 2, 3, 4, 5, 6, 7, 8].find(n => hash(n) === h),
+        '?origin=' + h,
+      );
+    return c;
+  };
+  const { id, missing } = await run(recipe('photos-1', 1, 2, 3));
+  assert.deepEqual(missing, [1, 2, 3].map(hash));
+  assert.deepEqual(await run(recipe('photos-1', 1, 2, 3)), { id, existing: true, refreshed: false, missing: [] });
+  await run(recipe('photos-1', 3, 1, 4, 2));
+  assert.deepEqual(await shows(id, JULES), [1, 2, 3, 4], 'a newer export, in another order: the new one only');
+  await run(recipe('photos-1', 1, 2, 3, 4, 5, 6, 7, 8));
+  assert.deepEqual(await shows(id, JULES), [1, 2, 3, 4, 5, 6], 'within the limit');
+
+  // Imported when only the main photo was: it is known as the first one, and the others come.
+  const old = (await run(recipe('photos-2', 1, 2, 3), 1)).id;
+  wrangler('d1', 'execute', 'DB', '--command', `UPDATE photos SET origin=NULL WHERE recipe_id='${old}'`);
+  assert.deepEqual((await run(recipe('photos-2', 1, 2, 3))).missing, [2, 3].map(hash));
+  assert.deepEqual((await run(recipe('photos-2', 1, 2, 3))).missing, []);
+  assert.deepEqual(await shows(old, JULES), [1, 2, 3]);
+
+  // Edited here (a photo taken off, from the editor): left as it is.
+  const r = await read(old, JULES, undefined, 'original');
+  await ok('PUT', '/recipes/' + old, r, JULES);
+  await ok('PUT', `/recipes/${old}/photos`, { remove: [r.photos[1]] }, JULES);
+  assert.deepEqual(await run(recipe('photos-2', 1, 2, 3, 4)), { id: old, existing: true });
+  assert.deepEqual(await shows(old, JULES), [1, 3]);
+  for (const x of [id, old]) await ok('DELETE', '/recipes/' + x, null, JULES);
 });
 
 test('deleting a recipe: its owner only; the variants stay, without their link', async () => {
@@ -1143,6 +1300,7 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
     assert.equal(said.status, 200, JSON.stringify(said.body));
     assert.deepEqual(said.body, {
       lang: 'fr',
+      source: '127.0.0.1',
       servings: 8,
       yield: '8 portions',
       prep: 20,
@@ -1176,6 +1334,14 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
     const v = await english();
     assert.deepEqual([v.stale, v.pending], [false, []]);
     assert.equal((await source(id)).body.photoUrl, null, 'the photo it already has is not offered');
+    // Added to those it has, none removed; still known when it is not the main one.
+    const both = await mk('/tarte');
+    await addPhoto(both, MAX, 1);
+    await ok('POST', `/recipes/${both}/photo`, { url: at + '/img/tarte' }, MAX);
+    const { photos } = await read(both, MAX);
+    assert.equal(photos.length, 2);
+    assert.match(photos[1], /\/photos\/\d+$/);
+    assert.equal((await source(both)).body.photoUrl, null);
 
     // No photo: a logo, or an address that answers 404. A photo alone is enough to compare.
     const logo = await mk('/logo'),
@@ -1238,7 +1404,7 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
       'compared with what was sent',
     );
     for (const bad of [{ page: at + '/x', recipe: 'x' }, { page: at + '/x' }, { page: at + '/x', recipe: '{"ld":{}}' }])
-      assert.equal((await api('POST', '/import/sent', bad, MAX)).body.code, 'import.noRecipe');
+      assert.equal((await api('POST', '/import/sent', bad, MAX)).body.code, 'import.sentNoRecipe');
     assert.equal((await api('POST', '/import/sent', { page: 'javascript:1', recipe }, MAX)).body.code, 'import.badUrl');
     assert.equal((await api('POST', '/import/sent', { page: at, recipe })).status, 401);
 
@@ -1247,6 +1413,108 @@ test('a recipe’s source read again: what it says now, a photo taken, gone, ref
     const one = await ok('POST', '/import/one', { url: at + '/nouvelle' }, ZOE);
     made.push([one.id, ZOE]);
     assert.deepEqual(await ok('POST', '/import/one', { url: at + '/ancienne' }, ZOE), { id: one.id, title: 'Tarte', existing: true });
+  } finally {
+    site.close();
+    for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);
+  }
+});
+
+test('a recipe one has without its source is recognized, proposed, and linked only when the person says so', async () => {
+  const lines = [
+    '125 mL ou 1/2 tasse beurre',
+    '250 mL ou 1 tasse farine',
+    '300 mL ou 1 boîte lait condensé',
+    '2 oeufs',
+    '5 mL ou 1 c. à thé vanille',
+  ];
+  const other = ['1 tasse de beurre', '3 tasses de farine', '1 tasse de miel', '4 oeufs'];
+  const page = (name, recipeIngredient) =>
+    `<html lang="fr"><head><meta property="og:site_name" content="Miam"><script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Recipe',
+      name,
+      recipeIngredient,
+      recipeInstructions: '1. Mélanger le tout. 2. Cuire.',
+      prepTime: '20',
+      inLanguage: 'fr',
+    })}</script></head><body></body></html>`;
+  const pages = {
+    '/recettes/carres-dores': page('Carrés dorés au beurre', lines),
+    '/recettes/autres-carres-dores': page('Carrés dorés', other),
+    '/recettes/carres-de-rita': page('Les carrés dorés de Rita', lines),
+    '/article':
+      '<html><body><h2>Carré doré</h2><a href="/recettes/carres-dores">Voir la recette</a><h2>Gros carrés</h2><a href="/recettes/carres-de-rita">Voir la recette</a></body></html>',
+    '/app': '<html><body><div id="root"></div></body></html>',
+  };
+  const site = createServer((req, res) => {
+    const p = pages[req.url.split('?')[0]];
+    res.writeHead(p ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(p || '');
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`,
+    url = at + '/recettes/carres-dores',
+    made = [];
+  const mk = async (body, who) => {
+    const { id } = await ok('POST', '/recipes', { lang: 'fr', ...body }, who);
+    made.push([id, who]);
+    return id;
+  };
+  const looks = async (path, who) => (await ok('POST', '/import', { url: at + path }, who)).similar;
+  try {
+    const text = {
+      title: 'Carrés dorés',
+      ingredients: ['½ tasse de beurre', '1 tasse de farine', '14 oz de lait condensé', '2 œufs', '1 c. à thé de vanille'],
+      steps: ['À ma façon.'],
+    };
+    const id = await mk(text, LEA),
+      similar = { id, title: 'Carrés dorés' };
+    const before = await read(id, LEA);
+
+    // From an address, and sent by the bookmarklet.
+    assert.deepEqual(await looks('/recettes/carres-dores', LEA), similar);
+    assert.equal(await looks('/recettes/autres-carres-dores', LEA), undefined, 'the same title, another recipe');
+    const recipe = JSON.stringify({ ld: { name: 'Carrés dorés', recipeIngredient: lines, recipeInstructions: 'Cuire.' }, lang: 'fr' });
+    const sent = await ok('POST', '/import/sent', { page: url, recipe }, LEA);
+    assert.deepEqual([sent.existing, sent.recipe.similar], [null, similar]);
+    // Only recipes one may edit: not one only read, yes one edited for someone.
+    await ok('PUT', `/recipes/${id}/sharing`, { readers: [person('m-max')], editors: [person('m-zoe')] }, LEA);
+    assert.equal(await looks('/recettes/carres-dores', MAX), undefined);
+    assert.deepEqual(await looks('/recettes/carres-dores', ZOE), similar);
+
+    // In bulk: by its title in the list, by its ingredients while importing, where nothing is created.
+    const { links } = await ok('POST', '/import/links', { url: at + '/article' }, LEA);
+    assert.deepEqual(
+      links.map(l => l.similar),
+      [similar, undefined],
+    );
+    assert.deepEqual((await ok('POST', '/import/links', { url }, LEA)).links[0].similar, similar, 'one page, read whole');
+    assert.equal((await ok('POST', '/import/links', { url: at + '/recettes/autres-carres-dores' }, LEA)).links[0].similar, undefined);
+    const count = async () => (await list(LEA, 'filter=mine')).length,
+      n = await count();
+    assert.deepEqual(await ok('POST', '/import/one', { url: at + '/recettes/carres-de-rita' }, LEA), {
+      title: 'Les carrés dorés de Rita',
+      similar,
+    });
+    assert.equal(await count(), n);
+    const created = await ok('POST', '/import/one', { url: at + '/recettes/carres-de-rita', create: true }, LEA);
+    made.push([created.id, LEA]);
+    assert.equal(created.existing, false);
+    assert.deepEqual(await looks('/recettes/carres-dores', LEA), similar, 'the one without a source, though the other is liker');
+    assert.deepEqual((await read(created.id, LEA)).steps, ['Mélanger le tout.', 'Cuire.']);
+
+    // Compared with a page that is not its source: nothing changes until it is saved.
+    const read1 = await ok('POST', `/recipes/${id}/source`, { url }, LEA);
+    assert.deepEqual([read1.source, read1.prep, read1.ingredients[0]], ['Miam', 20, { q: 125, u: 'ml', t: 'beurre' }]);
+    assert.equal((await api('POST', `/recipes/${id}/source`, { url: 'javascript:1' }, LEA)).body.code, 'import.badUrl');
+    assert.equal((await api('POST', `/recipes/${id}/source`, { url }, MAX)).status, 403);
+    assert.deepEqual(await read(id, LEA).then(r => [r.sourceUrl, r.updated]), [null, before.updated]);
+    await ok('PUT', '/recipes/' + id, { ...text, lang: 'fr', sourceUrl: url }, LEA);
+    assert.deepEqual(await looks('/recettes/carres-dores', LEA), { ...similar, known: true });
+
+    // A page built in the browser: the message says what can read it.
+    const empty = await api('POST', '/import', { url: at + '/app' }, LEA);
+    assert.equal(empty.body.code, 'import.noRecipe');
+    assert.match(empty.body.error, /« Envoyer à Popote »/);
   } finally {
     site.close();
     for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);

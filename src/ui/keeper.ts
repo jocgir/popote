@@ -1,9 +1,11 @@
 // Importing a Recipe Keeper export (#import): the zip is read here, in the page (src/ui/unzip.ts, and
 // server/recipekeeper.ts for its recipes.html); nothing is sent before the person confirms. Then each recipe is created
 // through the API like one written by hand, with its origin (recipekeeper:<id>), so importing the same export again
-// skips the recipes already there (or updates those not edited since); its main photo is made lighter here and sent after it.
+// skips the recipes already there (or updates those not edited since); its photos (LIMITS.photos at
+// most) are made lighter here and sent after it, those it does not have yet: each is known by the hash of its file.
 import type { Created, RecipeInput, SessionView } from '../../shared/api.ts';
 import { keeperRecipes, type KeeperRecipe } from '../../server/recipekeeper.ts';
+import { LIMITS } from '../../shared/recipe.ts';
 import { $, $$, app, esc } from './dom.ts';
 import { api, upload } from './api.ts';
 import { top, footer } from './layout.ts';
@@ -48,18 +50,33 @@ export async function viewImport(): Promise<void> {
       }
       // A photo's path is relative to recipes.html (images/…), whatever folder the zip puts them in.
       const folder = page.name.slice(0, page.name.length - 'recipes.html'.length);
-      const photoOf = (r: KeeperRecipe): ZipEntry | undefined => r.photos.map(p => entries.get(folder + p)).find(Boolean);
-      review(s, file, recipes, photoOf);
+      const photosOf = (r: KeeperRecipe): ZipEntry[] => r.photos.flatMap(p => entries.get(folder + p) ?? []);
+      review(s, file, recipes, photosOf);
     } catch {
       $('#err').textContent = tx('keeper.notZip');
     }
   };
 }
 
+/** A recipe's photos by their hash (SHA-256, in hex), within the limit; `unread` is called for one that cannot be read. */
+async function hashed(file: File, entries: ZipEntry[], unread: () => void): Promise<Map<string, ZipEntry>> {
+  const out = new Map<string, ZipEntry>();
+  for (const e of entries) {
+    if (out.size === LIMITS.photos) break;
+    try {
+      const sum = await crypto.subtle.digest('SHA-256', await (await zipRead(file, e)).arrayBuffer());
+      out.set([...new Uint8Array(sum)].map(x => x.toString(16).padStart(2, '0')).join(''), e);
+    } catch {
+      unread();
+    }
+  }
+  return out;
+}
+
 /** What the export holds, whom to share it with, and the go-ahead. */
-function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r: KeeperRecipe) => ZipEntry | undefined): void {
+function review(s: SessionView, file: File, recipes: KeeperRecipe[], photosOf: (r: KeeperRecipe) => ZipEntry[]): void {
   const n = recipes.length,
-    photos = recipes.filter(photoOf).length;
+    photos = recipes.filter(r => photosOf(r).length).length;
   const groups = s.groups
     .map(
       g => `<label class="chk"><input type="checkbox" data-group="${esc(g.id)}" checked>
@@ -76,7 +93,7 @@ function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r
     <p class="hint">${h('keeper.again')}</p>
     <button class="btn big mt" id="go">${h('keeper.start', { n })}</button>`;
   $('#go').onclick = () =>
-    run(file, recipes, photoOf, {
+    run(file, recipes, photosOf, {
       public: $<HTMLInputElement>('#public').checked,
       readers: $$<HTMLInputElement>('[data-group]')
         .filter(c => c.checked)
@@ -87,7 +104,7 @@ function review(s: SessionView, file: File, recipes: KeeperRecipe[], photoOf: (r
 async function run(
   file: File,
   recipes: KeeperRecipe[],
-  photoOf: (r: KeeperRecipe) => ZipEntry | undefined,
+  photosOf: (r: KeeperRecipe) => ZipEntry[],
   share: Pick<RecipeInput, 'public' | 'readers'>,
 ): Promise<void> {
   const n = recipes.length;
@@ -101,22 +118,27 @@ async function run(
     noPhoto: string[] = [];
   const one = async (r: KeeperRecipe): Promise<void> => {
     const { keeperId, photos: _photos, rating: _rating, ...fields } = r;
-    const body: RecipeInput = { ...fields, ...share, origin: 'recipekeeper:' + keeperId };
     try {
+      let sent = 0,
+        lost = false;
+      const photos = await hashed(file, photosOf(r), () => {
+        lost = true;
+      });
+      const body: RecipeInput = { ...fields, ...share, origin: 'recipekeeper:' + keeperId, photoHashes: [...photos.keys()] };
       const c = await api<Created>('POST', '/recipes', body);
-      if (c.existing) {
-        skipped++;
-        if (c.refreshed) refreshed++;
-        return;
-      }
-      added++;
-      const p = photoOf(r);
-      if (p) {
+      for (const hash of c.missing ?? []) {
         try {
-          await upload(`/recipes/${encodeURIComponent(c.id)}/photo`, await shrink(await zipRead(file, p)));
+          await upload(`/recipes/${encodeURIComponent(c.id)}/photo?origin=${hash}`, await shrink(await zipRead(file, photos.get(hash)!)));
+          sent++;
         } catch {
-          noPhoto.push(r.title);
+          lost = true;
         }
+      }
+      if (lost) noPhoto.push(r.title);
+      if (!c.existing) added++;
+      else {
+        skipped++;
+        if (c.refreshed || sent) refreshed++;
       }
     } catch {
       failed.push(r.title);

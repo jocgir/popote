@@ -1,3 +1,15 @@
+// Entry point: reads the address's hash and draws the matching view.
+//   (empty) the recipes' home page · #c=<tag> a category · #q=… a search · #all every recipe (each with &f=<filter>)
+//   #explore[&q=…] public recipes
+//   #r=…[&v=<lang>|original] a recipe, in a version · #tr=…&l=<lang> correcting its translation
+//   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
+//   #bulk importing many recipes from the web
+//   #signin[&back=…] signing in or up · #account the account's addresses and password
+//   #translations « Waiting translations »
+//   #review « Review categories »
+//   #compare=…[&link=<address>] a recipe beside what its source says now, or beside a page to link as its source · #sources « Check the sources »
+//   #send&page=…&recipe=… a recipe sent by the « Send to Popote » bookmarklet
+//   #manage=<group> « Manage the group »
 import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
 import { bindLangPickers } from 'descaps-common/ui';
@@ -74,7 +86,7 @@ function show(): void {
   }
   const compare = h.get('compare');
   if (compare) {
-    void viewCompare(compare);
+    void viewCompare(compare, h.get('link'));
     return;
   }
   if (h.has('sources')) {

@@ -2,6 +2,7 @@
 //   POST /api/recipes/:id/source: what its source says now, for whoever may edit it, to compare (#compare=…,
 //     src/ui/compare.ts). Nothing is changed: the page takes what the person ticks, through the usual routes. With
 //     { page, recipe }, what the « Send to Popote » bookmarklet read in the person's browser is used, nothing is fetched.
+//     With { url }, an address that looks like its source (server/similar.ts) is read instead, and not kept.
 //   GET /api/sources: my recipes with a source and no photo (#sources, src/ui/sources.ts). It reads no site: the page
 //     then asks for each source, one at a time, when the person says so.
 //   PUT /api/recipes/:id/source/dismissed: leaves a recipe out of that list, as long as its source address is the same.
@@ -15,7 +16,7 @@ import { editableRecipe, ownRecipe } from './sharing.ts';
 import { MAX_SENT, checkRead, openPage } from './importer.ts';
 import { pageRecipe, sentRecipe, type SiteRecipe } from './extract.ts';
 import { samePage, sourceKey } from './links.ts';
-import { webPhoto } from './photos.ts';
+import { hasPhoto, webPhoto } from './photos.ts';
 import { CARD_JOIN, TITLE } from './recipes.ts';
 import type { Body, Env } from './types.ts';
 
@@ -37,13 +38,13 @@ const isHome = (url: string): boolean => {
   return u.pathname === '/' && !u.search;
 };
 
-/** The recipe of a source, fetched; where its address leads now is kept, to know the recipe by it too. */
-async function fetchSource(env: Env, req: Request, id: string, url: string): Promise<SiteRecipe> {
+/** The recipe of a source, fetched; where its address leads now is kept (but for one only compared), to know the recipe by it too. */
+async function fetchSource(env: Env, req: Request, id: string, url: string, keep: boolean): Promise<SiteRecipe> {
   const page = await openPage(req, url);
   // Sent to the site's home page: the recipe is not there any more.
   if (isHome(page.url) && !isHome(url)) fail(422, 'import.gone');
   // Also when the site refuses the app: the bookmarklet then sends the page from its new address.
-  if (page.status !== 404 && page.status !== 410 && samePage(page.url) !== samePage(url)) {
+  if (keep && page.status !== 404 && page.status !== 410 && samePage(page.url) !== samePage(url)) {
     await env.DB.prepare(`INSERT INTO source_reads (recipe_id, url, moved_to) VALUES (?,?,?)
       ON CONFLICT(recipe_id) DO UPDATE SET dismissed=CASE WHEN url=excluded.url THEN dismissed ELSE 0 END, url=excluded.url, moved_to=excluded.moved_to`)
       .bind(id, url, sourceKey(page.url))
@@ -61,24 +62,24 @@ export async function readSource(env: Env, req: Request, id: string, b: Body): P
   let found: SiteRecipe;
   if (typeof b.recipe === 'string') {
     const page = safeUrl(b.page) || fail(400, 'import.badUrl');
-    found = (b.recipe.length <= MAX_SENT && sentRecipe(b.recipe, page)) || fail(422, 'import.noRecipe');
-  } else found = await fetchSource(env, req, id, safeUrl(r.source_url) || fail(400, 'import.badUrl'));
+    found = (b.recipe.length <= MAX_SENT && sentRecipe(b.recipe, page)) || fail(422, 'import.sentNoRecipe');
+  } else found = await fetchSource(env, req, id, safeUrl(b.url ?? r.source_url) || fail(400, 'import.badUrl'), b.url === undefined);
   const ingredients = found.ingredients as string[],
     steps = found.steps as string[];
   // Its text says its language better than the page's declaration, often the site's template's.
   const lang = guessLang([found.title, ...ingredients, ...steps]) ?? found.lang ?? null;
-  // Offered only once seen: it may answer « not found », or be the one the recipe has.
+  // Offered only once seen: it may answer « not found », or be one the recipe has.
   const photo = found.photoUrl ? await webPhoto(found.photoUrl) : null;
-  const same = photo && r.photo && (await env.DB.prepare('SELECT 1 FROM photos WHERE recipe_id=? AND data=?').bind(id, photo).first());
   return json({
     lang,
+    source: found.source ?? null,
     servings: found.servings as number | null,
     yield: found.yield ?? null,
     prep: found.prep as number | null,
     cook: found.cook as number | null,
     ingredients: cleanIngredients(ingredients, lang ?? (isLang(r.lang) ? r.lang : 'fr'), LIMITS.ingredients, LIMITS.line),
     steps,
-    photoUrl: photo && !same ? found.photoUrl : null,
+    photoUrl: photo && !(await hasPhoto(env, id, photo)) ? found.photoUrl : null,
   } satisfies SourceRead);
 }
 

@@ -19,6 +19,8 @@ export const LIMITS = {
   servings: 1000,
   minutes: 100000,
   photoBytes: 1_900_000,
+  /** Photos per recipe, the main one included. */
+  photos: 6,
   /** Recipes a bulk import takes at once (#bulk). */
   bulk: 100,
 } as const;

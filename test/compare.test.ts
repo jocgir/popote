@@ -16,6 +16,7 @@ const mine = {
 };
 const source = (x: Partial<SourceRead> = {}): SourceRead => ({
   lang: 'fr',
+  source: null,
   servings: 4,
   yield: null,
   prep: 15,

@@ -12,6 +12,8 @@ test('durations and text', () => {
   assert.equal(minutes('PT45M'), 45);
   assert.equal(minutes('P0DT0H20M'), 20);
   assert.equal(minutes('P1D'), 1440);
+  assert.equal(minutes('20'), 20, 'a bare number, as text');
+  assert.equal(minutes('0'), null);
   assert.equal(minutes(''), null);
   assert.equal(minutes('vingt minutes'), null);
   assert.equal(plain('a&#99999999;b'), 'ab', 'no such character');
@@ -73,6 +75,18 @@ test('a recipe in a @graph, with sections of steps and an image object', () => {
 
 test('steps as one text, numbered; an image list; og:image as a fallback', () => {
   assert.deepEqual(steps('1. Préchauffer.\n2. Cuire.'), ['Préchauffer.', 'Cuire.']);
+  // Numbered on one line.
+  assert.deepEqual(steps('1. Préchauffer le four à 180 °C (350 °F). 2. Ajouter 1 1/4 cup de lait et 2.5 g de sel. 3. Cuire 3 min.'), [
+    'Préchauffer le four à 180 °C (350 °F).',
+    'Ajouter 1 1/4 cup de lait et 2.5 g de sel.',
+    'Cuire 3 min.',
+  ]);
+  assert.deepEqual(steps(['1) Diviser la pâte en 2. Étaler. 2) Cuire!']), ['Diviser la pâte en 2. Étaler.', 'Cuire!']);
+  assert.deepEqual(steps('1. Mélanger 2. Verser 3. Cuire'), ['Mélanger', 'Verser', 'Cuire'], 'without periods');
+  // Numbers that are not steps.
+  assert.deepEqual(steps('1. Diviser la pâte en 2. Étaler.'), ['Diviser la pâte en 2. Étaler.']);
+  assert.deepEqual(steps('Diviser en 2. Cuire 2. Servir.'), ['Diviser en 2. Cuire 2. Servir.']);
+  assert.deepEqual(steps('1 1/4 tasse. 2. Cuire'), ['1 1/4 tasse. 2. Cuire']);
   const r = recipeFromHtml(
     page([
       {

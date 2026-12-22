@@ -698,6 +698,91 @@ a.chip {
   border-radius: 22px;
   display: block;
 }
+/* Several photos: the others in the main one's corner, larger in a dialog (src/ui/photoview.ts). */
+.phs-hero {
+  position: relative;
+}
+.phs-hero button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: zoom-in;
+  display: block;
+}
+.phs-hero > button {
+  width: 100%;
+  border-radius: 22px;
+}
+.phth {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.phth button {
+  pointer-events: auto;
+  flex: 0 1 52px;
+  aspect-ratio: 1;
+  border: 2px solid #fff;
+  border-radius: 11px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px #0006;
+  background: var(--tint);
+}
+.phth img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.phdlg {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(20, 10, 4, 0.92);
+  overscroll-behavior: contain;
+  touch-action: pinch-zoom;
+}
+.phdlg img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.phdlg .ib {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #2b1a10;
+  cursor: pointer;
+}
+.phdlg [data-close] {
+  top: max(10px, env(safe-area-inset-top));
+  right: 10px;
+}
+.phdlg [data-by] {
+  top: calc(50% - 23px);
+  font-size: 26px;
+  line-height: 1;
+}
+.phdlg [data-by="-1"] {
+  left: 10px;
+}
+.phdlg [data-by="1"] {
+  right: 10px;
+}
 .rhead h1 {
   margin: 10px 0 6px;
 }
@@ -900,6 +985,7 @@ body.cook footer,
 body.cook .acts,
 body.cook .meta,
 body.cook .hero-ph,
+body.cook .phs-hero,
 body.cook .lead,
 body.cook .by,
 body.cook .bd {
@@ -930,29 +1016,81 @@ body.cook .steps li::before {
   top: 12px;
 }
 /* The editor */
+/* Its photos (src/ui/photoedit.ts): in order, the main one first, each with its buttons under it. */
 .phedit {
-  display: flex;
-  gap: 14px;
-  align-items: center;
+  border-radius: 14px;
+  outline: 2px dashed transparent;
+  outline-offset: 6px;
 }
-.phedit .ph {
+.phedit.over {
+  outline-color: var(--acc);
+  background: var(--tint);
+}
+.phl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.phl:empty {
+  display: none;
+}
+.phl li {
   width: 120px;
+}
+.phl .ph {
+  position: relative;
   aspect-ratio: 4 / 3;
   border-radius: 12px;
   background: var(--tint);
   overflow: hidden;
-  flex: none;
 }
-.phedit .ph img {
+.phl .ph img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-.phedit > div:last-child {
+.phl .ph small {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 12px;
+}
+.phb {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.phb .ib {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.phb .ib:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.phedit .row .hint {
+  margin: 0;
+}
+.phedit .btn:disabled,
+.phedit .btn:disabled + input + .hint {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .phedit .row .hint {
+    display: none;
+  }
 }
 fieldset.share {
   border: 1px solid var(--line);
@@ -1205,6 +1343,7 @@ fieldset.share legend {
   footer,
   .acts,
   .exit,
+  .phth,
   details.danger,
   .srv .ib,
   .ings input {
@@ -1261,6 +1400,9 @@ fieldset.share legend {
   gap: 12px;
   align-items: flex-start;
   padding: 10px 0;
+}
+.bulk .t .row {
+  margin-top: 8px;
 }
 .bulk .st {
   flex: none;

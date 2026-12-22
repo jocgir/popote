@@ -58,12 +58,12 @@ export function plain(x: Json): string {
     .replace(/ *\n */g, '\n')
     .trim();
 }
-/** Minutes from an ISO 8601 duration (PT1H30M, P0DT45M) or a bare number, else null. */
+/** Minutes from an ISO 8601 duration (PT1H30M, P0DT45M) or a bare number (20, "20"), else null. */
 export function minutes(x: Json): number | null {
   if (typeof x === 'number') return x > 0 ? Math.round(x) : null;
-  const m = String(x ?? '')
-    .trim()
-    .match(/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i);
+  const s = String(x ?? '').trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return minutes(Number(s));
+  const m = s.match(/^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i);
   if (!m) return null;
   const n = Math.round(Number(m[1] || 0) * 1440 + Number(m[2] || 0) * 60 + Number(m[3] || 0) + Number(m[4] || 0) / 60);
   return n > 0 ? n : null;
@@ -83,13 +83,34 @@ export function findRecipes(x: Json, out: Obj[] = [], depth = 0): Obj[] {
   }
   return out;
 }
+/**
+ * A text that numbers its steps on one line (« 1. Mix. 2. Bake. »), cut before each number that follows the last: 2,
+ * then 3… A sentence ends before it, else (a site that writes no period) a capital follows and there are at least three.
+ * Other numbers stay where they are (« 180 °C (350 °F) », « 1 1/4 cup », « divide by 2. »).
+ */
+function numbered(text: string): string[] {
+  if (!/^\s*1[.)]\s*[^\d\s]/.test(text)) return [text];
+  const cuts = [0];
+  let sure = true;
+  for (let n = 2; ; n++) {
+    const from = cuts[cuts.length - 1] + 2,
+      after = text.slice(from);
+    const strict = after.search(new RegExp(`(?<=[.!?:;)»"”…。]\\s*)(?<!\\d)${n}[.)]\\s*[^\\d\\s]`, 'u'));
+    const at = strict >= 0 ? strict : after.search(new RegExp(`(?<=\\s)${n}[.)]\\s*\\p{Lu}`, 'u'));
+    if (at < 0) break;
+    if (strict < 0) sure = false;
+    cuts.push(from + at);
+  }
+  return sure || cuts.length > 2 ? cuts.map((c, i) => text.slice(c, cuts[i + 1]).trim()) : [text];
+}
 /** The steps, from a text, a list of texts, HowToStep objects, or HowToSection objects (their name becomes a heading). */
 export function steps(x: Json, depth = 0): string[] {
   if (depth > 4) return [];
   if (typeof x === 'string')
     return plain(x)
       .split(/\n+/)
-      .map(s => s.replace(/^\s*\d+[.)]\s+/, ''));
+      .flatMap(numbered)
+      .map(s => s.replace(/^\s*\d+[.)](?:\s+|(?=\p{L}))/u, ''));
   const out: string[] = [];
   for (const v of list(x)) {
     if (typeof v === 'string') out.push(...steps(v, depth + 1));
