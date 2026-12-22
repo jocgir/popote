@@ -61,6 +61,8 @@
   "select.private": "Tornar privadas",
   "select.share": "Partilhar com…",
   "select.tag": "Adicionar uma categoria",
+  "select.untag": "Remover uma categoria",
+  "select.untagOk": "Remover",
   "select.locked": "Não pode alterar esta receita.",
   "select.confirmPublic": "Tornar {n, plural, one {esta receita pública} other {estas # receitas públicas}}?",
   "select.publicHint": "{n, plural, one {Qualquer pessoa poderá lê-la, mesmo sem conta, e encontrá-la em Explorar.} other {Qualquer pessoa poderá lê-las, mesmo sem conta, e encontrá-las em Explorar.}}",
@@ -316,5 +318,15 @@
   "queue.working": "em andamento",
   "queue.tomorrow": "retoma amanhã",
   "queue.reason.answer": "a tradução recebida estava incompleta",
-  "queue.reason.service": "o serviço de tradução não respondeu"
+  "queue.reason.service": "o serviço de tradução não respondeu",
+  "review.title": "Rever as categorias",
+  "review.suggested": "Sugestões ({n})",
+  "review.untagged": "Sem categoria ({n})",
+  "review.acceptAll": "Aceitar todas as certas",
+  "review.none": "Nada para rever",
+  "review.dismiss": "Não sugerir {name} de novo",
+  "review.choose": "Escolher…",
+  "review.confirm": "Adicionar {c, plural, one {# categoria} other {# categorias}} a {n, plural, one {# receita} other {# receitas}}?",
+  "review.confirmHint": "Só aquelas de que as regras têm certeza. As outras sugestões ficam para aceitar uma a uma.",
+  "review.accept": "Aceitar"
 }

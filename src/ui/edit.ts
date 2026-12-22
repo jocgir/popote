@@ -99,12 +99,12 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
   const ing = ingredientEditor($('#ingredients'), r.ingredients || [], recipeLang);
   const langBox = $<HTMLSelectElement>('#lang');
   langBox.onchange = () => ing.setLang(langBox.value as Lang);
-  // Categories the title and ingredients call for, only offered: worked out again a moment after a change.
+  // Categories the title and ingredients call for, only offered (but those dismissed for it): worked out again a moment after a change.
   const offer = (): void => {
     const lines = ing.value();
     if ('error' in lines) return; // a quantity being typed
     const { apply, suggest } = ruledTags({ title: val('#title'), ingredients: lines.lines, lang: langBox.value as Lang }, namedTags());
-    tags.offer([...apply, ...suggest].slice(0, 6));
+    tags.offer([...apply, ...suggest].filter(t => !r.dismissed?.includes(t)).slice(0, 6));
   };
   let later: ReturnType<typeof setTimeout> | undefined;
   const offerSoon = (): void => { clearTimeout(later); later = setTimeout(() => { if (form.isConnected) offer(); }, 400); };

@@ -61,6 +61,8 @@
   "select.private": "निजी करें",
   "select.share": "इनके साथ साझा करें…",
   "select.tag": "श्रेणी जोड़ें",
+  "select.untag": "एक श्रेणी हटाएँ",
+  "select.untagOk": "हटाएँ",
   "select.locked": "आप इस व्यंजन को बदल नहीं सकते।",
   "select.confirmPublic": "{n, plural, one {यह व्यंजन} other {ये # व्यंजन}} सार्वजनिक करें?",
   "select.publicHint": "{n, plural, one {कोई भी इसे बिना खाते के भी पढ़ सकेगा और खोजें में ढूँढ सकेगा।} other {कोई भी इन्हें बिना खाते के भी पढ़ सकेगा और खोजें में ढूँढ सकेगा।}}",
@@ -316,5 +318,15 @@
   "queue.working": "चल रहा है",
   "queue.tomorrow": "कल फिर शुरू होगा",
   "queue.reason.answer": "मिला हुआ अनुवाद अधूरा था",
-  "queue.reason.service": "अनुवाद सेवा ने जवाब नहीं दिया"
+  "queue.reason.service": "अनुवाद सेवा ने जवाब नहीं दिया",
+  "review.title": "श्रेणियों की समीक्षा",
+  "review.suggested": "सुझाव ({n})",
+  "review.untagged": "बिना श्रेणी ({n})",
+  "review.acceptAll": "सभी पक्के सुझाव स्वीकारें",
+  "review.none": "समीक्षा के लिए कुछ नहीं",
+  "review.dismiss": "{name} का सुझाव फिर न दें",
+  "review.choose": "चुनें…",
+  "review.confirm": "{n, plural, one {# रेसिपी} other {# रेसिपी}} में {c, plural, one {# श्रेणी} other {# श्रेणियाँ}} जोड़ें?",
+  "review.confirmHint": "केवल वे जिनके बारे में नियम पक्के हैं। बाकी सुझाव रहेंगे, उन्हें एक-एक करके स्वीकारें।",
+  "review.accept": "स्वीकारें"
 }

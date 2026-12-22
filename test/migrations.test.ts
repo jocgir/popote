@@ -42,6 +42,17 @@ test('0005: one row per tag, filled from the recipes and kept in step by trigger
   assert.deepEqual(tags(), [['r1', 'dessert']]);
 });
 
+test('0008: only adds a table; a deleted recipe takes its dismissed suggestions along', () => {
+  const sql = readFileSync(new URL(files.find(f => f.startsWith('0008'))!, DIR), 'utf8').replace(/--.*$/gm, '');
+  assert.deepEqual(sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g), ['CREATE'], 'the app already deployed is not affected');
+  const db = new DatabaseSync(':memory:');
+  for (const f of files) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}'), ('r2','a1','A','Deux','${t}','${t}');
+    INSERT INTO dismissed_tags (recipe_id, tag, created) VALUES ('r1','porc','${t}'), ('r2','porc','${t}'); DELETE FROM recipes WHERE id='r1'`);
+  assert.deepEqual(db.prepare('SELECT recipe_id FROM dismissed_tags').all().map(r => r.recipe_id), ['r2']);
+});
+
 test('0007: a tag has one label per language; a model never replaces a human one', () => {
   const db = new DatabaseSync(':memory:');
   for (const f of files) run(db, f);

@@ -61,6 +61,8 @@
   "select.private": "Make private",
   "select.share": "Share with…",
   "select.tag": "Add a category",
+  "select.untag": "Remove a category",
+  "select.untagOk": "Remove",
   "select.locked": "You cannot change this recipe.",
   "select.confirmPublic": "Make {n, plural, one {this recipe} other {these # recipes}} public?",
   "select.publicHint": "{n, plural, one {Anyone will be able to read it, even without an account, and find it in Explore.} other {Anyone will be able to read them, even without an account, and find them in Explore.}}",
@@ -316,5 +318,15 @@
   "queue.working": "in progress",
   "queue.tomorrow": "resumes tomorrow",
   "queue.reason.answer": "the translation received was incomplete",
-  "queue.reason.service": "the translation service did not answer"
+  "queue.reason.service": "the translation service did not answer",
+  "review.title": "Review categories",
+  "review.suggested": "Suggestions ({n})",
+  "review.untagged": "No category ({n})",
+  "review.acceptAll": "Accept all the sure ones",
+  "review.none": "Nothing to review",
+  "review.dismiss": "Do not suggest {name} again",
+  "review.choose": "Choose…",
+  "review.confirm": "Add {c, plural, one {# category} other {# categories}} to {n, plural, one {# recipe} other {# recipes}}?",
+  "review.confirmHint": "Only those the rules are sure of. The other suggestions stay, to accept one by one.",
+  "review.accept": "Accept"
 }

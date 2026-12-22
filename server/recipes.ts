@@ -15,6 +15,7 @@ import { reach, readable, readRecipe, editableRecipe, ownRecipe, shareRows, chos
 import { fetchPhoto, photoAddress } from './photos.ts';
 import { afterSave, readingLangs, versionFor } from './translate.ts';
 import { canonicalTags } from './tags.ts';
+import { dismissStmt, dismissedTags } from './review.ts';
 import { drainLater, type Ctx } from './translations.ts';
 import type { Body, Env, RecipeRow } from './types.ts';
 
@@ -87,7 +88,7 @@ export async function recipeView(env: Env, req: Request, id: string, lang: Lang,
     servings: r.servings, yield: t.yield, prep: r.prep, cook: r.cook,
     ingredients: t.ingredients, steps: t.steps, notes: t.notes, lang: shown.lang, version: shown.view,
     source: r.source, sourceUrl: r.source_url,
-    readers, editors, canEdit,
+    readers, editors, canEdit, ...(canEdit && v === 'original' ? { dismissed: (await dismissedTags(env, [r.id])).get(r.id) ?? [] } : {}),
     parent: parent ? link(parent) : null, variants: variants.map(link), created: r.created
   };
   return json(out);
@@ -179,10 +180,13 @@ export async function updateRecipe(env: Env, req: Request, id: string, b: Body, 
   f.tags = await canonicalTags(env, f.tags);
   const sharing = owner ? await chosenSharing(env, me, b) : { roles: [], rows: [] };
   const author = owner ? clip(b.author, LIMITS.author) || r.author : r.author;
+  // A category taken off is not suggested again (« Accept all the sure ones » would put it back).
+  const kept = parseList(f.tags), removed = parseList(r.tags).filter(x => !kept.includes(x));
   await env.DB.batch([
     env.DB.prepare(`UPDATE recipes SET author=?, title=?, summary=?, servings=?, yield=?, prep=?, cook=?, ingredients=?, steps=?, notes=?, source=?, source_url=?,
       tags=?, public=?, lang=?, updated=? WHERE id=?`).bind(author, f.title, f.summary, f.servings, f.yield, f.prep, f.cook, f.ingredients, f.steps, f.notes,
       f.source, f.source_url, f.tags, owner ? f.public : r.public, f.lang, now(), id),
+    ...(removed.length ? [dismissStmt(env, id, removed)] : []),
     ...shareStmts(env, id, sharing.roles, sharing.rows)
   ]);
   // Its machine translations are made again from the new text; a human one is marked to review.

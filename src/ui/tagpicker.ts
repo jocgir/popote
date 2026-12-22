@@ -4,6 +4,7 @@
 // explicit « Create « … » », the last suggestion, and shows as a chip marked new. An import brings
 // existing ones only. Touch and keyboard alike: arrows, Enter (or a comma) to choose, Escape to close, Backspace removes
 // the last chip.
+// « Review categories » takes existing ones only: no « Create » there.
 // The editor may offer categories worked out from the recipe (offer), below: a tap adds one, none is added alone.
 // The input is an ARIA combobox and the suggestions its listbox.
 import { LIMITS } from '../../shared/recipe.ts';
@@ -27,8 +28,8 @@ export interface TagPicker {
   focus(): void;
 }
 
-/** Draws the picker in `host`, its input getting `id` (for the field's label). */
-export function tagPicker(host: HTMLElement, id: string, initial: string[]): TagPicker {
+/** Draws the picker in `host`, its input getting `id` (for the field's label). `only`: existing categories, no « Create ». */
+export function tagPicker(host: HTMLElement, id: string, initial: string[], only = false): TagPicker {
   let chips: Chip[] = [], options: Option[] = [], active = -1, open = false, offered: string[] = [];
   const listId = id + 'List';
   host.classList.add('tpick');
@@ -75,7 +76,7 @@ export function tagPicker(host: HTMLElement, id: string, initial: string[]): Tag
     else input.removeAttribute('aria-activedescendant');
   };
   const refresh = (): void => {
-    options = suggest(input.value, chips.map(c => c.tag), tags(), name, new Intl.Collator(locale(lang())).compare);
+    options = suggest(input.value, chips.map(c => c.tag), tags(), name, new Intl.Collator(locale(lang())).compare).filter(o => !only || 'tag' in o);
     // The first match is ready for Enter; « Create » never is: it takes choosing.
     active = input.value.trim() && options[0] && 'tag' in options[0] ? 0 : -1;
     open = true;

@@ -12,7 +12,7 @@
 import type { Lang } from 'descaps-common';
 import { leadingAmount } from './quantity.ts';
 import { isAlternative, isHeading } from './recipe.ts';
-import { tagFinder, type NamedTag } from './tags.ts';
+import { SITE_TAGS, tagFinder, type NamedTag } from './tags.ts';
 import { isMeasure, parseIngredient, type Ingredient, type Measure } from './units.ts';
 
 export interface RuledRecipe { title: string; ingredients: Ingredient[]; lang?: Lang | null }
@@ -196,3 +196,7 @@ export function ruledTags(r: RuledRecipe, known: NamedTag[]): RuledTags {
   const sure = own(apply);
   return { apply: sure, suggest: own(suggest).filter(t => !sure.includes(t)) };
 }
+
+/** « Accept all the sure ones »: which of its sure categories a recipe takes, up to SITE_TAGS in all, as an import. */
+export const sureTags = (r: { tags: string[]; apply: string[] }): string[] =>
+  r.apply.filter(t => !r.tags.includes(t)).slice(0, Math.max(0, SITE_TAGS - r.tags.length));

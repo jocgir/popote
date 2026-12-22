@@ -61,6 +61,8 @@
   "select.private": "Fè yo prive",
   "select.share": "Pataje ak…",
   "select.tag": "Ajoute yon kategori",
+  "select.untag": "Retire yon kategori",
+  "select.untagOk": "Retire",
   "select.locked": "Ou pa ka chanje resèt sa a.",
   "select.confirmPublic": "Fè {n, plural, one {resèt sa a piblik} other {# resèt sa yo piblik}}?",
   "select.publicHint": "{n, plural, one {Tout moun ap ka li l, menm san kont, epi jwenn li nan Eksplore.} other {Tout moun ap ka li yo, menm san kont, epi jwenn yo nan Eksplore.}}",
@@ -316,5 +318,15 @@
   "queue.working": "ap fèt",
   "queue.tomorrow": "ap kontinye demen",
   "queue.reason.answer": "tradiksyon ki rive a pa t konplè",
-  "queue.reason.service": "sèvis tradiksyon an pa t reponn"
+  "queue.reason.service": "sèvis tradiksyon an pa t reponn",
+  "review.title": "Revize kategori yo",
+  "review.suggested": "Sijesyon ({n})",
+  "review.untagged": "San kategori ({n})",
+  "review.acceptAll": "Aksepte tout sa ki sèten yo",
+  "review.none": "Pa gen anyen pou revize",
+  "review.dismiss": "Pa sijere {name} ankò",
+  "review.choose": "Chwazi…",
+  "review.confirm": "Ajoute {c, plural, other {# kategori}} nan {n, plural, other {# resèt}}?",
+  "review.confirmHint": "Se sèlman sa règ yo sèten yo. Lòt sijesyon yo rete, pou aksepte youn pa youn.",
+  "review.accept": "Aksepte"
 }
