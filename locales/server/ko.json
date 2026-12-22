@@ -15,6 +15,7 @@
   "photo.empty": "사진이 비어 있어요.",
   "photo.tooBig": "사진이 너무 커요.",
   "photo.badType": "사진 파일이 아니에요(JPEG, PNG, WebP, GIF).",
+  "photo.tooMany": "사진은 레시피마다 {max, number}장까지예요.",
   "photo.none": "이 레시피에는 사진이 없어요.",
   "photo.notFetched": "사진을 가져오지 못했어요.",
   "import.badUrl": "올바른 웹 주소가 아니에요.",

@@ -15,7 +15,7 @@ import { editableRecipe, ownRecipe } from './sharing.ts';
 import { MAX_SENT, checkRead, openPage } from './importer.ts';
 import { pageRecipe, sentRecipe, type SiteRecipe } from './extract.ts';
 import { samePage, sourceKey } from './links.ts';
-import { webPhoto } from './photos.ts';
+import { hasPhoto, webPhoto } from './photos.ts';
 import { CARD_JOIN, TITLE } from './recipes.ts';
 import type { Body, Env } from './types.ts';
 
@@ -59,13 +59,12 @@ export async function readSource(env: Env, req: Request, id: string, b: Body): P
   const ingredients = found.ingredients as string[], steps = found.steps as string[];
   // Its text says its language better than the page's declaration, often the site's template's.
   const lang = guessLang([found.title, ...ingredients, ...steps]) ?? found.lang ?? null;
-  // Offered only once seen: it may answer « not found », or be the one the recipe has.
+  // Offered only once seen: it may answer « not found », or be one the recipe has.
   const photo = found.photoUrl ? await webPhoto(found.photoUrl) : null;
-  const same = photo && r.photo && await env.DB.prepare('SELECT 1 FROM photos WHERE recipe_id=? AND data=?').bind(id, photo).first();
   return json({
     lang, servings: found.servings as number | null, yield: found.yield ?? null, prep: found.prep as number | null, cook: found.cook as number | null,
     ingredients: cleanIngredients(ingredients, lang ?? (isLang(r.lang) ? r.lang : 'fr'), LIMITS.ingredients, LIMITS.line), steps,
-    photoUrl: photo && !same ? found.photoUrl : null
+    photoUrl: photo && !await hasPhoto(env, id, photo) ? found.photoUrl : null
   } satisfies SourceRead);
 }
 

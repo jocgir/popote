@@ -6,6 +6,8 @@ export const LIMITS = {
   title: 120, summary: 600, author: 80, yield: 60, source: 200, url: 600, notes: 6000,
   line: 400, ingredients: 150, step: 3000, steps: 80, tag: 30, tags: 12, servings: 1000, minutes: 100000,
   photoBytes: 1_900_000,
+  /** Photos per recipe, the main one included. */
+  photos: 6,
   /** Recipes a bulk import takes at once (#bulk). */
   bulk: 100
 } as const;

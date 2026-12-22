@@ -15,6 +15,7 @@
   "photo.empty": "写真が空です。",
   "photo.tooBig": "写真が大きすぎます。",
   "photo.badType": "このファイルは写真ではありません（JPEG、PNG、WebP、GIF）。",
+  "photo.tooMany": "写真は1つのレシピに{max, number}枚までです。",
   "photo.none": "このレシピには写真がありません。",
   "photo.notFetched": "写真を取得できませんでした。",
   "import.badUrl": "このウェブアドレスは正しくありません。",

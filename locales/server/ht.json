@@ -15,6 +15,7 @@
   "photo.empty": "Foto a vid.",
   "photo.tooBig": "Foto a twò lou.",
   "photo.badType": "Fichye sa a se pa yon foto (JPEG, PNG, WebP oswa GIF).",
+  "photo.tooMany": "Yon resèt pa ka gen plis pase {max, number} foto.",
   "photo.none": "Resèt sa a pa gen foto.",
   "photo.notFetched": "Nou pa t ka jwenn foto a.",
   "import.badUrl": "Adrès entènèt sa a pa valid.",

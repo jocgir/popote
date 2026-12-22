@@ -88,7 +88,7 @@ export async function viewCompare(id: string): Promise<void> {
     const change = (a: string, b: string): string => `<small>${esc(a || '—')} → <b>${esc(b)}</b></small>`;
     const time = (n: number | null): string => (n ? duration(n) : '');
     const what: Record<SourcePart, () => [string, string, string?]> = {
-      photo: () => [h('edit.photo'), '', `<div class="phs">${r.photo ? `<img src="${esc(r.photo)}" alt=""> <span>→</span> ` : ''}<img src="${esc(source.photoUrl)}" alt="" referrerpolicy="no-referrer"></div>`],
+      photo: () => [h('edit.photo'), r.photos.length ? `<small>${h('compare.photoAdded')}</small>` : '', `<div class="phs"><img src="${esc(source.photoUrl)}" alt="" referrerpolicy="no-referrer"></div>`],
       servings: () => [h('recipe.servings'), change(r.servings ? servingsText(r.servings) : '', servingsText(source.servings!))],
       prep: () => [h('recipe.prep'), change(time(r.prep), time(source.prep))],
       cook: () => [h('recipe.cook'), change(time(r.cook), time(source.cook))],

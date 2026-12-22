@@ -1,4 +1,4 @@
-// A recipe (#r=…): its photo, ingredients scaled to the servings chosen, steps, notes and source; who reads it and who
+// A recipe (#r=…): its photos, ingredients scaled to the servings chosen, steps, notes and source; who reads it and who
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done.
@@ -17,6 +17,7 @@ import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
+import { openPhotos, photoHead } from './photoview.ts';
 import { placeOf, placeText, wireBrowse, openRecipe, slideIn, backOf, goBack } from './browse.ts';
 
 /**
@@ -155,8 +156,8 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
   ].filter(Boolean).map(p => `<p>${p}</p>`).join('');
 
   return `<main class="wrap recipe">
-    <div class="rhead${r.photo ? '' : ' nophoto'}">
-      ${r.photo ? `<img class="hero-ph" src="${esc(r.photo)}" alt="">` : ''}
+    <div class="rhead${r.photos.length ? '' : ' nophoto'}">
+      ${photoHead(r.photos)}
       <div><div class="bd">${back ? `<a class="tag back" href="#${esc(back.hash)}" data-back>‹ ${esc(back.label)}</a>` : ''}${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
       <h1>${esc(r.title)}</h1>
       ${r.summary ? `<p class="lead">${esc(r.summary)}</p>` : ''}
@@ -212,6 +213,8 @@ export async function viewRecipe(id: string, version: string | null = null): Pro
   const rlang: Lang = r.lang ?? langOf(lang());
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
+
+  for (const b of $$<HTMLButtonElement>('[data-photo]', $('main'))) b.onclick = () => openPhotos(r.photos, Number(b.dataset.photo), r.title);
 
   // The previous and next recipes of the list it was opened from: buttons, arrow keys (Home and End for its first and last), swipes (src/ui/browse.ts).
   slideIn($('main'));

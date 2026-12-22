@@ -15,6 +15,7 @@
   "photo.empty": "Фото пустое.",
   "photo.tooBig": "Фото слишком большое.",
   "photo.badType": "Этот файл не фото (JPEG, PNG, WebP или GIF).",
+  "photo.tooMany": "У рецепта может быть не больше {max, number} фото.",
   "photo.none": "У этого рецепта нет фото.",
   "photo.notFetched": "Не удалось получить фото.",
   "import.badUrl": "Этот веб-адрес неверный.",
