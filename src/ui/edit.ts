@@ -1,7 +1,7 @@
 // Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photo (shrunk here before
 // it is sent), its fields, and, for its owner, whom it is shared with (groups, families, people; everyone when public;
 // or nobody) and who may also edit it. One of its editors changes its content only.
-import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup, ShareTarget } from '../../shared/api.ts';
+import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
 import { shrink } from './photo.ts';
 import { $, app, esc, toast, val } from './dom.ts';

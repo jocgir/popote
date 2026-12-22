@@ -465,7 +465,7 @@ test('the home page and the lists: filters, categories with a count and a photo,
   assert.equal(home.total, 5);
   assert.equal((await ok('GET', '/home', null, ZOE)).total, 7, 'all: hers and the two shared with her group');
   assert.deepEqual(
-    home.categories.map(c => [c.tag, c.count, c.photo && c.photo.split('?')[0]]),
+    home.categories.map(c => [c.tag, c.count, c.photo?.split('?')[0] ?? null]),
     [
       ['dessert', 3, `/api/recipes/${z.flan}/photo`],
       ['été', 1, `/api/recipes/${z.flan}/photo`],
@@ -1934,7 +1934,7 @@ test('« Review categories »: the recipes one may edit; dismissed for good; all
   const done = await mk({ title: 'Poulet rangé', ingredients: ['1 kg de poulet'], tags: 'poulet, plats principaux' });
   // Another's recipe, public: Sam reads it, and may not edit it.
   const jules = await mk({ title: 'Poulet de Jules', ingredients: chicken, public: true }, JULES);
-  let v = await review();
+  const v = await review();
   assert.deepEqual(v[a], { id: a, title: 'Poulet du mardi', tags: [], apply: ['poulet', 'plats principaux'], suggest: ['porc'] });
   assert.deepEqual([v[b].apply, v[b].suggest], [[], ['végétariens']]);
   assert.deepEqual(

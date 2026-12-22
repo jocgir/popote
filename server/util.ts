@@ -48,7 +48,7 @@ export const safeUrl = (raw: unknown): string | null => {
 export const num = (raw: unknown, max: number, integer = false): number | null => {
   if (raw == null || raw === '') return null;
   const n = typeof raw === 'number' ? raw : Number(String(raw).trim().replace(',', '.'));
-  if (!isFinite(n) || n <= 0) return null;
+  if (!Number.isFinite(n) || n <= 0) return null;
   return Math.min(integer ? Math.round(n) : Math.round(n * 100) / 100, max);
 };
 /** `?,?,?` for an IN (…) list of n values. */

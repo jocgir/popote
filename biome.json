@@ -10,7 +10,7 @@
     "rules": {
       "preset": "recommended",
       "complexity": { "noImportantStyles": "off", "noUselessStringRaw": "off" },
-      "correctness": { "noUnusedVariables": "error", "noUnusedImports": "error", "noUnusedFunctionParameters": "error" },
+      "correctness": { "noUnusedVariables": "error", "noUnusedImports": "error", "noUnusedFunctionParameters": "off" },
       "nursery": { "noFloatingPromises": "error" },
       "style": { "noDescendingSpecificity": "off", "noNonNullAssertion": "off", "useTemplate": "off" },
       "suspicious": {

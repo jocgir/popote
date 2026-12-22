@@ -5,11 +5,11 @@
 // variant): a private copy in their book, which keeps a link to the original (parent). A recipe the reader may not see
 // answers 404, as if it did not exist.
 import type { Created, ExploreView, Recipe, RecipeCard, RecipeInput, RecipeLink } from '../shared/api.ts';
-import { LIMITS, cleanIngredients, cleanLines, cleanSteps, cleanTags } from '../shared/recipe.ts';
+import { LIMITS, cleanIngredients, cleanSteps, cleanTags } from '../shared/recipe.ts';
 import { accountLang, isLang, type Lang } from 'descaps-common';
 import { guessLang } from '../shared/units.ts';
 import { servingsOf } from '../shared/quantity.ts';
-import { json, fail, now, rid, clip, safeUrl, num, parseList, parseIngredients } from './util.ts';
+import { json, fail, now, rid, clip, safeUrl, num, parseList } from './util.ts';
 import { account, needAccount, displayName, type Account } from './account.ts';
 import {
   reach,

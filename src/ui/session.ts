@@ -68,7 +68,7 @@ app.addEventListener('click', e => {
   const t = e.target as Element;
   if (!t.closest('[data-signout]')) return;
   e.preventDefault();
-  signOutNow();
+  void signOutNow();
 });
 
 /** The account's menu, last in the top bar (descaps-common/ui/account-menu, the same in every app): My account,

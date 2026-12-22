@@ -279,7 +279,7 @@ function linkTo(lang: Lang, name: string): string {
 
 /** A measured line written out in the recipe's language, its quantity multiplied by factor. */
 export function formatIngredient(m: Measure, factor: number, lang: Lang): string {
-  let f = isFinite(factor) && factor > 0 ? factor : 1;
+  let f = Number.isFinite(factor) && factor > 0 ? factor : 1;
   // Too little to measure in cups or tablespoons: the next spoon down (⅛ tasse → 2 c. à soupe, ½ c. à soupe → 1 ½ c. à thé).
   let u = m.u;
   for (let step = SMALLER[u ?? '']; step && m.q !== undefined && m.q * f < step[1]; step = SMALLER[u ?? '']) {
@@ -530,7 +530,7 @@ export function parseIngredient(line: string, lang: Lang): Measure | null {
       if (CONTAINERS.has(out.u) || !/^\(\s*[\d½¼¾⅓⅔⅛]/.test(pm[1])) size = pm[1].replace(/\(\s+/, '(').replace(/\s+\)/, ')');
     } else if (rest.startsWith('/')) {
       const other = leadingAmount(rest.slice(1).trim());
-      const ou = other && other.rest.trim().match(UNIT_RE);
+      const ou = other?.rest.trim().match(UNIT_RE);
       if (other && ou) rest = other.rest.trim().slice(ou[0].length).trim();
     }
     // « 1 t - Eau »: a dash between the unit and the name, as some recipe sites write it.
@@ -554,7 +554,7 @@ export function cleanMeasure(x: unknown, each: number): Measure | null {
   if (!isMeasure(x)) return null;
   const t = String(x.t).replace(/\s+/g, ' ').trim().slice(0, each);
   const num = (v: unknown): number | undefined =>
-    typeof v === 'number' && isFinite(v) && v > 0 && v <= 100000 ? Math.round(v * 1e4) / 1e4 : undefined;
+    typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100000 ? Math.round(v * 1e4) / 1e4 : undefined;
   // Always in the same order (q, q2, u, t, p), so the same line is stored the same way wherever it comes from.
   const q = num(x.q),
     q2 = num(x.q2);

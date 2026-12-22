@@ -72,7 +72,7 @@ export function formatAmount(n: number, style: { fraction: boolean; comma: boole
 
 /** An ingredient line with its leading quantity multiplied by `factor`; unchanged when it has none or factor is 1. */
 export function scaleLine(line: string, factor: number): string {
-  if (!isFinite(factor) || factor <= 0 || Math.abs(factor - 1) < 1e-9) return line;
+  if (!Number.isFinite(factor) || factor <= 0 || Math.abs(factor - 1) < 1e-9) return line;
   const m = line.match(LEAD);
   if (!m) return line;
   const [all, space, first, sep, second] = m;

@@ -117,7 +117,7 @@ async function articleLinks(
     pages = 1;
   while (next && !seen.has(next) && pages < MAX_PAGES && links.length <= LIMITS.bulk) {
     seen.add(next);
-    let page;
+    let page: Awaited<ReturnType<typeof fetchPage>>;
     try {
       page = await fetchPage(req, next);
     } catch {

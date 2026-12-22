@@ -175,10 +175,10 @@ async function cookMode(on: boolean): Promise<void> {
 }
 // Leaving the recipe leaves cooking mode; coming back to the tab asks for the screen again.
 addEventListener('hashchange', () => {
-  if (document.body.classList.contains('cook')) cookMode(false);
+  if (document.body.classList.contains('cook')) void cookMode(false);
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) cookMode(true);
+  if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) void cookMode(true);
 });
 
 /** The recipe page's content, before it is wired: also drawn beside the page while swiping to it (src/ui/browse.ts). */
@@ -470,7 +470,7 @@ function follow(r: Recipe, l: Lang): void {
       }
       const p = now.version.pending.find(x => x.lang === l);
       if (!p || p.status === 'failed' || p.status === 'tomorrow') {
-        viewRecipe(r.id, new URLSearchParams(hash.slice(1)).get('v'));
+        void viewRecipe(r.id, new URLSearchParams(hash.slice(1)).get('v'));
         return;
       }
     } catch {

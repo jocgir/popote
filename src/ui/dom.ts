@@ -55,5 +55,5 @@ export async function share(url: string, title: string): Promise<void> {
       if ((e as Error).name === 'AbortError') return;
     }
   }
-  copy(url);
+  void copy(url);
 }

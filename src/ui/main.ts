@@ -1,16 +1,3 @@
-// Entry point: reads the address's hash and draws the matching view.
-//   (empty) the recipes' home page · #c=<tag> a category · #q=… a search · #all every recipe (each with &f=<filter>)
-//   #explore[&q=…] public recipes
-//   #r=…[&v=<lang>|original] a recipe, in a version · #tr=…&l=<lang> correcting its translation
-//   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
-//   #bulk importing many recipes from the web
-//   #signin[&back=…] signing in or up · #account the account's addresses and password
-//   #translations « Waiting translations »
-//   #review « Review categories »
-//   #compare=… a recipe beside what its source says now · #sources « Check the sources »
-//   #send&page=…&recipe=… a recipe sent by the « Send to Popote » bookmarklet
-//   #manage=<group> « Manage the group »
-import { app } from './dom.ts';
 import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
 import { bindLangPickers } from 'descaps-common/ui';
@@ -45,69 +32,69 @@ function show(): void {
   const r = h.get('r'),
     edit = h.get('edit');
   if (r) {
-    viewRecipe(r, h.get('v'));
+    void viewRecipe(r, h.get('v'));
     return;
   }
   const tr = h.get('tr');
   if (tr) {
-    viewTranslation(tr, h.get('l') || '');
+    void viewTranslation(tr, h.get('l') || '');
     return;
   }
   if (edit) {
-    viewEdit(edit);
+    void viewEdit(edit);
     return;
   }
   if (h.has('new')) {
-    viewEdit(null);
+    void viewEdit(null);
     return;
   }
   if (h.has('import')) {
-    viewImport();
+    void viewImport();
     return;
   }
   if (h.has('bulk')) {
-    viewBulk();
+    void viewBulk();
     return;
   }
   if (h.has('signin')) {
-    viewSignIn();
+    void viewSignIn();
     return;
   }
   if (h.has('account')) {
-    viewAccount();
+    void viewAccount();
     return;
   }
   if (h.has('translations')) {
-    viewWaiting();
+    void viewWaiting();
     return;
   }
   if (h.has('review')) {
-    viewReview();
+    void viewReview();
     return;
   }
   const compare = h.get('compare');
   if (compare) {
-    viewCompare(compare);
+    void viewCompare(compare);
     return;
   }
   if (h.has('sources')) {
-    viewSources();
+    void viewSources();
     return;
   }
   if (h.has('send')) {
-    viewSent();
+    void viewSent();
     return;
   }
   const manage = h.get('manage');
   if (manage) {
-    viewManage(manage);
+    void viewManage(manage);
     return;
   }
   if (h.has('explore')) {
-    viewExplore(h.get('q') || '');
+    void viewExplore(h.get('q') || '');
     return;
   }
-  viewRecipes(placeFrom(h));
+  void viewRecipes(placeFrom(h));
 }
 setRouter(route);
 addEventListener('hashchange', route);
