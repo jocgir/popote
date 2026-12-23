@@ -138,6 +138,8 @@
   "edit.importButton": "Importar",
   "edit.importing": "Leyendo…",
   "edit.imported": "Receta importada: revísala y luego guárdala.",
+  "edit.fromText": "Leída del texto de la página: revísala, por favor.",
+  "edit.several": "La página contiene varias recetas: solo se leyó la primera.",
   "edit.title": "Título",
   "edit.titleRequired": "Ponle un título a la receta.",
   "edit.summary": "En pocas palabras",

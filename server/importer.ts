@@ -80,6 +80,12 @@ export async function importRecipe(env: Env, req: Request, b: Body): Promise<Res
   return json({ ...recipe, tags: await importedTags(env, me, recipe), ...(similar ? { similar } : {}) } satisfies ImportedRecipe);
 }
 
+/** What the person is told of a recipe read from a page's text. */
+export const textMarks = (r: SiteRecipe): Pick<ImportedRecipe, 'fromText' | 'several'> => ({
+  ...(r.fromText ? { fromText: true } : {}),
+  ...(r.several ? { several: true } : {}),
+});
+
 /** The recipes I may edit, by title: those without a source first, then mine, then the oldest. */
 async function editableTitles(env: Env, me: Account): Promise<SimilarRecipe[]> {
   return (
@@ -241,7 +247,7 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
     links: links.map(l => {
       const existing = known.get(l.url)?.id ?? null,
         s = existing ? null : similar(l.title);
-      return { url: l.url, title: l.title, existing, ...(s ? { similar: s } : {}) };
+      return { url: l.url, title: l.title, existing, ...(s ? { similar: s } : {}), ...(alone ? textMarks(alone) : {}) };
     }),
     article,
     truncated,
@@ -276,5 +282,5 @@ export async function importOne(env: Env, req: Request, b: Body, lang: Lang, ctx
     ctx,
   );
   const c = (await res.json()) as Created;
-  return json({ id: c.id, title: recipe.title, existing: false, photo: !!c.photo } satisfies BulkImported);
+  return json({ id: c.id, title: recipe.title, existing: false, photo: !!c.photo, ...textMarks(recipe) } satisfies BulkImported);
 }

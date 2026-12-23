@@ -304,6 +304,10 @@ export interface ImportedRecipe extends RecipeInput {
   photoUrl: string | null;
   sourceUrl: string;
   similar?: SimilarRecipe;
+  /** Read from the page's text, which describes no recipe: to check. */
+  fromText?: true;
+  /** The page's text holds several recipes: this is the first one. */
+  several?: true;
 }
 
 /** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,
@@ -313,6 +317,9 @@ export interface BulkLink {
   title: string | null;
   existing: string | null;
   similar?: SimilarRecipe;
+  /** As in ImportedRecipe, when the page given is itself the recipe. */
+  fromText?: true;
+  several?: true;
 }
 /** POST /api/import/links: what a bulk import offers, at most LIMITS.bulk. */
 export interface BulkLinks {
@@ -334,7 +341,8 @@ export interface BulkLinks {
  * created, the one it looks like (similar).
  */
 export type BulkImported =
-  { id: string; title: string; existing: boolean; photo?: boolean; similar?: undefined } | { title: string; similar: SimilarRecipe };
+  | { id: string; title: string; existing: boolean; photo?: boolean; fromText?: true; several?: true; similar?: undefined }
+  | { title: string; similar: SimilarRecipe };
 
 /** POST /api/import/sent: my recipe that has the page sent as its source, to compare; else the recipe read on it. */
 export type SentRecipe = { existing: string } | { existing: null; recipe: ImportedRecipe };
@@ -361,6 +369,9 @@ export interface SourceRead {
   steps: string[];
   /** A photo that answers, is no logo or placeholder, and is not the one the recipe already has. */
   photoUrl: string | null;
+  /** As in ImportedRecipe. */
+  fromText?: true;
+  several?: true;
 }
 
 /** PUT and POST /api/recipes/:id/photo: the address of the photo added (or of the same one, already there). */

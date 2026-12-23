@@ -14,6 +14,7 @@ import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
+import { fromText } from './fromtext.ts';
 import { bindSimilar, looksLike, similarButtons } from './similar.ts';
 import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 import { ingredientEditor } from './ingredients.ts';
@@ -89,6 +90,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p><div id="impHelp"></div>
       <p class="hint">${importLinks()}</p></div>`
     }
+    <div id="fromText" role="status"></div>
     <form class="card mt" id="form" novalidate>
       ${field('title', h('edit.title'), text('title', r.title, LIMITS.title, 'required autocomplete="off"'))}
       ${field('summary', h('edit.summary'), `<textarea id="summary" maxlength="${LIMITS.summary}" rows="2">${esc(r.summary ?? '')}</textarea>`)}
@@ -172,6 +174,9 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     if (Array.isArray(d.ingredients)) ing.add(d.ingredients, true);
     offer();
     if (d.photoUrl) photos.imported(d.photoUrl);
+    // Said above the form until it is saved: the rules may have missed or taken too much.
+    const check = fromText(d);
+    $('#fromText').innerHTML = check ? `<p class="notice mt">${check}</p>` : '';
     toast(tx('edit.imported'));
     $('#title').focus();
   };

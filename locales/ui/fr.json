@@ -138,6 +138,8 @@
   "edit.importButton": "Importer",
   "edit.importing": "Lecture…",
   "edit.imported": "Recette importée : relisez-la, puis enregistrez.",
+  "edit.fromText": "Lue dans le texte de la page : vérifiez-la.",
+  "edit.several": "La page contient plusieurs recettes : seule la première a été lue.",
   "edit.title": "Titre",
   "edit.titleRequired": "Donnez un titre à la recette.",
   "edit.summary": "En quelques mots",

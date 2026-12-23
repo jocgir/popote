@@ -15,6 +15,7 @@ import { top, footer } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { h, tx } from './lang.ts';
 import { bindSimilar, looksLike, similarButtons, undecided } from './similar.ts';
+import { fromText } from './fromtext.ts';
 import { bindSendHelp, sendHelp } from './sendhelp.ts';
 
 /** What was pasted, kept when the person comes back to change it. */
@@ -149,7 +150,7 @@ function pick(s: SessionView, found: BulkLinks): void {
     <ul class="bulk">${links
       .map(
         (l, i) => `<li><label class="chk"><input type="checkbox" data-i="${i}" ${l.existing || l.similar ? '' : 'checked'}>
-      <span>${esc(l.title || short(l.url))}<small>${esc(l.title ? site(l.url) : '')}${l.existing ? ` <b>${h('bulk.already')}</b>` : ''}</small>${l.similar ? `<small>${looksLike(l.similar)}</small>` : ''}</span></label></li>`,
+      <span>${esc(l.title || short(l.url))}<small>${esc(l.title ? site(l.url) : '')}${l.existing ? ` <b>${h('bulk.already')}</b>` : ''}</small>${l.similar ? `<small>${looksLike(l.similar)}</small>` : ''}${l.fromText ? `<small>${fromText(l)}</small>` : ''}</span></label></li>`,
       )
       .join('')}</ul>
     <fieldset class="share"><legend>${h('bulk.share')}</legend>
@@ -234,7 +235,7 @@ async function run(s: SessionView, chosen: BulkLink[], readers: Readers): Promis
             line(i, '=', 'same', open, r.title);
           } else {
             added++;
-            line(i, '✓', 'ok', open, r.title);
+            line(i, '✓', 'ok', open + (r.fromText ? ` · <b>${fromText(r)}</b>` : ''), r.title);
           }
         }
       } catch (x) {
@@ -289,7 +290,7 @@ function decide(): void {
         const r = await api<BulkImported>('POST', '/import/one', { url, readers: u.readers, create: true });
         if (r.similar) return;
         undecided.delete(url);
-        say.innerHTML = `✓ <a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>`;
+        say.innerHTML = `✓ <a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>${r.fromText ? ` · <b>${fromText(r)}</b>` : ''}`;
         $('.row', li).remove();
       } catch (x) {
         say.textContent = tx('bulk.failed', { reason: (x as Error).message });

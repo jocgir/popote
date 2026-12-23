@@ -138,6 +138,8 @@
   "edit.importButton": "取り込む",
   "edit.importing": "読み込み中…",
   "edit.imported": "レシピを取り込みました。見直してから保存してください。",
+  "edit.fromText": "ページの文章から読み取りました。内容を確認してください。",
+  "edit.several": "このページには複数のレシピがあります。最初の1つだけを読み取りました。",
   "edit.title": "タイトル",
   "edit.titleRequired": "レシピにタイトルをつけてください。",
   "edit.summary": "ひとことで",

@@ -138,6 +138,8 @@
   "edit.importButton": "가져오기",
   "edit.importing": "읽는 중…",
   "edit.imported": "레시피를 가져왔어요. 확인한 뒤 저장하세요.",
+  "edit.fromText": "페이지의 글에서 읽어 왔어요. 내용을 확인해 주세요.",
+  "edit.several": "페이지에 레시피가 여러 개 있어요. 첫 번째만 읽어 왔어요.",
   "edit.title": "제목",
   "edit.titleRequired": "레시피 제목을 입력하세요.",
   "edit.summary": "간단한 소개",

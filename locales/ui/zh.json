@@ -138,6 +138,8 @@
   "edit.importButton": "导入",
   "edit.importing": "读取中…",
   "edit.imported": "食谱已导入：检查一遍，然后保存。",
+  "edit.fromText": "从网页文字中读取：请检查一遍。",
+  "edit.several": "该网页包含多个食谱：只读取了第一个。",
   "edit.title": "标题",
   "edit.titleRequired": "请给食谱起个标题。",
   "edit.summary": "简单介绍",
