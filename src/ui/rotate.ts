@@ -1,14 +1,67 @@
-// The home page's category tiles take turns changing their photo: every few seconds one tile on screen, picked at
-// random, fades to another of its photos. Nothing moves while the reader is busy (scrolling, a tile pointed at or with
-// the keyboard focus, selecting recipes, the page in the background), nor with « reduce motion » or the data saver.
-// The next photo is loaded just before its turn, and the tile changes only once it can be drawn, so nothing flashes.
+// The home page's category tiles take turns changing their photo: every few seconds a share of the tiles on screen,
+// picked at random and one shortly after the other, turn like a die to another of their photos. Nothing moves while the
+// reader is busy (scrolling, a tile pointed at or with the keyboard focus, selecting recipes, the page in the
+// background), nor with « reduce motion » or the data saver. The next photos are loaded just before their turn, and a
+// tile changes only once its own can be drawn, so nothing flashes.
 import type { Category } from '../../shared/api.ts';
 import { $$ } from './dom.ts';
 
-/** From one change to the next, how long the crossfade lasts, and how long after a scroll the page counts as still. */
-export const INTERVAL = 5000,
-  FADE = 1000,
-  SETTLE = 1000;
+// What to adjust to make the tiles livelier or calmer; the times are in milliseconds.
+/** From one turn to the next. */
+export const INTERVAL = 7000;
+/** One tile in so many on screen changes at each turn (at least one)… */
+export const ONE_IN = 6;
+/** …and never more than this. */
+export const MOST = 4;
+/** From one tile's start to the next one's, in the same turn. */
+export const STAGGER = 300;
+/** How long a photo takes to turn. */
+export const DURATION = 900;
+/** How long after a scroll the page counts as still. */
+export const SETTLE = 1000;
+/** How far the eye is from the die, in sides of it: nearer, the turn looks deeper. */
+const EYE = 3;
+
+/** How many tiles change at each turn, with so many on screen. */
+export const shareOf = (n: number): number => Math.min(MOST, Math.max(1, Math.floor(n / ONE_IN)));
+
+/** Whether two tiles, by their place in a grid of so many columns, are side by side or one above the other. */
+const touching = (a: number, b: number, columns: number): boolean =>
+  Math.abs(a - b) === columns || (Math.abs(a - b) === 1 && Math.floor(a / columns) === Math.floor(b / columns));
+
+/** The first `n` of these tiles, in this order, none touching another; null when there is no such choice. */
+function apart(from: number[], n: number, columns: number): number[] | null {
+  if (!n) return [];
+  for (let k = 0; k <= from.length - n; k++) {
+    const rest = apart(
+      from.slice(k + 1).filter(i => !touching(i, from[k], columns)),
+      n - 1,
+      columns,
+    );
+    if (rest) return [from[k], ...rest];
+  }
+  return null;
+}
+
+function shuffle<T>(l: T[]): T[] {
+  const a = [...l];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * The tiles of a turn: `n` of those able to change, at random, none touching another and none of the last turn's when
+ * it can be avoided.
+ */
+export function pick(able: number[], n: number, columns: number, last: number[]): number[] {
+  const fresh = shuffle(able.filter(i => !last.includes(i))),
+    all = [...fresh, ...shuffle(able.filter(i => last.includes(i)))],
+    count = Math.min(n, all.length);
+  return apart(fresh, count, columns) ?? apart(all, count, columns) ?? all.slice(0, count);
+}
 
 /** A category's photos; an API older than this page sends only one. */
 export const photosOf = (c: Category): string[] => c.photos ?? (c.photo ? [c.photo] : []);
@@ -47,6 +100,33 @@ const still = (): boolean =>
 const offline = (): boolean => !navigator.onLine;
 
 /**
+ * Turns the photo in `ph` to `img` as a die would, a quarter turn to a side at random. Each of the two faces has the
+ * whole movement in its own transform, instead of a cube with `preserve-3d`, which Safari mixes badly with the tile's
+ * rounded corners; two faces of a cube seen from outside never overlap, so their order does not matter.
+ */
+function roll(ph: HTMLElement, img: HTMLImageElement): void {
+  const old = [...ph.children],
+    axis = Math.random() < 0.5 ? 'X' : 'Y',
+    way = Math.random() < 0.5 ? 90 : -90,
+    // Measured at each turn: the tiles follow the window's size, and need not be square.
+    side = axis === 'X' ? ph.offsetHeight : ph.offsetWidth;
+  const face = (angle: number) => ({
+    transform: `perspective(${side * EYE}px) translateZ(${-side / 2}px) rotate${axis}(${angle}deg) translateZ(${side / 2}px)`,
+  });
+  const timing = { duration: DURATION, easing: 'ease-in-out' };
+  ph.classList.add('turning');
+  ph.append(img);
+  for (const o of old) o.animate([face(0), face(way)], timing);
+  // Nothing is left of the movement once it is over: a flat photo, alone.
+  img.animate([face(-way), face(0)], timing).onfinish = () => {
+    for (const o of old) o.remove();
+    ph.classList.remove('turning');
+  };
+}
+
+const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
+
+/**
  * Starts the rotation in `host`, whose .tile elements have these photos, in order, and show these ones now. It stops
  * when the page is left or drawn again.
  */
@@ -56,7 +136,7 @@ export function rotateTiles(host: HTMLElement, lists: string[][], first: (string
     shown = [...first],
     failed = new Set<string>(),
     onScreen = new Set<Element>();
-  let last = -1,
+  let last: number[] = [],
     scrolled = -Infinity,
     pointed = false,
     stopped = false,
@@ -97,42 +177,59 @@ export function rotateTiles(host: HTMLElement, lists: string[][], first: (string
     document.body.classList.contains('selecting') ||
     !!host.querySelector('.tile:focus-visible');
 
-  /** The tile's next photo, going round its list: one that no tile shows and that has not failed. */
-  const nextOf = (i: number): string | undefined => {
+  /** The tile's next photo, going round its list: one that no tile shows or is about to (`taken`), and that has not failed. */
+  const nextOf = (i: number, taken: string[] = []): string | undefined => {
     const l = lists[i],
       at = l.indexOf(shown[i] ?? '');
-    return [...l.slice(at + 1), ...l.slice(0, Math.max(at, 0))].find(p => !failed.has(p) && !shown.includes(p));
+    return [...l.slice(at + 1), ...l.slice(0, Math.max(at, 0))].find(p => !failed.has(p) && !shown.includes(p) && !taken.includes(p));
   };
 
-  const turn = async (): Promise<void> => {
-    if (busy() || offline()) return;
-    const able = tiles.map((_, i) => i).filter(i => onScreen.has(tiles[i]) && nextOf(i));
-    const others = able.filter(i => i !== last),
-      from = others.length ? others : able;
-    if (!from.length) return;
-    const i = from[Math.floor(Math.random() * from.length)],
-      photo = nextOf(i)!;
+  /** Loads a photo until it can be drawn at once; null when it cannot be. */
+  const load = async (photo: string): Promise<HTMLImageElement | null> => {
     const img = new Image();
     img.alt = '';
     img.src = photo;
     try {
       await img.decode();
+      return img;
     } catch {
       // Offline, it is not the photo's fault: it may be tried again.
       if (!offline()) failed.add(photo);
-      return;
+      return null;
     }
-    // The reader may have moved meanwhile: the photo, now in the browser's cache, waits for another turn.
-    if (stopped || !host.isConnected || busy() || !onScreen.has(tiles[i])) return;
-    const ph = tiles[i].querySelector('.ph')!,
-      old = [...ph.children];
-    ph.append(img);
-    shown[i] = photo;
-    last = i;
-    // Over the old one, which stays until it is covered.
-    img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, easing: 'ease-in-out' }).onfinish = () => {
-      for (const o of old) o.remove();
-    };
+  };
+
+  const turn = async (): Promise<void> => {
+    if (busy() || offline()) return;
+    const able = tiles.map((_, i) => i).filter(i => onScreen.has(tiles[i]) && nextOf(i)),
+      secondRow = tiles.findIndex(t => t.offsetTop !== tiles[0].offsetTop),
+      columns = secondRow < 0 ? tiles.length : secondRow,
+      next = new Map<number, string>();
+    for (const i of pick(able, shareOf(onScreen.size), columns, last)) {
+      const photo = nextOf(i, [...next.values()]);
+      if (photo) next.set(i, photo);
+    }
+    const turned: number[] = [];
+    let free = 0,
+      cut = false;
+    // Each tile waits for its own photo only, then for its moment: the first one ready goes first.
+    await Promise.all(
+      [...next].map(async ([i, photo]) => {
+        const img = await load(photo);
+        if (!img) return;
+        const at = Math.max(Date.now(), free);
+        free = at + STAGGER;
+        if (at > Date.now()) await sleep(at - Date.now());
+        // The reader may have moved meanwhile: this tile and those left wait for another turn, their photos in the
+        // browser's cache.
+        cut ||= stopped || !host.isConnected || busy();
+        if (cut || !onScreen.has(tiles[i])) return;
+        roll(tiles[i].querySelector<HTMLElement>('.ph')!, img);
+        shown[i] = photo;
+        turned.push(i);
+      }),
+    );
+    if (turned.length) last = turned;
   };
   const wait = (): void => {
     timer = setTimeout(async () => {

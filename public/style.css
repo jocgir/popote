@@ -572,7 +572,10 @@ a.chip {
   display: block;
   border-radius: 18px;
   overflow: hidden;
+  /* Its own layer, so that Safari keeps the rounded corners while a photo turns. */
+  isolation: isolate;
   aspect-ratio: 1;
+  /* Also what shows behind a photo while it turns. */
   background: var(--tint);
   color: #fff;
   text-decoration: none;
@@ -585,7 +588,7 @@ a.chip {
   place-items: center;
   color: var(--acc);
 }
-/* One over the other while a photo fades to the next (src/ui/rotate.ts). */
+/* Two of them while a photo turns to the next (src/ui/rotate.ts), which animates `transform`: hence `scale` here. */
 .tile .ph img {
   position: absolute;
   inset: 0;
@@ -593,14 +596,18 @@ a.chip {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.2s;
+  transition: scale 0.2s;
+}
+/* The two faces of the die: each is seen from its front only. */
+.tile .ph.turning img {
+  backface-visibility: hidden;
 }
 .tile .ph svg {
   width: 72px;
   height: 72px;
 }
 .tile:hover .ph img {
-  transform: scale(1.04);
+  scale: 1.04;
 }
 .tile .tx {
   position: absolute;

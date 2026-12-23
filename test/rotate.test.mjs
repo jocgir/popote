@@ -1,5 +1,5 @@
-// The home page's category tiles taking turns changing their photo (src/ui/rotate.ts): one at a time, no photo twice,
-// still while the reader is busy or asked for it, a failed photo left out, and stopping. The little of a browser it
+// The home page's category tiles taking turns changing their photo (src/ui/rotate.ts): a share of them at each turn, one
+// shortly after the other, not two that touch, no photo twice, still while the reader is busy or asked for it, a failed photo left out, and stopping. The little of a browser it
 // needs is made up here, the clock included.
 import { test, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ class Target {
   }
 }
 const win = new Target();
-let page, watcher, host, tiles, loads, loading, most, broken, slow, fades;
+let page, watcher, host, tiles, loads, loading, most, broken, slow, turnsMade, columns;
 
 globalThis.IntersectionObserver = class {
   constructor(f) {
@@ -48,8 +48,8 @@ globalThis.Image = class {
   }
   animate(frames, { duration }) {
     const a = {};
-    fades.push({ frames, duration });
-    setTimeout(() => a.onfinish(), duration);
+    turnsMade.push({ src: this.src, from: frames[0].transform, to: frames[1].transform, duration, at: Date.now() });
+    setTimeout(() => a.onfinish?.(), duration);
     return a;
   }
   remove() {
@@ -63,7 +63,9 @@ Object.assign(globalThis, {
   addEventListener: win.addEventListener.bind(win),
   removeEventListener: win.removeEventListener.bind(win),
 });
-const { firstPhotos, photosOf, rotateTiles, INTERVAL, FADE, SETTLE } = await import('../src/ui/rotate.ts');
+const { firstPhotos, photosOf, pick, rotateTiles, shareOf, INTERVAL, DURATION, MOST, SETTLE, STAGGER } = await import(
+  '../src/ui/rotate.ts'
+);
 
 const flush = () => new Promise(r => setImmediate(r));
 async function pass(ms) {
@@ -85,10 +87,18 @@ const same = (a, b) => assert.deepEqual(b, a);
 
 function start(...lists) {
   const first = firstPhotos(lists);
-  tiles = first.map(src => {
-    const ph = { children: [], append: img => ph.children.push(Object.assign(img, { ph })) };
+  tiles = first.map((src, i) => {
+    const classes = new Set();
+    const ph = {
+      children: [],
+      append: img => ph.children.push(Object.assign(img, { ph })),
+      classList: { add: c => classes.add(c), remove: c => classes.delete(c) },
+      classes,
+      offsetWidth: 200,
+      offsetHeight: 120,
+    };
     if (src) ph.append(Object.assign(new Image(), { src }));
-    const t = { ph, querySelector: () => ph };
+    const t = { ph, querySelector: () => ph, offsetTop: Math.floor(i / columns) * 134 };
     t.closest = () => t;
     return t;
   });
@@ -115,7 +125,8 @@ beforeEach(() => {
   loading = most = 0;
   broken = new Set();
   slow = null;
-  fades = [];
+  turnsMade = [];
+  columns = 3;
 });
 
 test('the first photos: none twice when it can be avoided', () => {
@@ -130,7 +141,121 @@ test('an API older than the page sends one photo, or none', () => {
   assert.deepEqual(photosOf({ tag: 't', count: 2, photo: 'p', photos: ['q', 'r'] }), ['q', 'r']);
 });
 
-test('one tile at a time, never the same twice in a row, each going round its photos', async () => {
+/** So many tiles of three photos each, their names starting with the tile's number. */
+const grid = n => start(...Array.from({ length: n }, (_, i) => [`${i}a`, `${i}b`, `${i}c`]));
+/** A whole turn: its interval, then the time its tiles take to start. */
+const wholeTurn = async () => {
+  await pass(INTERVAL);
+  for (let i = 1; i < MOST; i++) await pass(STAGGER);
+};
+const touch = (a, b, cols) => Math.abs(a - b) === cols || (Math.abs(a - b) === 1 && Math.floor(a / cols) === Math.floor(b / cols));
+
+test('the share of the tiles on screen: one in six, at least one, at most four', () => {
+  const expected = { 1: 1, 6: 1, 7: 1, 11: 1, 12: 2, 17: 2, 18: 3, 23: 3, 24: 4, 30: 4, 200: 4 };
+  for (const [n, share] of Object.entries(expected)) assert.equal(shareOf(+n), share, `${n} tiles`);
+});
+
+test('the share counts the tiles on screen, not all of them', async () => {
+  columns = 6;
+  for (const [all, visible, share] of [
+    [30, 30, 4],
+    [30, 18, 3],
+    [30, 12, 2],
+    [30, 5, 1],
+  ]) {
+    grid(all);
+    watcher.f(tiles.slice(visible).map(target => ({ target, isIntersecting: false })));
+    const before = shown();
+    await wholeTurn();
+    const c = changed(before, shown());
+    assert.equal(c.length, share, `${visible} on screen`);
+    assert.ok(c.every(i => i < visible));
+    win.emit('hashchange');
+  }
+});
+
+test('a turn: no two tiles that touch, nor any of the last turn, when it can be avoided', async () => {
+  columns = 5;
+  grid(24);
+  let last = [];
+  for (let n = 0; n < 60; n++) {
+    const before = shown();
+    await wholeTurn();
+    const c = changed(before, shown());
+    assert.equal(c.length, 4);
+    assert.ok(!c.some(a => c.some(b => touch(a, b, 5))), c.join());
+    assert.ok(!c.some(i => last.includes(i)), 'not twice in a row');
+    last = c;
+  }
+  assert.ok(most <= MOST, 'four loaded at once at most');
+});
+
+test('the choice of tiles when there is little of it', () => {
+  for (let n = 0; n < 50; n++) {
+    // Only 0, 2 and 4 do not touch, in a row of five.
+    assert.deepEqual(pick([0, 1, 2, 3, 4], 3, 5, []).sort(), [0, 2, 4]);
+    assert.deepEqual(pick([0, 1, 2], 2, 3, [2]).sort(), [0, 2], 'better one of the last turn than two that touch');
+    // The end of a row and the start of the next one do not touch.
+    assert.deepEqual(pick([2, 3], 2, 3, []).sort(), [2, 3]);
+    assert.deepEqual(pick([1, 4], 2, 3, []).sort(), [1, 4], 'no choice');
+    assert.deepEqual(pick([1, 2], 1, 3, [1]), [2]);
+  }
+  assert.deepEqual(pick([7], 4, 3, [7]), [7]);
+  assert.deepEqual(pick([], 1, 3, []), []);
+});
+
+test('the tiles of a turn start one after the other, each once its own photo is there', async () => {
+  columns = 6;
+  grid(24);
+  await wholeTurn();
+  const starts = () => [...new Set(turnsMade.map(t => t.at))];
+  assert.deepEqual(
+    starts().map(t => t - starts()[0]),
+    [0, STAGGER, 2 * STAGGER, 3 * STAGGER],
+  );
+  // One photo of the next turn is slow: the others do not wait for it.
+  turnsMade = [];
+  let loaded;
+  const { decode } = Image.prototype;
+  Image.prototype.decode = async () => {
+    Image.prototype.decode = decode;
+    await new Promise(r => {
+      loaded = r;
+    });
+  };
+  await wholeTurn();
+  assert.equal(starts().length, 3);
+  loaded();
+  await flush();
+  assert.equal(starts().length, 4);
+});
+
+test('a pause in the middle of a turn: the tiles under way finish, the next ones do not start', async () => {
+  for (const [on, off] of [
+    [() => host.emit('pointerover', { target: tiles[1] }), () => host.emit('pointerleave', { target: host })],
+    [() => document.emit('scroll'), () => {}],
+    [() => (page.reduced = true), () => (page.reduced = false)],
+    [() => (document.hidden = true), () => (document.hidden = false)],
+    [() => win.emit('hashchange'), () => {}],
+  ]) {
+    columns = 6;
+    grid(24);
+    const before = shown();
+    await pass(INTERVAL);
+    const c = changed(before, shown());
+    assert.equal(c.length, 1);
+    on();
+    await pass(STAGGER);
+    off();
+    for (let i = 0; i < 4; i++) await pass(STAGGER);
+    assert.deepEqual(changed(before, shown()), c, 'no other one, even once the pause is over');
+    assert.equal(tiles[c[0]].ph.children.length, 1, 'the turn under way is over');
+    assert.equal(tiles[c[0]].ph.classes.size, 0);
+    win.emit('hashchange');
+  }
+});
+
+test('one tile at a time when they are few, never the same twice in a row, each going round its photos', async () => {
   many();
   let last = -1;
   const all = new Set(shown());
@@ -145,25 +270,36 @@ test('one tile at a time, never the same twice in a row, each going round its ph
   assert.equal(most, 1, 'one loaded at a time');
 });
 
-test('a crossfade: the old photo stays under the new one until covered; nothing to announce', async () => {
+test('the die: a quarter turn of two faces, as deep as the tile is long that way; then a flat photo, alone', async () => {
   start(['a1', 'a2']);
   await pass(INTERVAL - 1);
   assert.deepEqual(loads, [], 'nothing loaded ahead of its turn');
   await pass(1);
-  const { children } = tiles[0].ph;
+  const { ph } = tiles[0];
   assert.deepEqual(
-    children.map(i => i.src),
+    ph.children.map(i => i.src),
     ['a1', 'a2'],
   );
-  assert.equal(children[1].alt, '');
-  assert.deepEqual(fades, [{ frames: [{ opacity: 0 }, { opacity: 1 }], duration: FADE }]);
-  await pass(FADE);
+  assert.equal(ph.children[1].alt, '', 'nothing to announce');
+  assert.ok(ph.classes.has('turning'));
+  await pass(DURATION);
   assert.deepEqual(
-    tiles[0].ph.children.map(i => i.src),
+    ph.children.map(i => i.src),
     ['a2'],
   );
-  await turns(1);
-  assert.deepEqual(shown(), ['a1'], 'the only tile that can change does, again');
+  assert.equal(ph.classes.size, 0);
+  await turns(40);
+  const ways = new Set();
+  for (let i = 0; i < turnsMade.length; i += 2) {
+    const [old, img] = turnsMade.slice(i, i + 2);
+    const [, axis, angle] = old.to.match(/rotate([XY])\((-?90)deg\)/);
+    const depth = axis === 'X' ? 60 : 100;
+    const face = a => `perspective(${depth * 6}px) translateZ(-${depth}px) rotate${axis}(${a}deg) translateZ(${depth}px)`;
+    assert.deepEqual([old.from, old.to, img.from, img.to], [face(0), face(+angle), face(-angle), face(0)]);
+    assert.deepEqual([old.duration, img.duration], [DURATION, DURATION]);
+    ways.add(axis + angle);
+  }
+  assert.equal(ways.size, 4, 'left, right, up and down');
 });
 
 test('no photo in two tiles at once', async () => {
