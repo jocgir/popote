@@ -246,11 +246,14 @@ export interface FilterGroup {
   name: string;
   subgroups: { id: string; name: string }[];
 }
-/** A category: a tag ('' for the recipes without one), how many recipes have it, and one of their photos. */
+/** A category: a tag ('' for the recipes without one), how many recipes have it, and some of their photos. */
 export interface Category {
   tag: string;
   count: number;
+  /** The photo of the latest changed recipe with one: what a page from before `photos` shows. */
   photo: string | null;
+  /** The main photos of a few of its recipes, picked at random at each request. Absent from an older API's answer. */
+  photos?: string[];
 }
 /** GET /api/home?filter=…: the signed-in home page. */
 export interface HomeView {

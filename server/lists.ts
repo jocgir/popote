@@ -16,11 +16,15 @@ import { drainLater, type Ctx } from './translations.ts';
 import { photoAddress } from './photos.ts';
 import type { Env } from './types.ts';
 
-/** Recipes per page of a list, by default and at most; names alone (names=1); the home page's recent row. */
+/**
+ * Recipes per page of a list, by default and at most; names alone (names=1); the home page's recent row; the photos its
+ * category tiles take turns showing.
+ */
 export const PAGE = 48,
   MAX_PAGE = 100,
   MAX_NAMES = 1000,
-  RECENT = 8;
+  RECENT = 8,
+  TILE_PHOTOS = 5;
 const inJson = 'IN (SELECT value FROM json_each(?))';
 const SHARED = '(SELECT COUNT(*) FROM recipe_shares s WHERE s.recipe_id=r.id) shared';
 
@@ -80,24 +84,32 @@ async function filters(env: Env, me: Account, at: Reach, lang: Lang): Promise<Fi
     .sort((a, b) => cmp(a.name, b.name));
 }
 
-/** GET /api/home?filter=…: the categories of what the filter shows, each with a count and a photo, and the latest. */
+/** GET /api/home?filter=…: the categories of what the filter shows, each with a count and a few photos, and the latest. */
 export async function homeView(env: Env, req: Request, lang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await account(env, req);
   const at = await reach(env, me);
   const filter = new URL(req.url).searchParams.get('filter');
   const { where, binds } = await scope(env, me, at, filter);
-  // Per tag (and '' for no tag): how many, and the photo of the latest changed recipe that has one (else none).
+  // Per tag (and '' for no tag): how many, the latest changed recipe that has a photo (else the latest; i=1), and a few
+  // of those that have one, at random (j), so the tiles differ from one visit to the next.
   const cats = (
     await env.DB.prepare(`WITH s AS (SELECT r.id, r.photo, r.updated FROM recipes r WHERE ${where}),
     t AS (SELECT COALESCE(rt.tag, '') tag, s.id, s.photo, s.updated FROM s LEFT JOIN recipe_tags rt ON rt.recipe_id=s.id),
-    k AS (SELECT tag, id, photo, COUNT(*) OVER (PARTITION BY tag) n, ROW_NUMBER() OVER (PARTITION BY tag ORDER BY photo>0 DESC, updated DESC, id) i FROM t)
-    SELECT tag, n, id, photo FROM k WHERE i=1`)
+    k AS (SELECT tag, id, photo, COUNT(*) OVER (PARTITION BY tag) n, ROW_NUMBER() OVER (PARTITION BY tag ORDER BY photo>0 DESC, updated DESC, id) i,
+      ROW_NUMBER() OVER (PARTITION BY tag ORDER BY photo>0 DESC, random()) j FROM t)
+    SELECT tag, n, id, photo, i, j FROM k WHERE i=1 OR (photo>0 AND j<=${TILE_PHOTOS}) ORDER BY j`)
       .bind(...binds)
-      .all<{ tag: string; n: number; id: string; photo: number }>()
+      .all<{ tag: string; n: number; id: string; photo: number; i: number; j: number }>()
   ).results;
   const cmp = new Intl.Collator(locale(lang)).compare;
   const categories: Category[] = cats
-    .map(c => ({ tag: c.tag, count: c.n, photo: photoAddress(c) }))
+    .filter(c => c.i === 1)
+    .map(c => ({
+      tag: c.tag,
+      count: c.n,
+      photo: photoAddress(c),
+      photos: cats.filter(x => x.tag === c.tag && x.photo && x.j <= TILE_PHOTOS).map(x => photoAddress(x)!),
+    }))
     .sort((a, b) => (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || cmp(a.tag, b.tag));
   const total =
     (

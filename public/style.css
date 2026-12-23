@@ -585,7 +585,10 @@ a.chip {
   place-items: center;
   color: var(--acc);
 }
+/* One over the other while a photo fades to the next (src/ui/rotate.ts). */
 .tile .ph img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -603,7 +606,8 @@ a.chip {
   position: absolute;
   inset: auto 0 0;
   padding: 28px 12px 10px;
-  background: linear-gradient(transparent, rgba(30, 15, 5, 0.78));
+  /* Dark enough from the name's first line (4.5:1) for a white photo. */
+  background: linear-gradient(transparent, rgba(30, 15, 5, 0.62) 28px, rgba(30, 15, 5, 0.8));
   display: flex;
   flex-direction: column;
 }
