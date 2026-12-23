@@ -911,6 +911,29 @@ a.chip {
   text-decoration: underline;
   cursor: pointer;
 }
+/* « Ingredients » and « Clear the ticks »: under it where the servings fit beside them, else beside it on the line they
+   leave free. Either way, no line of its own. */
+.ingh {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  width: min-content;
+}
+.ingh h2,
+.untick {
+  white-space: nowrap;
+}
+.untick {
+  font-size: 14px;
+  /* Easier to touch than it looks, without making the line higher. */
+  padding: 6px 0;
+  margin: -6px 0;
+}
+.untick[hidden] {
+  display: none;
+}
 .ings {
   list-style: none;
   padding: 0;
@@ -1401,6 +1424,7 @@ fieldset.share legend {
   .phth,
   details.danger,
   .srv .ib,
+  .untick,
   .ings input {
     display: none !important;
   }
@@ -1587,6 +1611,11 @@ progress {
 .pwa-bar {
   --pwa-bg: #2e1a0f;
   --pwa-fg: #fff;
+}
+/* Not at a bad moment: it waits while the recipe on screen has ticks, or a form something not saved (src/ui/unsaved.ts), and
+   shows once they are gone. */
+body:has(#app :is([data-ing]:checked, [data-step].done, [data-unsaved])) .pwa-update {
+  display: none;
 }
 /* Recipes in several languages: the version line, what is waiting, « Translate into … », the correction form. */
 .version {

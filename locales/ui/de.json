@@ -121,6 +121,8 @@
   "recipe.more": "Mehr Portionen",
   "recipe.scaledHint": "Mengen angepasst: Prüfe die Garzeiten und die Größe der Form.",
   "recipe.servingsReset": "Zurück zu {count} {n, plural, one {Portion} other {Portionen}}",
+  "recipe.untick": "Häkchen löschen",
+  "recipe.untickUndo": "Rückgängig",
   "recipe.noIngredients": "Keine Zutaten.",
   "recipe.steps": "Zubereitung",
   "recipe.noSteps": "Keine Schritte.",

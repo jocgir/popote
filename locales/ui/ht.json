@@ -121,6 +121,8 @@
   "recipe.more": "Plis pòsyon",
   "recipe.scaledHint": "Kantite yo ajiste: verifye tan kwit la ak gwosè moul la.",
   "recipe.servingsReset": "Retounen nan {count} {n, plural, one {pòsyon} other {pòsyon}}",
+  "recipe.untick": "Efase mak yo",
+  "recipe.untickUndo": "Anile",
   "recipe.noIngredients": "Pa gen engredyan.",
   "recipe.steps": "Preparasyon",
   "recipe.noSteps": "Pa gen etap.",

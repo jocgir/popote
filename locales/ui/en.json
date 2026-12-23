@@ -121,6 +121,8 @@
   "recipe.more": "More servings",
   "recipe.scaledHint": "Quantities adjusted: check the cooking times and the size of the pan.",
   "recipe.servingsReset": "Back to {count} {n, plural, one {serving} other {servings}}",
+  "recipe.untick": "Clear the ticks",
+  "recipe.untickUndo": "Undo",
   "recipe.noIngredients": "No ingredients.",
   "recipe.steps": "Method",
   "recipe.noSteps": "No steps.",

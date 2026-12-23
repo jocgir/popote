@@ -1,7 +1,7 @@
 // A recipe (#r=…): its photos, ingredients scaled to the servings chosen, steps, notes and source; who reads it and who
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
-// steps ticked off as they are done.
+// steps ticked off as they are done. The ticks and the servings chosen are kept on the device (src/ui/progress.ts).
 import type { Created, Recipe, SessionView, ShareGroup, TranslationState } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
@@ -19,6 +19,7 @@ import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
 import { openPhotos, photoHead } from './photoview.ts';
 import { onceRead, notRead } from './opened.ts';
+import { linesOf, onElsewhere, progressOf, readProgress, saveProgress, ticksOn, type Progress, type Ticks } from './progress.ts';
 import {
   placeNow,
   placeOf,
@@ -140,7 +141,7 @@ function versionLine(r: Recipe, signedIn: boolean): string {
 }
 
 /** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
-const ingredients = (lines: Ingredient[], factor: number, lang: Lang): string => {
+const ingredients = (lines: Ingredient[], factor: number, lang: Lang, ticked: Set<number>): string => {
   let n = 0;
   const render = (items: IngredientItem[]): string =>
     items
@@ -153,13 +154,13 @@ const ingredients = (lines: Ingredient[], factor: number, lang: Lang): string =>
               ? `<li class="choice"><ul>${it.options
                   .map((o, k) => (k ? `<li class="or">${esc(it.or[k - 1])}</li>` : '') + render(o))
                   .join('')}</ul></li>`
-              : `<li><label><input type="checkbox" data-ing="${n++}"> <span>${esc(it.measure && typeof it.measure !== 'string' ? formatIngredient(it.measure, factor, lang) : scaleLine(it.text, factor))}</span></label></li>`,
+              : `<li><label><input type="checkbox" data-ing="${n}"${ticked.has(n++) ? ' checked' : ''}> <span>${esc(it.measure && typeof it.measure !== 'string' ? formatIngredient(it.measure, factor, lang) : scaleLine(it.text, factor))}</span></label></li>`,
       )
       .join('');
   return render(ingredientItems(lines));
 };
 /** The steps, numbered; a heading starts a new section and its own numbering. */
-const steps = (lines: string[]): string => {
+const steps = (lines: string[], done: Set<number>): string => {
   let html = '',
     open = false,
     n = 0;
@@ -174,7 +175,7 @@ const steps = (lines: string[]): string => {
       html += '<ol class="steps">';
       open = true;
     }
-    html += `<li data-step="${n++}" tabindex="0">${esc(l)}</li>`;
+    html += `<li data-step="${n}"${done.has(n++) ? ' class="done"' : ''} tabindex="0">${esc(l)}</li>`;
   }
   return html + (open ? '</ol>' : '');
 };
@@ -208,10 +209,19 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && document.body.classList.contains('cook') && !wake) void cookMode(true);
 });
 
+/** The language its units are written in: its own; an older recipe's, the reader's. */
+const unitLang = (r: Recipe): Lang => r.lang ?? langOf(lang());
+/** What is ticked and the servings chosen, from what is kept (read from the device unless given). */
+const ticksOf = (r: Recipe, p: Progress | null = readProgress(r.id) ?? null): Ticks => {
+  const t = ticksOn(p, linesOf(r, unitLang(r)));
+  return r.servings && t.servings !== r.servings ? t : { ...t, servings: null };
+};
+
 /** The recipe page's content, before it is wired: also drawn beside the page while swiping to it (src/ui/browse.ts). */
-function recipeMain(r: Recipe, session: SessionView | null): string {
-  // Its units are written in its language; an older recipe's in the reader's.
-  const rlang: Lang = r.lang ?? langOf(lang());
+function recipeMain(r: Recipe, session: SessionView | null, t: Ticks = ticksOf(r)): string {
+  const rlang = unitLang(r),
+    servings = t.servings ?? r.servings,
+    factor = r.servings && servings ? servings / r.servings : 1;
   // Back to the list it was opened from, on the line of its tags (no line of its own).
   const back = backOf(r.id);
   const times = [
@@ -267,19 +277,20 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
     </div>
     <button class="btn exit" id="exit">${h('recipe.cookExit')}</button>
     <div class="rbody">
-      <section class="card ing"><div class="row between"><h2>${h('recipe.ingredients')}</h2>
+      <section class="card ing"><div class="row between"><div class="ingh"><h2>${h('recipe.ingredients')}</h2>
+        <button type="button" class="relink untick" id="untick"${t.ings.size || t.steps.size ? '' : ' hidden'}>${h('recipe.untick')}</button></div>
         ${
-          r.servings
+          servings
             ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
-          <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(r.servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: r.servings })}</small></label>
+          <label class="srvn"><input id="srv" type="text" inputmode="decimal" autocomplete="off" size="3" value="${esc(servingsText(servings))}" aria-label="${h('recipe.servings')}"> <small id="srvUnit">${h('recipe.servingsUnit', { n: servings })}</small></label>
           <button class="ib" data-srv="1" aria-label="${h('recipe.more')}">+</button></div>`
             : r.yield
               ? `<span class="hint">${esc(r.yield)}</span>`
               : ''
         }</div>
-        <p class="hint" id="scaled" hidden>${h('recipe.scaledHint')} <button type="button" class="relink" id="srvReset">${h('recipe.servingsReset', { n: r.servings || 0, count: servingsText(r.servings || 0) })}</button></p>
-        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, 1, rlang)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
-      <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
+        <p class="hint" id="scaled"${factor === 1 ? ' hidden' : ''}>${h('recipe.scaledHint')} <button type="button" class="relink" id="srvReset">${h('recipe.servingsReset', { n: r.servings || 0, count: servingsText(r.servings || 0) })}</button></p>
+        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, factor, rlang, t.ings)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
+      <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps, t.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
     </div>
     ${r.notes ? `<section class="card mt"><h2>${h('recipe.notes')}</h2><p>${rich(r.notes)}</p></section>` : ''}
     <section class="card mt meta">
@@ -337,9 +348,10 @@ function showPlace(nav: HTMLElement, p: Place, whole: boolean): void {
   }
 }
 
-/** The servings chosen on the recipe shown, and what unwires its keys and swipes. */
-let reading: { id: string; servings: number | null } | null = null;
-let unwire: () => void = () => {};
+/** The recipe shown and how far one is in it; and what unwires its keys and swipes, and the watch on what is kept. */
+let reading: { id: string; progress: Progress } | null = null;
+let unwire: () => void = () => {},
+  unwatch: () => void = () => {};
 /** The recipe is still the one the address asks for. */
 const isHere = (id: string): boolean => new URLSearchParams(location.hash.slice(1)).get('r') === id;
 
@@ -379,24 +391,19 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   // Skimming: the reader is already elsewhere.
   if (!isHere(id)) return;
   document.title = `${r.title} · ${tx('layout.appName')}`;
-  const was =
-    again && reading?.id === id
-      ? {
-          servings: r.servings ? reading.servings : null,
-          ings: $$<HTMLInputElement>('[data-ing]', $('main')).flatMap(c => (c.checked ? [c.dataset.ing] : [])),
-          steps: $$<HTMLElement>('[data-step].done', $('main')).map(li => li.dataset.step),
-        }
-      : null;
-  let servings = was?.servings ?? r.servings;
-  // Its units are written in its language; an older recipe's in the reader's.
-  const rlang: Lang = r.lang ?? langOf(lang());
+  // Drawn again in place: what the page shows, which the device may have refused to keep.
+  const ticks = again && reading?.id === id ? ticksOf(r, reading.progress) : ticksOf(r);
+  let servings = ticks.servings ?? r.servings;
+  const rlang = unitLang(r),
+    lines = linesOf(r, rlang);
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   unwire();
+  unwatch();
   arrive(
     how,
     () => $('main.recipe', app),
     () => {
-      app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
+      app.innerHTML = top(navLinks(session)) + recipeMain(r, session, ticks) + footer();
       const photo = $<HTMLImageElement>('.hero-ph', app);
       // Loaded beforehand: painted with the rest of the page, not a moment later.
       if (photo && inPlace(how)) photo.decoding = 'sync';
@@ -435,25 +442,71 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     unwire = wireBrowse($('main'), p, { prev: tx('recipe.prev'), next: tx('recipe.next') }, peek);
   });
 
+  // How far one is, as the page shows it: kept after each change.
+  const page = $('main', app);
+  const onPage = (): Ticks => ({
+    ings: new Set($$<HTMLInputElement>('[data-ing]:checked', page).map(c => Number(c.dataset.ing))),
+    steps: new Set($$<HTMLElement>('[data-step].done', page).map(li => Number(li.dataset.step))),
+    servings: servings === r.servings ? null : servings,
+  });
+  reading = { id: r.id, progress: progressOf(lines, ticks) };
+  const keep = (): void => {
+    reading = { id: r.id, progress: progressOf(lines, onPage()) };
+    saveProgress(r.id, reading.progress);
+  };
+  const showTicks = (t: Pick<Ticks, 'ings' | 'steps'>): void => {
+    for (const c of $$<HTMLInputElement>('[data-ing]', page)) c.checked = t.ings.has(Number(c.dataset.ing));
+    for (const li of $$<HTMLElement>('[data-step]', page)) li.classList.toggle('done', t.steps.has(Number(li.dataset.step)));
+  };
+  // « Clear the ticks », while there are some; just cleared, it takes them back, until the next one.
+  const untick = $('#untick', page);
+  let cleared: Ticks | null = null;
+  const showUntick = (): void => {
+    const t = onPage();
+    if (t.ings.size || t.steps.size) cleared = null;
+    untick.hidden = !cleared && !t.ings.size && !t.steps.size;
+    untick.textContent = tx(cleared ? 'recipe.untickUndo' : 'recipe.untick');
+  };
+  untick.onclick = () => {
+    const back = cleared;
+    cleared = back ? null : onPage();
+    showTicks(back ?? { ings: new Set(), steps: new Set() });
+    keep();
+    showUntick();
+  };
+  const ticked = (): void => {
+    keep();
+    showUntick();
+  };
+  const list = $('#ings', page);
+  if (list) list.onchange = ticked;
   // Servings: the ingredients follow, ticks kept.
-  reading = { id: r.id, servings };
-  const redrawIngredients = (): void => {
-    reading = { id: r.id, servings };
-    const list = $('#ings');
-    if (!list) return;
-    const ticked = new Set(
-      $$<HTMLInputElement>('[data-ing]', list)
-        .filter(c => c.checked)
-        .map(c => c.dataset.ing),
-    );
-    list.innerHTML = ingredients(r.ingredients, factor(), rlang);
-    for (const c of $$<HTMLInputElement>('[data-ing]', list)) c.checked = ticked.has(c.dataset.ing);
+  const showServings = (): void => {
+    if (list) list.innerHTML = ingredients(r.ingredients, factor(), rlang, onPage().ings);
     // The box is rewritten only when the change came from elsewhere, not under the fingers of someone typing in it.
     const box = $<HTMLInputElement>('#srv');
+    if (!box) return;
     if (document.activeElement !== box) box.value = servingsText(servings || 0);
     $('#srvUnit').textContent = tx('recipe.servingsUnit', { n: servings || 0 });
     $('#scaled').hidden = factor() === 1;
   };
+  const redrawIngredients = (): void => {
+    showServings();
+    keep();
+  };
+  // Ticked, or cleared, in another tab or while this page was away: it follows, rather than bring back what it had.
+  unwatch = onElsewhere(() => {
+    const kept = readProgress(r.id);
+    if (kept === undefined || !page.isConnected) return;
+    const t = ticksOf(r, kept);
+    if (servings !== (t.servings ?? r.servings)) {
+      servings = t.servings ?? r.servings;
+      showServings();
+    }
+    showTicks(t);
+    reading = { id: r.id, progress: progressOf(lines, t) };
+    showUntick();
+  });
   const reset = $('#srvReset');
   if (reset)
     reset.onclick = () => {
@@ -490,6 +543,7 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   // A step is ticked off by a click (or Enter / Space), to keep one's place.
   const tick = (li: HTMLElement): void => {
     li.classList.toggle('done');
+    ticked();
   };
   for (const li of $$<HTMLElement>('[data-step]')) {
     li.onclick = e => {
@@ -502,12 +556,7 @@ export async function viewRecipe(id: string, version: string | null = null, agai
       }
     };
   }
-  if (was) {
-    if (factor() !== 1) redrawIngredients();
-    for (const c of $$<HTMLInputElement>('[data-ing]', $('main'))) c.checked = was.ings.includes(c.dataset.ing);
-    for (const li of $$<HTMLElement>('[data-step]', $('main'))) li.classList.toggle('done', was.steps.includes(li.dataset.step));
-    $('#cook').setAttribute('aria-pressed', String(document.body.classList.contains('cook')));
-  }
+  if (again) $('#cook').setAttribute('aria-pressed', String(document.body.classList.contains('cook')));
   $('#cook').onclick = () => cookMode(!document.body.classList.contains('cook'));
   $('#exit').onclick = () => cookMode(false);
   $('#print').onclick = () => print();

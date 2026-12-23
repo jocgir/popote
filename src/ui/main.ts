@@ -22,6 +22,7 @@ import { known } from './session.ts';
 import { loadTags } from './tags.ts';
 import { viewRecipes, viewExplore, placeFrom } from './home.ts';
 import { viewRecipe } from './recipe.ts';
+import { forgetOld } from './progress.ts';
 import { arriving, inPlace } from './browse.ts';
 import { viewTranslation } from './translate.ts';
 import { viewEdit } from './edit.ts';
@@ -130,7 +131,9 @@ bindLangPickers(async l => {
 await useLang(lang());
 describe();
 // Installable: the service worker (dist/sw.js), the « new version » bar, the manifest and the home-screen name in the
-// page's language (Popote in French, Pie otherwise).
+// page's language (Popote in French, Pie otherwise). The bar waits while a recipe has ticks or a form is not saved: see
+// .pwa-update in style.css.
 const pwa = startPwa({ lang: lang(), name: tx('layout.appName'), classes: { button: 'btn sm', secondary: 'btn ghost sm' } });
 onLang(l => pwa.setLang(l, tx('layout.appName')));
+forgetOld();
 route();

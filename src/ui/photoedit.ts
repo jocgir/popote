@@ -33,7 +33,8 @@ export interface PhotoEditor {
   /** Sends what changed to a recipe just saved. What could not be sent is said; the rest is kept. */
   save(id: string): Promise<void>;
 }
-export function photoEditor(box: HTMLElement, had: string[]): PhotoEditor {
+/** `added` is called for each photo added (chosen, dropped or pasted). */
+export function photoEditor(box: HTMLElement, had: string[], added: () => void): PhotoEditor {
   let items: Item[] = had.map(a => ({ had: a }));
   /** Photos being made lighter: saving waits for them. */
   let adding: Promise<void> = Promise.resolve();
@@ -75,6 +76,7 @@ export function photoEditor(box: HTMLElement, had: string[]): PhotoEditor {
         try {
           const blob = await shrink(f);
           items.push({ blob, src: URL.createObjectURL(blob) });
+          added();
           draw();
         } catch (x) {
           // The browser's own errors are not for people to read.
@@ -96,6 +98,7 @@ export function photoEditor(box: HTMLElement, had: string[]): PhotoEditor {
     if (full()) return;
     const p: Item = { url };
     items.push(p);
+    added();
     draw();
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
