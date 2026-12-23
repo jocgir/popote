@@ -2,13 +2,13 @@
 // filter, the latest recipes, Explore. The lists save what they show (ids and titles in order, and for a paged list
 // how to load more); the recipe page offers the previous and next ones, going round from the last to the first. On a
 // touch screen, a swipe: the page follows the finger with the neighbour drawn beside it, as it will look. With a mouse,
-// ‹ › in the row of actions and the arrow keys; Home and End go to the list's first and last. Moving replaces the address, so « back » still returns to the list.
+// ‹ › at the page's top right and the arrow keys; Home and End go to the list's first and last. Then the new recipe takes
+// the other's place where it is, with a short fade. Moving replaces the address, so « back » still returns to the list.
 import type { ListNames, ListView, RecipeCard } from '../../shared/api.ts';
 import { api } from './api.ts';
 import { app, esc, toast } from './dom.ts';
 
 const KEY = 'popote.browse';
-const SLIDE = 'popote.slide';
 
 /** A list as it was shown: its recipes in order with their titles, and for a paged list (/api/recipes?…), the query and next cursor. */
 export interface Browse {
@@ -119,19 +119,29 @@ export async function lastOf(): Promise<string | null> {
   return b.ids.at(-1) ?? null;
 }
 
+/** The recipe's place in the saved list as it is loaded so far; null if not in it. */
+export function placeNow(id: string): Place | null {
+  const b = getBrowse();
+  return b && placeIn(b, id);
+}
+
 /** The recipe's place in the saved list, loading the list's next page when it is the last one loaded; null if not in it. */
 export async function placeOf(id: string): Promise<Place | null> {
   const b = getBrowse();
   if (!b) return null;
-  const i = b.ids.indexOf(id);
-  if (i < 0) return null;
-  if (i === b.ids.length - 1 && b.query && b.next) {
+  if (b.ids.at(-1) === id && b.query && b.next) {
     try {
       await loadNext(b);
     } catch {
       /* offline: the end of what is loaded */
     }
   }
+  return placeIn(b, id);
+}
+
+function placeIn(b: Browse, id: string): Place | null {
+  const i = b.ids.indexOf(id);
+  if (i < 0) return null;
   // Round from the last to the first and back, once the whole list is known (a paged list's end may not be loaded).
   const n = b.ids.length,
     whole = !b.next && n > 1;
@@ -147,27 +157,85 @@ export const placeText = (index: number, total: number | null): string => (total
 
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Opens a neighbour in place of this recipe: « back » returns to the list, not to each recipe seen. */
-export function openRecipe(id: string, from?: 'next' | 'prev' | 'shown'): void {
-  if (from)
-    try {
-      sessionStorage.setItem(SLIDE, from);
-    } catch {
-      /* no slide-in */
-    }
+/**
+ * How a recipe asked for from another one shows. A swipe: `shown`, its drawing is already in place, or `next` / `prev`,
+ * it slides in from that side (it could not be drawn beforehand). Keys, or ‹ ›: in place of the other, with a short
+ * `fade`, or at once (`cut`: going fast, or reduced motion; `held`: a key held down).
+ */
+export type Arrival = 'next' | 'prev' | 'shown' | 'fade' | 'cut' | 'held';
+/** Another recipe asked for within this time, in milliseconds, is going fast: no fade. */
+export const FAST = 500;
+/** Once a key held down stops, the time before the neighbours are fetched, in milliseconds. */
+const SETTLE = 300;
+
+let arrival: { id: string; how: Arrival } | null = null,
+  asked = 0;
+
+/**
+ * Opens a neighbour in place of this recipe: « back » returns to the list, not to each recipe seen. `by` says what
+ * asked for it: a swipe (its side, or `shown`), or a key or ‹ › (`press`, or `held` when the key is repeating).
+ */
+export function openRecipe(id: string, by: 'next' | 'prev' | 'shown' | 'press' | 'held'): void {
+  const fast = Date.now() - asked < FAST;
+  asked = Date.now();
+  arrival = { id, how: by !== 'press' ? by : fast || still() ? 'cut' : 'fade' };
   location.replace('#r=' + encodeURIComponent(id));
 }
 
-/** On a recipe page just opened by a swipe or ‹ ›, slides it in from the side it came from. */
-export function slideIn(root: HTMLElement): void {
-  let from: string | null = null;
-  try {
-    from = sessionStorage.getItem(SLIDE);
-    sessionStorage.removeItem(SLIDE);
-  } catch {
-    /* none */
-  }
-  if ((from === 'next' || from === 'prev') && !still()) root.classList.add(from === 'next' ? 'in-next' : 'in-prev');
+/** How the recipe being opened shows, if it was asked for from another one. Asked for another page: forgotten. */
+export function arriving(id: string | null): Arrival | null {
+  if (arrival?.id !== id) arrival = null;
+  return arrival?.how ?? null;
+}
+/** The recipe takes the other's place where it is (keys, ‹ ›): the page stays as it is until the new one is drawn. */
+export const inPlace = (how: Arrival | null): boolean => how === 'fade' || how === 'cut' || how === 'held';
+
+/**
+ * Draws a recipe page (`draw`) over the one shown, the way it was asked for: `root` gives the page's <main>. The
+ * keyboard's focus stays on ‹ or › if it was there.
+ */
+export function arrive(how: Arrival | null, root: () => HTMLElement | null, draw: () => void): void {
+  arrival = null;
+  const old = how === 'fade' ? root() : null,
+    at = old?.getBoundingClientRect().top ?? 0;
+  const focused = document.activeElement?.closest('.rnav button')?.id;
+  dissolved();
+  draw();
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  if (inPlace(how)) scrollTo(0, 0);
+  if (old) dissolve(old, at);
+  else if (how === 'next' || how === 'prev') if (!still()) root()?.classList.add(how === 'next' ? 'in-next' : 'in-prev');
+}
+
+let dissolved = (): void => {};
+/** The page just replaced, kept over the new one where it was while it fades out: no blank between the two. */
+function dissolve(old: HTMLElement, at: number): void {
+  const el = document.createElement('div');
+  el.className = 'was';
+  el.setAttribute('aria-hidden', 'true');
+  el.inert = true;
+  el.style.top = at + 'px';
+  old.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+  el.append(old);
+  document.body.append(el);
+  const timer = setTimeout(() => dissolved(), 400);
+  dissolved = () => {
+    clearTimeout(timer);
+    el.remove();
+    dissolved = () => {};
+  };
+  el.onanimationend = e => {
+    if (e.target === el) dissolved();
+  };
+}
+
+/**
+ * When to fetch a recipe's neighbours: now, or with a key held down once it stops, so that the recipes passed fetch
+ * none. False if the reader is then elsewhere (`here`).
+ */
+export async function settled(how: Arrival | null, here: () => boolean): Promise<boolean> {
+  if (how === 'held') await new Promise(r => setTimeout(r, SETTLE));
+  return here();
 }
 
 /**
@@ -185,8 +253,8 @@ export function wireBrowse(
   peek?: (id: string) => Promise<string | null>,
 ): () => void {
   const cooking = (): boolean => document.body.classList.contains('cook');
-  const go = (n: Near | null, side: 'next' | 'prev'): void => {
-    if (n && !cooking()) openRecipe(n.id, side);
+  const go = (id: string, e: KeyboardEvent): void => {
+    if (!cooking()) openRecipe(id, e.repeat ? 'held' : 'press');
   };
   const typing = (t: EventTarget | null): boolean =>
     t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable], dialog');
@@ -202,7 +270,7 @@ export function wireBrowse(
       if (left || busy() || typing(document.activeElement)) return;
       // This one after all (the rest of the list is gone): what the browser would have done.
       if (!id || id === p.id) scrollTo(0, document.documentElement.scrollHeight);
-      else openRecipe(id, 'next');
+      else openRecipe(id, 'press');
     } catch (e) {
       if (!left) toast((e as Error).message);
     } finally {
@@ -213,14 +281,14 @@ export function wireBrowse(
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e.target) || document.querySelector('dialog[open]')) return;
     if (e.key === 'ArrowLeft' && p.prev) {
       e.preventDefault();
-      go(p.prev, 'prev');
+      go(p.prev.id, e);
     } else if (e.key === 'ArrowRight' && p.next) {
       e.preventDefault();
-      go(p.next, 'next');
+      go(p.next.id, e);
     } else if (cooking()) return;
     else if (e.key === 'Home' && p.index > 1) {
       e.preventDefault();
-      openRecipe(p.first, 'prev');
+      go(p.first, e);
     }
     // Without a total, the list goes on after what is loaded.
     else if (e.key === 'End' && p.index !== p.total) {

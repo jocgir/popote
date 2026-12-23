@@ -19,7 +19,20 @@ import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
 import { openPhotos, photoHead } from './photoview.ts';
 import { onceRead, notRead } from './opened.ts';
-import { placeOf, placeText, wireBrowse, openRecipe, slideIn, backOf, goBack } from './browse.ts';
+import {
+  placeNow,
+  placeOf,
+  placeText,
+  wireBrowse,
+  openRecipe,
+  arriving,
+  arrive,
+  settled,
+  inPlace,
+  backOf,
+  goBack,
+  type Place,
+} from './browse.ts';
 
 /**
  * « Share », for the owner: whom the recipe is shared with, who may edit it, and whether it is public, the same choices
@@ -244,13 +257,13 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
   return `<main class="wrap recipe">
     <div class="rhead${r.photos.length ? '' : ' nophoto'}">
       ${photoHead(r.photos)}
-      <div><div class="bd">${back ? `<a class="tag back" href="#${esc(back.hash)}" data-back>‹ ${esc(back.label)}</a>` : ''}${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}</div>
+      <div><div class="bd">${back ? `<a class="tag back" href="#${esc(back.hash)}" data-back>‹ ${esc(back.label)}</a>` : ''}${badge(r)}${r.tags.map(t => `<a class="tag" href="#explore&q=${encodeURIComponent(tagLabel(t))}">${esc(tagLabel(t))}</a>`).join('')}<nav class="rnav" id="rnav" hidden aria-label="${h('recipe.browse')}"></nav></div>
       <h1>${esc(r.title)}</h1>
       ${r.summary ? `<p class="lead">${esc(r.summary)}</p>` : ''}
       <p class="by">${by}</p>
       ${versionLine(r, !!session?.email)}
       ${times ? `<p class="times">${times}</p>` : ''}
-      <div class="row acts">${actions}<nav class="rnav" id="rnav" hidden aria-label="${h('recipe.browse')}"></nav></div></div>
+      <div class="row acts">${actions}</div></div>
     </div>
     <button class="btn exit" id="exit">${h('recipe.cookExit')}</button>
     <div class="rbody">
@@ -279,6 +292,50 @@ function recipeMain(r: Recipe, session: SessionView | null): string {
 
 /** The previous and next recipes of the list, fetched while this one is read (src/ui/browse.ts). */
 const ahead = new Map<string, Promise<Recipe | null>>();
+/** Their main photos, loaded and decoded, kept until the next recipe is drawn. */
+let photosAhead: HTMLImageElement[] = [];
+/** Fetches a neighbour and its main photo, so that it shows in one go. */
+async function fetchAhead(id: string): Promise<Recipe | null> {
+  const x = await api<Recipe>('GET', '/recipes/' + encodeURIComponent(id)).catch(() => null);
+  if (x?.photos.length && ahead.has(id)) {
+    const img = new Image();
+    img.src = x.photos[0];
+    img.decode().catch(() => {});
+    photosAhead.push(img);
+  }
+  return x;
+}
+
+/**
+ * ‹ 3 / 24 ›, drawn with the page from what is known of the list, so that it never goes away between two recipes; the
+ * list's next page, if it takes one, comes after (placeOf, then `whole`), and a click waits for it.
+ */
+function browseButtons(id: string): void {
+  const nav = $('#rnav', app),
+    p = placeNow(id);
+  if (!p || (!p.prev && !p.next && p.total)) return;
+  const btn = (id: string, label: string, mark: string): string =>
+    `<button class="ib" id="${id}" aria-label="${esc(label)}">${mark}</button>`;
+  nav.innerHTML = btn('rprev', tx('recipe.prev'), '‹') + '<span></span>' + btn('rnext', tx('recipe.next'), '›');
+  showPlace(nav, p, false);
+  nav.hidden = false;
+  for (const side of ['prev', 'next'] as const)
+    $('#r' + side, nav).onclick = async () => {
+      const n = placeNow(id)?.[side] ?? (await placeOf(id))?.[side];
+      if (n && nav.isConnected && isHere(id)) openRecipe(n.id, 'press');
+    };
+}
+function showPlace(nav: HTMLElement, p: Place, whole: boolean): void {
+  $('span', nav).textContent = placeText(p.index, p.total);
+  for (const side of ['prev', 'next'] as const) {
+    const b = $('#r' + side, nav),
+      n = p[side],
+      label = tx(`recipe.${side}`);
+    b.title = n?.title ? `${label} : ${n.title}` : label;
+    // Not `disabled`, which would lose the keyboard's focus.
+    b.setAttribute('aria-disabled', String(!n && (whole || side === 'prev')));
+  }
+}
 
 /** The servings chosen on the recipe shown, and what unwires its keys and swipes. */
 let reading: { id: string; servings: number | null } | null = null;
@@ -299,12 +356,15 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   const path = '/recipes/' + encodeURIComponent(id) + (version ? '?v=' + encodeURIComponent(version) : '');
   // A neighbour fetched beforehand (below) is drawn at once: no empty page between two recipes.
   const early = version ? undefined : ahead.get(id);
+  // Its translation taking its place is not another recipe: none of this.
+  const how = again ? null : arriving(id);
   ahead.clear();
   try {
     r = (early && (await early)) || (await api<Recipe>('GET', path));
   } catch (e) {
     // Already elsewhere; or shown already, only its translation could not be fetched.
     if (!isHere(id) || again) return;
+    if (inPlace(how)) scrollTo(0, 0);
     // Not shared with this browser: logging in may be all it takes.
     if (e instanceof ApiError && e.status === 404 && session?.enabled && !session.email) {
       app.innerHTML =
@@ -332,13 +392,23 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   const rlang: Lang = r.lang ?? langOf(lang());
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   unwire();
-  app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
+  arrive(
+    how,
+    () => $('main.recipe', app),
+    () => {
+      app.innerHTML = top(navLinks(session)) + recipeMain(r, session) + footer();
+      const photo = $<HTMLImageElement>('.hero-ph', app);
+      // Loaded beforehand: painted with the rest of the page, not a moment later.
+      if (photo && inPlace(how)) photo.decoding = 'sync';
+      browseButtons(r.id);
+    },
+  );
+  photosAhead = [];
 
   for (const b of $$<HTMLButtonElement>('[data-photo]', $('main')))
     b.onclick = () => openPhotos(r.photos, Number(b.dataset.photo), r.title);
 
   // The previous and next recipes of the list it was opened from: buttons, arrow keys (Home and End for its first and last), swipes (src/ui/browse.ts).
-  slideIn($('main'));
   const backLink = $<HTMLAnchorElement>('[data-back]');
   if (backLink)
     backLink.onclick = e => {
@@ -348,32 +418,18 @@ export async function viewRecipe(id: string, version: string | null = null, agai
         goBack(b);
       }
     };
+  const nav = $('#rnav');
   void placeOf(r.id).then(p => {
-    const nav = $('#rnav');
-    if (!p || !nav || (!p.prev && !p.next) || !location.hash.includes(encodeURIComponent(r.id))) return;
-    const btn = (id: string, n: typeof p.prev, label: string, mark: string): string =>
-      `<button class="ib" id="${id}" ${n ? '' : 'disabled'} aria-label="${esc(label)}" title="${esc(n?.title ? `${label} : ${n.title}` : label)}">${mark}</button>`;
-    nav.innerHTML =
-      btn('rprev', p.prev, tx('recipe.prev'), '‹') +
-      `<span>${placeText(p.index, p.total)}</span>` +
-      btn('rnext', p.next, tx('recipe.next'), '›');
-    nav.hidden = false;
-    $('#rprev').onclick = () => {
-      if (p.prev) openRecipe(p.prev.id, 'prev');
-    };
-    $('#rnext').onclick = () => {
-      if (p.next) openRecipe(p.next.id, 'next');
-    };
+    if (!p || !nav.isConnected || (!p.prev && !p.next) || !isHere(r.id)) return;
+    showPlace(nav, p, true);
     // The neighbours fetched now, so the next one shows at once; on a touch screen, also drawn as they will look,
     // ready beside the page before the finger moves.
-    for (const n of [p.prev, p.next])
-      if (n && !ahead.has(n.id))
-        ahead.set(
-          n.id,
-          api<Recipe>('GET', '/recipes/' + encodeURIComponent(n.id)).catch(() => null),
-        );
+    const fetched = settled(how, () => nav.isConnected && isHere(r.id)).then(ok => {
+      if (ok) for (const n of [p.prev, p.next]) if (n && !ahead.has(n.id)) ahead.set(n.id, fetchAhead(n.id));
+    });
     const peek = async (id: string): Promise<string | null> => {
-      const x = await (ahead.get(id) ?? Promise.resolve(null));
+      await fetched;
+      const x = await ahead.get(id);
       return x ? recipeMain(x, session) : null;
     };
     unwire = wireBrowse($('main'), p, { prev: tx('recipe.prev'), next: tx('recipe.next') }, peek);
