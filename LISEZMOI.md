@@ -260,6 +260,12 @@ Aucune migration : l'écran utilise les tables de la base partagée telles quell
 1. Appliquer la migration 0008 **avant** de déployer (`npm run db:remote`) : elle ne fait qu'ajouter une table, dont la version déjà en ligne ne se sert pas. Sans elle, la nouvelle version ne peut pas ouvrir l'éditeur.
 2. Déployer (`npm run deploy`).
 
+## Déploiement automatique
+
+Chaque fusion dans `main` est déployée par GitHub Actions (la tâche `deploy` de `.github/workflows/tests.yml`) une fois les tests réussis. `npm run deploy` fonctionne toujours à la main. Le dépôt a besoin de ces secrets Actions : `CLOUDFLARE_API_TOKEN` (permissions : Cloudflare Pages Edit et D1 Read) et `CLOUDFLARE_ACCOUNT_ID`, plus `WRANGLER_TOML`, le contenu de votre `wrangler.toml` : après avoir modifié ce fichier, lancez `gh secret set WRANGLER_TOML < wrangler.toml`.
+
+Les migrations restent manuelles : une fusion qui en apporte une n’est pas déployée tant qu’elle n’est pas appliquée (`npm run db:remote`) ; relancez ensuite la tâche échouée.
+
 ## Contribuer
 
 Faites une copie (fork), une branche, puis ouvrez une PR. Avant de l'envoyer, `npm test`, `npm run typecheck` et `npm run lint` doivent passer. N'ajoutez jamais de vraies données (noms, recettes d'une famille, courriels) au dépôt, même pas dans les tests : `test/` n'utilise que des données inventées. Un nouveau texte reçoit une clé dans chaque catalogue de son côté (`locales/server/` ou `locales/ui/`), le français d'abord ; `npm test` dit ce qui manque.
