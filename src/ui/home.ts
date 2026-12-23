@@ -16,10 +16,11 @@ import { tagLabel } from './tags.ts';
 import { importLinks } from './importlinks.ts';
 import { setBrowse } from './browse.ts';
 import { wireSelect } from './select.ts';
+import { followTitles } from './titles.ts';
 import { locale } from 'descaps-common/i18n';
 
-const explore = async (q: string): Promise<ExploreView['recipes']> =>
-  (await api<ExploreView>('GET', '/explore' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''))).recipes;
+const explore = (q: string): Promise<ExploreView> =>
+  api<ExploreView>('GET', '/explore' + (q.trim() ? '?q=' + encodeURIComponent(q.trim()) : ''));
 
 function down(): void {
   app.innerHTML =
@@ -40,7 +41,8 @@ async function welcome(s: SessionView): Promise<void> {
     }</div><div class="art">${potArt()}</div></div>`;
   app.innerHTML =
     top(navLinks(s), hero) + `<main class="wrap"><h2>${h('home.latest')}</h2><div id="list" class="mt"></div></main>${footer()}`;
-  cardList($('#list'), await explore('').catch(() => []), { showAuthor: true, empty: tx('explore.empty'), search: explore });
+  const { recipes } = await explore('').catch((): ExploreView => ({ recipes: [] }));
+  cardList($('#list'), recipes, { showAuthor: true, empty: tx('explore.empty'), search: explore });
 }
 
 /** Explore: the public recipes, searched on the server. */
@@ -57,7 +59,8 @@ export async function viewExplore(q = ''): Promise<void> {
     `<main class="wrap"><div class="head"><h1>${h('explore.title')}</h1><p class="hint">${h('explore.hint')}</p></div>
     <div id="list" class="mt"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
   try {
-    cardList($('#list'), await explore(q), { showAuthor: true, empty: tx('explore.empty'), search: explore, q });
+    const { recipes, titles } = await explore(q);
+    cardList($('#list'), recipes, { showAuthor: true, empty: tx('explore.empty'), search: explore, q, titles });
   } catch (e) {
     fatal((e as Error).message, navLinks(s));
   }
@@ -178,6 +181,7 @@ async function home(s: SessionView, p: Place): Promise<void> {
     }`;
   // A recipe opened from the latest ones goes on to the next of them.
   setBrowse(v.recent);
+  if (v.titles) followTitles($('#recent'), () => v.recent).add(v.titles);
   wireSearch(p);
   wireSelecting(
     '#recent',
@@ -215,16 +219,21 @@ async function list(s: SessionView, p: Place): Promise<void> {
   // A recipe opened from this list goes on to the next of it, loading more pages as needed (src/ui/browse.ts).
   const shown = [...page.recipes];
   setBrowse(shown, { query, next: page.next });
+  const titles = followTitles($('#cards'), () => shown);
+  titles.add(page.titles);
   // The next page, added below: the server starts after the last one shown.
   let next = page.next;
   const more = $<HTMLButtonElement>('#more');
   const loadPage = async (limit?: number): Promise<void> => {
     if (!next) return;
     const n = await api<ListView>('GET', `/recipes?${query}&cursor=${encodeURIComponent(next)}${limit ? '&limit=' + limit : ''}`);
-    $('#cards').insertAdjacentHTML('beforeend', cards(n.recipes));
+    // A title translated since may have moved a recipe already shown further down the list: once is enough.
+    const added = n.recipes.filter(r => !shown.some(x => x.id === r.id));
+    $('#cards').insertAdjacentHTML('beforeend', cards(added));
     next = n.next;
-    shown.push(...n.recipes);
+    shown.push(...added);
     setBrowse(shown, { query, next });
+    titles.add(n.titles);
     more.hidden = !next;
   };
   more.onclick = async () => {

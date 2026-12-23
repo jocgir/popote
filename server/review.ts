@@ -10,7 +10,7 @@ import { json, now, parseIngredients, parseList } from './util.ts';
 import { needAccount } from './account.ts';
 import { reach } from './sharing.ts';
 import { knownTags } from './tags.ts';
-import { CARD_JOIN, TITLE } from './recipes.ts';
+import { CARD_JOIN, TITLE } from './titles.ts';
 import type { Env, RecipeRow } from './types.ts';
 
 /** Recipes read per request: the rules take some computing, and a request has little of it on the free plan. */

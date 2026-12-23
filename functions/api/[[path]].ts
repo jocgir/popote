@@ -32,7 +32,8 @@ import {
   retryTranslations,
   getReadingLangs,
   putReadingLangs,
-  drainLater,
+  openRecipe,
+  waitingTitles,
   type Ctx,
 } from '../../server/translations.ts';
 import type { Env, Body } from '../../server/types.ts';
@@ -59,12 +60,9 @@ const manage: Handler = (env, req, b, { gid }) =>
   manageRoute(env, req, gid, new URL(req.url).pathname.replace(/^\/api\/groups\/[^/]+\/manage/, ''), b);
 for (const m of ['GET', 'POST']) on(m, '/groups/:gid/manage(?:/.*)?', manage);
 
-on('GET', '/home', (env, req, b, p, lang, ctx) => {
-  drainLater(env, ctx);
-  return homeView(env, req, lang);
-});
-on('GET', '/recipes', (env, req, b, p, lang) => listView(env, req, lang));
-on('GET', '/explore', (env, req, b, p, lang) => exploreView(env, req, lang));
+on('GET', '/home', (env, req, b, p, lang, ctx) => homeView(env, req, lang, ctx));
+on('GET', '/recipes', (env, req, b, p, lang, ctx) => listView(env, req, lang, ctx));
+on('GET', '/explore', (env, req, b, p, lang, ctx) => exploreView(env, req, lang, ctx));
 // The categories' names in the page's language (server/tags.ts).
 on('GET', '/tags', (env, req, b, p, lang) => tagLabels(env, req, lang));
 // « Review categories » (server/review.ts); its actions are those of POST /recipes/bulk.
@@ -93,6 +91,8 @@ on('POST', '/import/links', (env, req, b) => importLinks(env, req, b));
 on('POST', '/import/sent', (env, req, b) => importSent(env, req, b));
 on('POST', '/import/one', (env, req, b, p, lang, ctx) => importOne(env, req, b, lang, ctx));
 // Recipes in several languages (server/translations.ts).
+on('POST', '/recipes/:id/opened', (env, req, b, { id }, lang, ctx) => openRecipe(env, req, id, lang, ctx));
+on('GET', '/titles', (env, req, b, p, lang, ctx) => waitingTitles(env, req, lang, ctx));
 on('POST', '/recipes/:id/translate', (env, req, b, { id }, lang, ctx) => askTranslation(env, req, id, b, ctx));
 on('GET', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => translationForm(env, req, id, lang));
 on('PUT', '/recipes/:id/translations/:lang', (env, req, b, { id, lang }) => saveCorrection(env, req, id, lang, b));

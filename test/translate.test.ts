@@ -17,6 +17,7 @@ import {
   enqueue,
   estimate,
   fakeTranslator,
+  prompt,
   readAnswer,
   reserve,
   saveTranslation,
@@ -24,9 +25,12 @@ import {
   textOf,
   today,
   work,
+  versionFor,
   type Translator,
 } from '../server/translate.ts';
+import { TITLES, TITLES_AGAIN, TITLES_SHARE, queueTitles, workTitles } from '../server/titles.ts';
 import { segments, sourceHash } from '../shared/translation.ts';
+import type { Lang } from 'descaps-common';
 import type { Env, RecipeRow } from '../server/types.ts';
 
 /** D1's calls over node:sqlite: prepare, bind, first, all, run. */
@@ -45,7 +49,12 @@ function d1(db: DatabaseSync): D1Database {
     }),
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
   });
-  return { prepare: (sql: string) => stmt(sql) } as unknown as D1Database;
+  return {
+    prepare: (sql: string) => stmt(sql),
+    batch: async (all: D1PreparedStatement[]) => {
+      for (const s of all) await s.run();
+    },
+  } as unknown as D1Database;
 }
 const DIR = new URL('../migrations/', import.meta.url);
 function setup(extra: Partial<Env> = {}): { env: Env; db: DatabaseSync } {
@@ -253,4 +262,187 @@ test('readAnswer: the model’s JSON, even wrapped', () => {
   assert.deepEqual(readAnswer({ t: ['a'] }), ['a']);
   assert.equal(readAnswer('Sorry.'), null);
   assert.equal(readAnswer('{"t": "a"}'), null);
+});
+
+// ---- What opening a recipe starts ----
+
+const recipeRow = (db: DatabaseSync, id: string): RecipeRow =>
+  db.prepare('SELECT * FROM recipes WHERE id=?').get(id) as unknown as RecipeRow;
+/** The translation opening the recipe starts, for a reader of a page in this language. */
+const starts = async (
+  { env, db }: { env: Env; db: DatabaseSync },
+  id: string,
+  page: Lang,
+  o: { reading?: Lang[]; asked?: Lang | 'original'; out?: boolean } = {},
+): Promise<unknown> => (await versionFor(env, recipeRow(db, id), page, o.reading ?? [], o.asked ?? null, !o.out)).view.auto;
+
+test('opening a recipe starts its translation into the page’s language: signed in only, reading languages respected', async () => {
+  const s = setup();
+  const id = recipe(s.db);
+  assert.deepEqual(await starts(s, id, 'es'), { lang: 'es', status: 'queued' });
+  assert.deepEqual(requests(s.db), [], 'reading it (or fetching it ahead) queues nothing by itself');
+  assert.equal(await starts(s, id, 'es', { out: true }), null, 'signed out: nothing, not even a French or English version');
+  assert.equal(await starts(s, id, 'en', { out: true }), null);
+  assert.equal(await starts(s, id, 'fr'), null, 'written in it');
+  assert.equal(await starts(s, id, 'es', { asked: 'original' }), null, 'a version asked for');
+  assert.equal(await starts(s, id, 'es', { asked: 'es' }), null);
+  assert.equal(await starts(s, id, 'es', { reading: ['fr'] }), null, 'written in a language they read');
+  assert.deepEqual(await starts(s, id, 'es', { reading: ['de'] }), { lang: 'es', status: 'queued' });
+  assert.deepEqual(await starts(s, id, 'en', { reading: ['fr'] }), { lang: 'en', status: 'queued' }, 'French and English: always');
+  await enqueue(s.env, id, 'en', PRIORITY.auto, null);
+  await drain(s.env);
+  assert.equal(await starts(s, id, 'es', { reading: ['en'] }), null, 'translated into a language they read');
+  assert.equal(await starts({ ...s, env: { DB: s.env.DB } }, id, 'es'), null, 'no translator here');
+});
+
+test('opening: the budget spent waits for tomorrow; a failure of the last day is not tried again; a stale one is', async () => {
+  const s = setup(),
+    { env, db } = s;
+  const id = recipe(db);
+  await reserve(env, DAILY_CAP);
+  assert.deepEqual(await starts(s, id, 'es'), { lang: 'es', status: 'tomorrow' });
+  db.exec('DELETE FROM translation_budget');
+  await enqueue(env, id, 'es', 0, 'a1');
+  db.exec("UPDATE translation_requests SET status='failed'");
+  assert.equal(await starts(s, id, 'es'), null, 'failed today');
+  assert.deepEqual(await starts(s, id, 'de'), { lang: 'de', status: 'queued' }, 'another language is another matter');
+  db.exec("UPDATE translation_requests SET updated='2000-01-01T00:00:00.000Z'");
+  assert.deepEqual(await starts(s, id, 'es'), { lang: 'es', status: 'queued' }, 'long ago');
+  await enqueue(env, id, 'es', 0, 'a1');
+  await drain(env);
+  assert.equal(await starts(s, id, 'es'), null, 'made');
+  db.prepare('UPDATE recipes SET title=? WHERE id=?').run('Soupe aux pois et au jambon', id);
+  assert.deepEqual(await starts(s, id, 'es'), { lang: 'es', status: 'queued' }, 'out of date');
+  await saveTranslation(env, id, 'es', textOf(recipeRow(db, id)), 'old', { human: 'a1' });
+  assert.equal(await starts(s, id, 'es'), null, 'someone’s translation is never made again');
+});
+
+// ---- Titles alone, for the lists ----
+
+const titles = (db: DatabaseSync): unknown[] =>
+  db
+    .prepare('SELECT recipe_id, lang, title, status, tries FROM title_translations ORDER BY rowid')
+    .all()
+    .map(r => Object.values(r));
+
+test('titles: many per call, after the recipes read and the French and English versions, before a batch', async () => {
+  const { env, db } = setup();
+  const ids = Array.from({ length: TITLES + 2 }, (_, k) => recipe(db, { title: `Soupe ${k}` }));
+  const calls: number[] = [];
+  await queueTitles(env, ids, 'es', []);
+  await queueTitles(env, ids, 'es', []);
+  assert.equal(titles(db).length, ids.length, 'queued once');
+  assert.deepEqual(requests(db), [], 'not among the recipes to translate');
+  await enqueue(env, ids[0], 'pt', PRIORITY.batch, 'a1');
+  await enqueue(env, ids[0], 'en', PRIORITY.auto, null);
+  await enqueue(env, ids[0], 'de', PRIORITY.reading, 'a1');
+  const done = (): string[] =>
+    db
+      .prepare("SELECT lang FROM translation_requests WHERE status='done' ORDER BY updated, id")
+      .all()
+      .map(r => String(r.lang));
+  const made = (): number => Number(db.prepare("SELECT COUNT(*) n FROM title_translations WHERE status='done'").get()!.n);
+  for (let k = 0; k < 5; k++) {
+    await drain(env, 1);
+    calls.push(made());
+  }
+  assert.deepEqual(calls, [0, 0, TITLES, TITLES + 2, TITLES + 2]);
+  assert.deepEqual(done().sort(), ['de', 'en', 'pt']);
+  assert.deepEqual(titles(db)[1], [ids[1], 'es', '[es] Soupe 1', 'done', 1]);
+  assert.equal(row(db, ids[1], 'es'), undefined, 'the recipe itself is not translated');
+  assert.deepEqual(await starts({ env, db }, ids[1], 'es'), { lang: 'es', status: 'queued' }, 'opening it still translates it');
+  assert.equal((await budget(env)).calls, 5, 'two calls for 42 titles');
+});
+
+test('titles: not for one readable already; a changed title is made again; one made needless is dropped', async () => {
+  const { env, db } = setup();
+  const [fr, es, en] = [recipe(db), recipe(db, { lang: 'es', title: 'Sopa' }), recipe(db, { title: 'Tarte' })];
+  await saveTranslation(env, en, 'en', { ...textOf(recipeRow(db, en)), title: 'Pie' }, 'h', { model: 'm' });
+  await queueTitles(env, [fr, es, en], 'es', ['en']);
+  assert.deepEqual(titles(db), [[fr, 'es', null, 'queued', 0]], 'neither written in it, nor translated into a language read');
+  await queueTitles(env, [fr], 'de', ['fr']);
+  assert.equal(titles(db).length, 1, 'written in a language read');
+  assert.equal(await workTitles(env, fakeTranslator), 'translated');
+  await queueTitles(env, [fr], 'es', []);
+  assert.deepEqual(titles(db), [[fr, 'es', '[es] Soupe aux pois', 'done', 1]], 'kept');
+  db.prepare('UPDATE recipes SET title=? WHERE id=?').run('Soupe aux lentilles', fr);
+  await queueTitles(env, [fr], 'es', []);
+  assert.deepEqual(titles(db), [[fr, 'es', null, 'queued', 0]], 'changed since');
+  // Translated in full before its turn: its title alone is not needed any more.
+  await saveTranslation(env, fr, 'es', textOf(recipeRow(db, fr)), 'h', { model: 'm' });
+  assert.equal(await workTitles(env, fakeTranslator), 'skipped');
+  assert.deepEqual(titles(db), []);
+  assert.equal((await budget(env)).calls, 1);
+});
+
+test('titles: an older recipe’s language is worked out first; each language apart', async () => {
+  const { env, db } = setup();
+  const old = recipe(db, { lang: null, title: 'Xyz', ingredients: '[]', steps: '[]' }),
+    english = recipe(db, { lang: 'en', title: 'Soup' });
+  await queueTitles(env, [old, english], 'es', []);
+  const asked: string[] = [];
+  const spy: Translator = {
+    model: 'fake',
+    translate: (s, f, t) => {
+      asked.push(`${f}>${t}:${s.map(x => x.text)}`);
+      return fakeTranslator.translate(s, f, t);
+    },
+  };
+  await workTitles(env, spy);
+  await workTitles(env, spy);
+  assert.deepEqual(asked, ['fr>es:Xyz', 'en>es:Soup']);
+  assert.equal(await workTitles(env, spy), null, 'none left');
+});
+
+test('titles stop at their part of the budget: the rest is for the recipes being read', async () => {
+  const { env, db } = setup();
+  const id = recipe(db);
+  await queueTitles(env, [id], 'es', []);
+  await reserve(env, DAILY_CAP * TITLES_SHARE);
+  assert.equal(await workTitles(env, fakeTranslator), null);
+  // Some room, but less than the call would take: given back as they were.
+  db.prepare('UPDATE translation_budget SET neurons=?').run(DAILY_CAP * TITLES_SHARE - 0.01);
+  assert.equal(await workTitles(env, fakeTranslator), null);
+  assert.deepEqual(titles(db), [[id, 'es', null, 'queued', 0]], 'waiting, no try counted');
+  await enqueue(env, id, 'de', PRIORITY.reading, 'a1');
+  assert.deepEqual(await drain(env, 3), ['translated'], 'a recipe still is');
+  assert.equal(titles(db).length, 1);
+});
+
+test('titles: an answer that does not fit is tried again in smaller batches, then given up for a day', async () => {
+  const { env, db } = setup();
+  const ids = Array.from({ length: TITLES_AGAIN + 1 }, (_, k) => recipe(db, { title: `Tarte ${k}` }));
+  await queueTitles(env, ids, 'es', []);
+  const sizes: number[] = [];
+  const short: Translator = {
+    model: 'fake',
+    translate: async s => {
+      sizes.push(s.length);
+      return { texts: s.slice(1).map(x => x.text), input: 10, output: 10 };
+    },
+  };
+  while (await workTitles(env, short));
+  assert.deepEqual(sizes, [TITLES_AGAIN + 1, TITLES_AGAIN, 1, TITLES_AGAIN, 1]);
+  assert.ok(titles(db).every(t => (t as unknown[])[3] === 'failed' && (t as unknown[])[2] === null));
+  await queueTitles(env, ids, 'es', []);
+  assert.equal(await workTitles(env, fakeTranslator), null, 'not queued again the same day');
+  db.exec("UPDATE title_translations SET updated='2000-01-01T00:00:00.000Z'");
+  await queueTitles(env, ids, 'es', []);
+  assert.equal(await workTitles(env, fakeTranslator), 'translated');
+  // One empty title among good ones: only that one is tried again.
+  const [a, b] = [recipe(db, { title: 'Un' }), recipe(db, { title: 'Deux' })];
+  await queueTitles(env, [a, b], 'es', []);
+  await workTitles(env, { model: 'fake', translate: async () => ({ texts: ['Uno', ' '], input: 1, output: 1 }) });
+  assert.deepEqual(titles(db).slice(-2), [
+    [a, 'es', 'Uno', 'done', 1],
+    [b, 'es', null, 'queued', 1],
+  ]);
+});
+
+test('titles have a prompt of their own, and what a batch should cost', () => {
+  const segs = Array.from({ length: TITLES }, () => ({ kind: 'title' as const, text: 'Tarte aux pommes et à l’érable' }));
+  assert.deepEqual(JSON.parse(prompt(segs, 'fr', 'es')[1].content).items[0], 'Tarte aux pommes et à l’érable');
+  const model = '@cf/google/gemma-4-26b-a4b-it';
+  const cost = estimate(model, segs, 'es');
+  assert.ok(cost > 10 && cost < 40, `${cost} neurons`);
 });

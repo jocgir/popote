@@ -17,7 +17,7 @@ import { MAX_SENT, checkRead, openPage } from './importer.ts';
 import { pageRecipe, sentRecipe, type SiteRecipe } from './extract.ts';
 import { samePage, sourceKey } from './links.ts';
 import { hasPhoto, webPhoto } from './photos.ts';
-import { CARD_JOIN, TITLE } from './recipes.ts';
+import { CARD_JOIN, TITLE } from './titles.ts';
 import type { Body, Env } from './types.ts';
 
 /** GET /api/sources */

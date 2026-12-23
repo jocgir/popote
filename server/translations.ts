@@ -2,7 +2,7 @@
 // translating all one's recipes into a language, « Waiting translations », and « My reading languages ». The work itself is in translate.ts.
 import { isLang, type Lang } from 'descaps-common';
 import type { BatchResult, ReadingLangs, TranslationEdit, TranslationState, WaitingTranslation, WaitingView } from '../shared/api.ts';
-import { applySegments, segments, sourceHash } from '../shared/translation.ts';
+import { AUTO_LANGS, applySegments, segments, sourceHash } from '../shared/translation.ts';
 import { json, fail, now, parseIngredients, parseList } from './util.ts';
 import { needAccount, type Account } from './account.ts';
 import { reach, readable, readRecipe, editableRecipe } from './sharing.ts';
@@ -19,7 +19,9 @@ import {
   stateOf,
   textOf,
   translationRow,
+  versionFor,
 } from './translate.ts';
+import { CARD_JOIN, TITLE, titlesView } from './titles.ts';
 import { nameTags } from './tags.ts';
 import type { Body, Env } from './types.ts';
 
@@ -52,6 +54,24 @@ export async function askTranslation(env: Env, req: Request, id: string, b: Body
     return json({ pending: out } satisfies { pending: TranslationState[] });
   }
   return json({ pending: await pending(env, r.id) } satisfies { pending: TranslationState[] });
+}
+
+/**
+ * POST /api/recipes/:id/opened: a signed-in reader has the recipe open (the page says so once it has been on screen a
+ * moment, src/ui/opened.ts). Its translation into the page's language is queued first, when it has none this reader can
+ * read, or the machine one they see is out of date (versionFor's `auto`). Answers what is on its way.
+ */
+export async function openRecipe(env: Env, req: Request, id: string, page: Lang, ctx?: Ctx): Promise<Response> {
+  const me = await needAccount(env, req);
+  const r = await readRecipe(env, id, me, await reach(env, me));
+  const { view } = await versionFor(env, r, page, await readingLangs(env, me.id), null, true);
+  if (view.auto) {
+    const { lang } = view.auto;
+    // French and English versions are everyone's: nobody asked for them (« Waiting translations »).
+    await enqueue(env, r.id, lang, PRIORITY.reading, AUTO_LANGS.includes(lang) ? null : me.id);
+    drainLater(env, ctx);
+  }
+  return json({ pending: view.auto ? await pending(env, r.id) : view.pending } satisfies { pending: TranslationState[] });
 }
 
 /** GET /api/recipes/:id/translations/:lang: a translation to correct, text by text beside the original's. */
@@ -157,8 +177,8 @@ interface WaitingRow {
 async function concerning(env: Env, me: Account, lang: Lang): Promise<WaitingRow[]> {
   const mine = await concerns(env, me);
   return (
-    await env.DB.prepare(`SELECT q.id, q.recipe_id, COALESCE(tr.title, r.title) title, q.lang, q.status, q.updated, q.error, q.priority, q.requested_by
-    FROM translation_requests q JOIN recipes r ON r.id=q.recipe_id LEFT JOIN recipe_translations tr ON tr.recipe_id=r.id AND tr.lang=?
+    await env.DB.prepare(`SELECT q.id, q.recipe_id, ${TITLE} title, q.lang, q.status, q.updated, q.error, q.priority, q.requested_by
+    FROM translation_requests q JOIN recipes r ON r.id=q.recipe_id ${CARD_JOIN}
     WHERE (${OPEN} OR (q.status='failed' AND q.updated > ?
         AND NOT EXISTS (SELECT 1 FROM translation_requests n WHERE n.recipe_id=q.recipe_id AND n.lang=q.lang AND n.id>q.id)
         AND NOT EXISTS (SELECT 1 FROM recipe_translations t WHERE t.recipe_id=q.recipe_id AND t.lang=q.lang AND t.origin='human')))
@@ -218,6 +238,13 @@ export async function retryTranslations(env: Env, req: Request, b: Body, lang: L
   const view = await waitingView(env, me, lang);
   if (failed.length) drainLater(env, ctx);
   return json(view satisfies WaitingView);
+}
+
+/** GET /api/titles?ids=…: the titles a list waits for (titles.ts). Like the lists, asking drains the queue. */
+export async function waitingTitles(env: Env, req: Request, lang: Lang, ctx?: Ctx): Promise<Response> {
+  const view = await titlesView(env, req, lang);
+  if (view.waiting.length && !view.tomorrow) drainLater(env, ctx);
+  return json(view);
 }
 
 /** GET /api/reading-langs: the languages I read besides the page's. */

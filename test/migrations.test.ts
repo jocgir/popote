@@ -163,3 +163,23 @@ test('0010: the photos already there are kept as they are; the app deployed befo
     [[3, 'r3']],
   );
 });
+
+test('0011: only adds a table; one title per recipe and language, gone with its recipe', () => {
+  const sql = readFileSync(new URL(files.find(f => f.startsWith('0011'))!, DIR), 'utf8').replace(/--.*$/gm, '');
+  assert.deepEqual(
+    sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g),
+    ['CREATE', 'CREATE'],
+    'the app already deployed is not affected',
+  );
+  const db = new DatabaseSync(':memory:');
+  for (const f of files) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}');
+    INSERT INTO title_translations (recipe_id, lang, source, updated) VALUES ('r1','es','Une','${t}')`);
+  assert.throws(
+    () => db.exec(`INSERT INTO title_translations (recipe_id, lang, source, updated) VALUES ('r1','es','Une','${t}')`),
+    /UNIQUE/,
+  );
+  db.exec("DELETE FROM recipes WHERE id='r1'");
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM title_translations').get()?.n, 0);
+});
