@@ -1686,6 +1686,9 @@ test('a page that describes no recipe, read from its text: said to the reader, o
   const pages = {
     '/article': text(''),
     '/deux': text('<h2>Soupe</h2><h3>Ingrédients</h3><ul><li>1 oignon</li><li>1 litre d’eau</li></ul>'),
+    '/mene': text(
+      '<a href="/mene">Ici</a><a href="/recettes/soupe-aux-pois">Soupe aux pois</a><a href="/recettes/tarte-aux-noix">Tarte aux noix</a>',
+    ),
     '/propos': '<html lang="fr"><h2>Ingrédients</h2><p>On en parle, sans recette.</p></html>',
   };
   const site = createServer((req, res) => {
@@ -1708,6 +1711,14 @@ test('a page that describes no recipe, read from its text: said to the reader, o
     const found = await ok('POST', '/import/links', { url: at + '/deux' }, SAM);
     assert.equal(found.article, false);
     assert.deepEqual(found.links, [{ url: at + '/deux', title: 'Galettes inventées', existing: null, fromText: true, several: true }]);
+    // It leads to other recipes: the form says how many, a bulk import lists them after it.
+    assert.equal(r.leads, undefined);
+    assert.equal((await ok('POST', '/import', { url: at + '/mene' }, SAM)).leads, 2);
+    assert.deepEqual((await ok('POST', '/import/links', { url: at + '/mene' }, SAM)).links, [
+      { url: at + '/mene', title: 'Galettes inventées', existing: null, fromText: true },
+      { url: at + '/recettes/soupe-aux-pois', title: 'Soupe aux pois', existing: null },
+      { url: at + '/recettes/tarte-aux-noix', title: 'Tarte aux noix', existing: null },
+    ]);
     const one = await ok('POST', '/import/one', { url: at + '/article' }, SAM);
     made.push(one.id);
     assert.deepEqual([one.title, one.existing, one.fromText], ['Galettes inventées', false, true]);

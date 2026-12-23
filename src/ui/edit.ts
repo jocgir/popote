@@ -14,7 +14,7 @@ import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
-import { fromText } from './fromtext.ts';
+import { fromText, leadsTo } from './fromtext.ts';
 import { bindSimilar, looksLike, similarButtons } from './similar.ts';
 import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 import { ingredientEditor } from './ingredients.ts';
@@ -176,7 +176,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     if (d.photoUrl) photos.imported(d.photoUrl);
     // Said above the form until it is saved: the rules may have missed or taken too much.
     const check = fromText(d);
-    $('#fromText').innerHTML = check ? `<p class="notice mt">${check}</p>` : '';
+    $('#fromText').innerHTML = check ? `<p class="notice mt">${check}</p>${leadsTo(d)}` : '';
     toast(tx('edit.imported'));
     $('#title').focus();
   };

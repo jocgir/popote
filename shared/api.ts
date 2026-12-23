@@ -308,6 +308,8 @@ export interface ImportedRecipe extends RecipeInput {
   fromText?: true;
   /** The page's text holds several recipes: this is the first one. */
   several?: true;
+  /** How many other recipes a page read from its text links to: a bulk import of its address lists them. */
+  leads?: number;
 }
 
 /** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,

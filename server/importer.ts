@@ -6,7 +6,7 @@
 //     ingredients call for (server/tags.ts).
 //   POST /api/import/links { url }, { urls } or { page, lines }: the recipes a bulk import offers (#bulk): the recipe
 //     links of an article that lists recipes (server/links.ts), following its next pages (at most MAX_PAGES), or the
-//     page itself when it is one recipe; or the addresses pasted, one per line; or the links a page showed in the
+//     page itself when it is one recipe (followed by those it leads to, when it was read from its text); or the addresses pasted, one per line; or the links a page showed in the
 //     person's browser, sent by the « Send to Popote » bookmarklet (read here, nothing fetched). Each says whether it
 //     is already in my book (same source address), or has the title of one of my recipes: ingredients are not known yet.
 //   POST /api/import/one { url, readers?, create? }: imports one of them, as it is: a recipe already in my book (same source
@@ -25,7 +25,7 @@ import { needAccount, type Account } from './account.ts';
 import { reach } from './sharing.ts';
 import { closeTitle, likeness, sameTitle } from './similar.ts';
 import { recipeFromHtml, sentRecipe, type SiteRecipe } from './extract.ts';
-import { readArticle, samePage, sentLinks, sourceKey, type FoundLink } from './links.ts';
+import { otherRecipes, readArticle, samePage, sentLinks, sourceKey, type FoundLink } from './links.ts';
 import { createRecipe } from './recipes.ts';
 import { importedTags } from './tags.ts';
 import type { Ctx } from './translations.ts';
@@ -77,7 +77,13 @@ export async function importRecipe(env: Env, req: Request, b: Body): Promise<Res
   const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
   const known = (await knownSources(env, me.id, [url])).get(url);
   const similar = known ? { ...known, known: true as const } : await similarRecipe(env, me, recipe);
-  return json({ ...recipe, tags: await importedTags(env, me, recipe), ...(similar ? { similar } : {}) } satisfies ImportedRecipe);
+  const leads = recipe.fromText ? otherRecipes(html, url).length : 0;
+  return json({
+    ...recipe,
+    tags: await importedTags(env, me, recipe),
+    ...(similar ? { similar } : {}),
+    ...(leads ? { leads } : {}),
+  } satisfies ImportedRecipe);
 }
 
 /** What the person is told of a recipe read from a page's text. */
@@ -224,6 +230,8 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
     const own = recipeFromHtml(html, url);
     if (own) {
       links = [{ url: sourceKey(url), title: own.title }];
+      // An article read from its text may lead to other recipes: they follow it.
+      if (own.fromText) links.push(...otherRecipes(html, url));
       alone = own;
     } else {
       ({ links, pages, listed } = await articleLinks(req, url, html));
@@ -240,14 +248,15 @@ export async function importLinks(env: Env, req: Request, b: Body): Promise<Resp
     links.map(l => l.url),
   );
   // A page read is compared whole; the others by their titles only, the same ones.
-  const mine = !alone && links.some(l => l.title) ? await editableTitles(env, me) : [];
+  const mine = links.slice(alone ? 1 : 0).some(l => l.title) ? await editableTitles(env, me) : [];
   const like = alone ? await similarRecipe(env, me, alone) : null;
-  const similar = (title: string | null): SimilarRecipe | null => like ?? ((title && mine.find(r => sameTitle(title, r.title))) || null);
+  const similar = (title: string | null): SimilarRecipe | null => (title && mine.find(r => sameTitle(title, r.title))) || null;
   return json({
-    links: links.map(l => {
+    links: links.map((l, i) => {
       const existing = known.get(l.url)?.id ?? null,
-        s = existing ? null : similar(l.title);
-      return { url: l.url, title: l.title, existing, ...(s ? { similar: s } : {}), ...(alone ? textMarks(alone) : {}) };
+        read = i === 0 ? alone : null,
+        s = existing ? null : read ? like : similar(l.title);
+      return { url: l.url, title: l.title, existing, ...(s ? { similar: s } : {}), ...(read ? textMarks(read) : {}) };
     }),
     article,
     truncated,

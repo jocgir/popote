@@ -2,7 +2,7 @@
 // appetizers »), and the address a recipe is known by (its source URL, the key that tells an import already done).
 // Also an article's next page, and the links a page showed in the person's browser (the « Send to Popote » bookmarklet).
 // Pure functions, with no network: server/importer.ts fetches the pages, test/links.test.ts checks them.
-import { plain } from './extract.ts';
+import { AFTER, INGREDIENTS, STEPS, plain } from './extract.ts';
 
 /** A recipe link found on a page: its address and, when the page says it, the recipe's name. */
 export interface FoundLink {
@@ -134,11 +134,28 @@ const clean = (s: string | null): string | null => {
 const visible = (html: string): string =>
   html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, '');
 
-/** What a page shows, in order, that names its recipes: a heading, or a link with its text. */
-type Piece = { heading: string | null } | { href: string | null; text: string | null };
+/** What a page shows, in order, that names its recipes: a heading, or a link with its text and its own name, if any. */
+type Piece = { heading: string | null } | { href: string | null; text: string | null; name?: string | null };
+
+/**
+ * The name a link gives itself: the heading it holds, else its first line (a card's title, without the date or the
+ * summary under it), else its title attribute, else its picture's description. A line that ends with that description
+ * (« Our column Apple Pie », of a picture of « Apple Pie ») is cut to it.
+ */
+function linkName(attrs: string, inner: string): string | null {
+  const text = (s: string): string[] =>
+    plain(s.replace(/<(?=(?:p|div|li|h[1-6])\b)/gi, '\n<'))
+      .split('\n')
+      .map(l => l.trim())
+      .filter(Boolean);
+  const alt = attr(inner.match(/<img\b([^>]*)>/i)?.[1] ?? '', 'alt');
+  const own = text(inner.match(/<(h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/i)?.[2] ?? '')[0] ?? text(inner)[0] ?? attr(attrs, 'title');
+  const name = clean(alt && (!own || own.endsWith(alt)) ? alt : (own ?? null));
+  return name && !generic(name) ? name : null;
+}
 
 /** The recipe links found so far, each once: `add` takes one, and says whether it is a recipe's. */
-function collector(pageUrl: string, max: number) {
+function collector(pageUrl: string, max: number, ownNames = false) {
   const page = sourceKey(pageUrl);
   const found = new Map<string, FoundLink>();
   const add = (raw: string | null, title: string | null, byText: boolean): boolean => {
@@ -158,14 +175,18 @@ function collector(pageUrl: string, max: number) {
   // A link's name is the heading just before it (a roundup's « Cranberry Brie Bites » above « Get the recipe from
   // Delish »), else its own text. The last heading counts until a link takes it: the next links (a second « Get the
   // recipe ») get none from it.
+  // A recipe's own « Ingredients » and « Method » headings name no other recipe. With ownNames (a page that is a recipe
+  // itself, beside links to others), a link's own name comes first: the heading above is often « Related articles ».
   let heading: string | null = null;
   const piece = (p: Piece): void => {
     if ('heading' in p) {
-      heading = p.heading;
+      const h = p.heading;
+      heading = h && !INGREDIENTS.test(h) && !STEPS.test(h) && !(ownNames && AFTER.test(h)) ? h : null;
       return;
     }
     const byText = !!p.text && RECIPE.test(p.text);
-    const title = heading ?? (p.text && !generic(p.text) ? p.text : null);
+    const own = p.name ?? (p.text && !generic(p.text) ? p.text : null);
+    const title = ownNames ? (own ?? heading) : (heading ?? own);
     if (add(p.href, title, byText)) heading = null;
   };
   return { add, piece, links: (): FoundLink[] => [...found.values()] };
@@ -177,8 +198,9 @@ function* pieces(html: string): Generator<Piece> {
     if (m[1]) {
       yield { heading: clean(plain(m[2])) };
       // A heading that is itself a link: the link has the heading's name.
-      for (const a of m[2].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) yield { href: hrefOf(a[1]), text: clean(plain(a[2])) };
-    } else yield { href: hrefOf(m[3]), text: clean(plain(m[4])) };
+      for (const a of m[2].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi))
+        yield { href: hrefOf(a[1]), text: clean(plain(a[2])), name: linkName(a[1], a[2]) };
+    } else yield { href: hrefOf(m[3]), text: clean(plain(m[4])), name: linkName(m[3], m[4]) };
   }
 }
 
@@ -221,6 +243,14 @@ export function readArticle(html: string, pageUrl: string, max = 300): ArticleLi
   }
   for (const p of pieces(html)) c.piece(p);
   return { links: c.links(), listed, next: nextPage(html, pageUrl) };
+}
+
+/** The other recipes a page leads to when it is a recipe itself, named by their own links; its next page is not looked for. */
+export function otherRecipes(html: string, pageUrl: string, max = 300): FoundLink[] {
+  const c = collector(pageUrl, max, true);
+  for (const p of pieces(html)) c.piece(p);
+  const here = samePage(pageUrl);
+  return c.links().filter(l => samePage(l.url) !== here);
 }
 
 /** The recipe links of a page that lists recipes, in the page's order, each once (readArticle's). */
