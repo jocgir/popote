@@ -15,6 +15,7 @@ import { top, footer } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { h, tx } from './lang.ts';
 import { bindSimilar, looksLike, similarButtons, undecided } from './similar.ts';
+import { fromText } from './fromtext.ts';
 import { bindSendHelp, sendHelp } from './sendhelp.ts';
 
 /** What was pasted, kept when the person comes back to change it. */
@@ -22,17 +23,17 @@ let pasted = '';
 
 /** Where the bookmarklet's links wait (for signing in, say) until the page reads them. */
 const SENT = 'popote.bulkSent';
-interface Sent {
-  page: string;
-  lines: string;
-}
-/** The bookmarklet's links in the address: kept aside, and the address made short again (before signing in, say). */
+type Sent = { page: string; lines: string } | { url: string };
+/** The bookmarklet's links in the address, or a page to look into (#bulk&url=…, from the form of a recipe that leads to
+ * others): kept aside, and the address made short again (before signing in, say). */
 function takeSent(): void {
   const q = new URLSearchParams(location.hash.slice(1));
   const lines = q.get('lines'),
-    page = q.get('page');
-  if (lines === null) return;
-  if (page) sessionStorage.setItem(SENT, JSON.stringify({ page, lines } satisfies Sent));
+    page = q.get('page'),
+    url = q.get('url');
+  if (lines === null && !url) return;
+  if (url) sessionStorage.setItem(SENT, JSON.stringify({ url } satisfies Sent));
+  else if (page && lines !== null) sessionStorage.setItem(SENT, JSON.stringify({ page, lines } satisfies Sent));
   history.replaceState(null, '', location.pathname + location.search + '#bulk');
 }
 
@@ -69,7 +70,10 @@ export async function viewBulk(): Promise<void> {
   $('#step').innerHTML = `<p class="hint" role="status">${h('bulk.finding')}</p>`;
   try {
     const sent = JSON.parse(raw) as Sent;
-    pick(s, await api<BulkLinks>('POST', '/import/links', { page: sent.page, lines: sent.lines }));
+    if ('url' in sent) pasted = sent.url;
+    const found = await api<BulkLinks>('POST', '/import/links', sent);
+    // The page's own recipe is in the form left open in the other tab: listed, but not ticked.
+    pick(s, found, 'url' in sent);
   } catch (x) {
     ask(s);
     $('#err').textContent = (x as Error).message;
@@ -127,14 +131,14 @@ function ask(s: SessionView): void {
 /** Where the recipes found come from, and when some may be missing, how to reach them. */
 function note(found: BulkLinks): string {
   if (found.sent) return `<p class="hint">${h('bulk.fromBrowser')}</p>`;
-  if (!found.article) return '';
+  if (!found.article) return found.links.length > 1 && found.links[0].fromText ? `<p class="hint">${h('bulk.leads')}</p>` : '';
   if (found.listed) return `<p class="hint">${h('bulk.listed', { n: found.links.length, listed: found.listed })}</p>${sendHelp(true)}`;
   if (found.pages && found.pages > 1) return `<p class="hint">${h('bulk.pages', { pages: found.pages })}</p>`;
   return `<p class="hint">${h('bulk.fromArticle')}</p>${sendHelp(false)}`;
 }
 
-/** The recipes found, to tick; whom to share them with; the go-ahead. */
-function pick(s: SessionView, found: BulkLinks): void {
+/** The recipes found, to tick (but the page's own, when it is in the form already); whom to share them with; the go-ahead. */
+function pick(s: SessionView, found: BulkLinks, inForm = false): void {
   const { links } = found;
   const groups = s.groups
     .map(
@@ -148,8 +152,11 @@ function pick(s: SessionView, found: BulkLinks): void {
     <div class="row mt"><button type="button" class="link" id="all">${h('bulk.all')}</button><button type="button" class="link" id="none">${h('bulk.none')}</button></div>
     <ul class="bulk">${links
       .map(
-        (l, i) => `<li><label class="chk"><input type="checkbox" data-i="${i}" ${l.existing || l.similar ? '' : 'checked'}>
-      <span>${esc(l.title || short(l.url))}<small>${esc(l.title ? site(l.url) : '')}${l.existing ? ` <b>${h('bulk.already')}</b>` : ''}</small>${l.similar ? `<small>${looksLike(l.similar)}</small>` : ''}</span></label></li>`,
+        (
+          l,
+          i,
+        ) => `<li><label class="chk"><input type="checkbox" data-i="${i}" ${l.existing || l.similar || (inForm && l.fromText) ? '' : 'checked'}>
+      <span>${esc(l.title || short(l.url))}<small>${esc(l.title ? site(l.url) : '')}${l.existing ? ` <b>${h('bulk.already')}</b>` : ''}</small>${l.similar ? `<small>${looksLike(l.similar)}</small>` : ''}${l.fromText ? `<small>${fromText(l)}</small>` : ''}</span></label></li>`,
       )
       .join('')}</ul>
     <fieldset class="share"><legend>${h('bulk.share')}</legend>
@@ -234,7 +241,7 @@ async function run(s: SessionView, chosen: BulkLink[], readers: Readers): Promis
             line(i, '=', 'same', open, r.title);
           } else {
             added++;
-            line(i, '✓', 'ok', open, r.title);
+            line(i, '✓', 'ok', open + (r.fromText ? ` · <b>${fromText(r)}</b>` : ''), r.title);
           }
         }
       } catch (x) {
@@ -289,7 +296,7 @@ function decide(): void {
         const r = await api<BulkImported>('POST', '/import/one', { url, readers: u.readers, create: true });
         if (r.similar) return;
         undecided.delete(url);
-        say.innerHTML = `✓ <a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>`;
+        say.innerHTML = `✓ <a href="#r=${encodeURIComponent(r.id)}">${h(r.existing ? 'bulk.already' : 'bulk.imported')}</a>${r.fromText ? ` · <b>${fromText(r)}</b>` : ''}`;
         $('.row', li).remove();
       } catch (x) {
         say.textContent = tx('bulk.failed', { reason: (x as Error).message });

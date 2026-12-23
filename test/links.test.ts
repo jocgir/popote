@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isRecipeUrl, nextPage, readArticle, recipeLinks, samePage, sentLinks, sourceKey } from '../server/links.ts';
+import { isRecipeUrl, nextPage, otherRecipes, readArticle, recipeLinks, samePage, sentLinks, sourceKey } from '../server/links.ts';
 
 const ARTICLE = 'https://magazine.example/food/g12345678/party-bites/';
 const fixture = readFileSync(new URL('./fixtures/roundup.html', import.meta.url), 'utf8');
@@ -134,6 +134,32 @@ test("the links a page showed in the browser, sent by the bookmarklet: filtered 
     { url: 'https://www.bakes.example/2023/11/soft-pretzel-bites/', title: 'Soft Pretzels' },
     { url: 'https://cooking.example/recipes/stuffed-mushrooms', title: 'Stuffed Mushrooms' },
   ]);
+});
+
+test('the other recipes a recipe page leads to: named by their own link or card, never by its « Preparation » heading', () => {
+  const page = 'https://journal.example/recettes/2026/galettes-inventees.php';
+  const card = (slug: string, sup: string, name: string): string => `<li><article>
+    <a class="visual" href="/recettes/2026/${slug}.php" title="${sup} ${name}"><div><picture><img src="x.jpg" alt="${name}"></picture></div></a>
+    <a href="/recettes/2026/${slug}.php"><span><span>${sup}</span> <span>${name}</span></span><p>Un résumé inventé.</p><div>Publié le 3 mars</div></a></article></li>`;
+  const html = `<h2>Galettes inventées</h2><h3>Ingrédients</h3><ul><li>1 œuf</li></ul><h3>Préparation</h3><ul><li>Cuire.</li></ul>
+    <a href="${page}#haut">Cette recette</a><aside><ul>${card('soupe-aux-pois', 'Chronique', 'Une soupe toute simple')}</ul></aside>
+    <h4>Articles similaires</h4><a href="/recettes/2026/tarte-aux-noix.php"><h5>Tarte aux noix</h5><p>Publié hier</p></a>
+    <a href="/recettes/2026/pain-de-seigle.php"><span>Chronique Le pain de seigle</span><div>Publié hier</div></a>
+    <a href="/recettes/2026/sans-nom-aucun.php"><i></i></a>`;
+  assert.deepEqual(
+    otherRecipes(html, page).map(l => [l.url.split('/').pop(), l.title]),
+    [
+      ['soupe-aux-pois.php', 'Une soupe toute simple'],
+      ['tarte-aux-noix.php', 'Tarte aux noix'],
+      ['pain-de-seigle.php', 'Chronique Le pain de seigle'],
+      ['sans-nom-aucun.php', null],
+    ],
+  );
+  // In a list of recipes too, that heading names nothing.
+  assert.deepEqual(
+    recipeLinks('<h3>Préparation</h3><a href="/recettes/soupe-aux-pois">Voir la recette</a>', page).map(l => l.title),
+    [null],
+  );
 });
 
 test('a recipe page, not a list of them', () => {
