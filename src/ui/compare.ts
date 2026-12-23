@@ -19,6 +19,7 @@ import { go } from './nav.ts';
 import { h, lang, tx } from './lang.ts';
 import { langName } from './translate.ts';
 import { bindSimilar, looksLike, similarButtons, undecided } from './similar.ts';
+import { fromText } from './fromtext.ts';
 import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 import { editSent } from './edit.ts';
 
@@ -186,6 +187,7 @@ export async function viewCompare(id: string, link: string | null = null): Promi
     };
     const texts = differs.includes('ingredients') || differs.includes('steps');
     box.innerHTML = `${differs.length ? `<p class="hint">${h('compare.hint')}</p>` : `<p class="lead">${h('compare.same')}</p>`}
+      ${source.fromText ? `<p class="hint">${fromText(source)}</p>` : ''}
       ${otherLang ? `<p class="hint">${h('compare.otherLang', { lang: langName(source.lang!) })}</p>` : ''}
       ${missing.length ? `<p class="hint">${h('compare.missing', { list: missing.map(k => tx(k === 'steps' ? 'edit.steps' : 'recipe.ingredients')).join(', ') })}</p>` : ''}
       ${texts ? `<p class="hint">${h('compare.legend')}</p>` : ''}

@@ -83,6 +83,8 @@ export interface RecipeCard {
   public: boolean;
   /** Shared with someone (a group, a family or a person). */
   shared: boolean;
+  /** In the list « Not shared with <group> »: shared with a sub-group or a person of that group. */
+  partly?: true;
   mine: boolean;
   /** In a list: the reader may change it (its owner, or one of its editors). */
   canEdit?: boolean;
@@ -240,6 +242,12 @@ export interface RecipeInput {
  * what Potluck calls a family), or the public ones of anyone (public, the only one without an account).
  */
 export type RecipeFilter = 'all' | 'mine' | 'public' | `g:${string}` | `s:${string}`;
+/**
+ * The « Sharing » choice of a list, among the account's own recipes only: none (only visible to me: not public, shared
+ * with nobody), private (not public, shared or not) or no:<group> (what the whole of one of my groups has not received,
+ * public or not).
+ */
+export type RecipeSharing = 'none' | 'private' | `no:${string}`;
 /** A group as a filter, with the sub-groups that recipes the account reads are shared with. */
 export interface FilterGroup {
   id: string;
@@ -267,7 +275,7 @@ export interface HomeView {
   /** The titles of the latest ones on their way into the page's language, if any. */
   titles?: TitlesView;
 }
-/** GET /api/recipes?filter=…&tag=…&q=…&sort=title|recent&cursor=…: one page of a list. */
+/** GET /api/recipes?filter=…&sharing=…&tag=…&q=…&sort=title|recent&cursor=…: one page of a list. */
 export interface ListView {
   recipes: RecipeCard[];
   /** The cursor of the next page, or null on the last one. */
@@ -304,6 +312,12 @@ export interface ImportedRecipe extends RecipeInput {
   photoUrl: string | null;
   sourceUrl: string;
   similar?: SimilarRecipe;
+  /** Read from the page's text, which describes no recipe: to check. */
+  fromText?: true;
+  /** The page's text holds several recipes: this is the first one. */
+  several?: true;
+  /** How many other recipes a page read from its text links to: a bulk import of its address lists them. */
+  leads?: number;
 }
 
 /** A recipe a bulk import offers: its address (as it is known: no #fragment, no tracking), its name when the page says it,
@@ -313,6 +327,9 @@ export interface BulkLink {
   title: string | null;
   existing: string | null;
   similar?: SimilarRecipe;
+  /** As in ImportedRecipe, when the page given is itself the recipe. */
+  fromText?: true;
+  several?: true;
 }
 /** POST /api/import/links: what a bulk import offers, at most LIMITS.bulk. */
 export interface BulkLinks {
@@ -334,7 +351,8 @@ export interface BulkLinks {
  * created, the one it looks like (similar).
  */
 export type BulkImported =
-  { id: string; title: string; existing: boolean; photo?: boolean; similar?: undefined } | { title: string; similar: SimilarRecipe };
+  | { id: string; title: string; existing: boolean; photo?: boolean; fromText?: true; several?: true; similar?: undefined }
+  | { title: string; similar: SimilarRecipe };
 
 /** POST /api/import/sent: my recipe that has the page sent as its source, to compare; else the recipe read on it. */
 export type SentRecipe = { existing: string } | { existing: null; recipe: ImportedRecipe };
@@ -361,6 +379,9 @@ export interface SourceRead {
   steps: string[];
   /** A photo that answers, is no logo or placeholder, and is not the one the recipe already has. */
   photoUrl: string | null;
+  /** As in ImportedRecipe. */
+  fromText?: true;
+  several?: true;
 }
 
 /** PUT and POST /api/recipes/:id/photo: the address of the photo added (or of the same one, already there). */

@@ -13,7 +13,7 @@ import { isLang, type Lang } from 'descaps-common';
 import { fail, json, safeUrl } from './util.ts';
 import { needAccount } from './account.ts';
 import { editableRecipe, ownRecipe } from './sharing.ts';
-import { MAX_SENT, checkRead, openPage } from './importer.ts';
+import { MAX_SENT, checkRead, openPage, textMarks } from './importer.ts';
 import { pageRecipe, sentRecipe, type SiteRecipe } from './extract.ts';
 import { samePage, sourceKey } from './links.ts';
 import { hasPhoto, webPhoto } from './photos.ts';
@@ -80,6 +80,7 @@ export async function readSource(env: Env, req: Request, id: string, b: Body): P
     ingredients: cleanIngredients(ingredients, lang ?? (isLang(r.lang) ? r.lang : 'fr'), LIMITS.ingredients, LIMITS.line),
     steps,
     photoUrl: photo && !(await hasPhoto(env, id, photo)) ? found.photoUrl : null,
+    ...textMarks(found),
   } satisfies SourceRead);
 }
 

@@ -105,6 +105,38 @@ export async function editableIds(env: Env, ids: string[], at: Reach): Promise<S
     ).results.map(x => x.recipe_id),
   );
 }
+/**
+ * Of all that someone's own recipes are shared with, the ids that still reach someone: a group, a sub-group or an active
+ * person. A share with one gone from Potluck stays in recipe_shares, but reaches nobody (as in shareViews).
+ */
+export async function liveTargets(env: Env, me: Account): Promise<string[]> {
+  if (!env.PL) return [];
+  const used = (
+    await env.DB.prepare('SELECT DISTINCT s.target FROM recipe_shares s JOIN recipes r ON r.id=s.recipe_id WHERE r.owner=?')
+      .bind(me.id)
+      .all<{ target: string }>()
+  ).results.map(s => s.target);
+  if (!used.length) return [];
+  const among = 'IN (SELECT value FROM json_each(?1))';
+  return (
+    await env.PL.prepare(`SELECT id FROM groups WHERE id ${among} UNION SELECT id FROM families WHERE id ${among}
+    UNION SELECT id FROM members WHERE active=1 AND id ${among}`)
+      .bind(JSON.stringify(used))
+      .all<{ id: string }>()
+  ).results.map(x => x.id);
+}
+/** Of these recipes, those shared with a sub-group or a person of this group, among the targets given (liveTargets). */
+export async function partlyShared(env: Env, ids: string[], group: string, live: string[]): Promise<Set<string>> {
+  if (!ids.length || !live.length) return new Set();
+  return new Set(
+    (
+      await env.DB.prepare(`SELECT DISTINCT recipe_id FROM recipe_shares WHERE recipe_id ${inJson} AND group_id=? AND kind<>'group'
+      AND target ${inJson}`)
+        .bind(JSON.stringify(ids), group, JSON.stringify(live))
+        .all<{ recipe_id: string }>()
+    ).results.map(x => x.recipe_id),
+  );
+}
 /** A recipe I may edit, or a refusal: 404 if I may not even read it, else 403. */
 export async function editableRecipe(env: Env, id: string, me: Account): Promise<{ r: RecipeRow; owner: boolean; at: Reach }> {
   const at = await reach(env, me);

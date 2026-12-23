@@ -3,7 +3,7 @@
 //   #explore[&q=…] public recipes
 //   #r=…[&v=<lang>|original] a recipe, in a version · #tr=…&l=<lang> correcting its translation
 //   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
-//   #bulk importing many recipes from the web
+//   #bulk[&url=<page>] importing many recipes from the web, those a page leads to
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 //   #translations « Waiting translations »
 //   #review « Review categories »

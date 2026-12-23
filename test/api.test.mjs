@@ -564,6 +564,97 @@ test('the home page and the lists: filters, categories with a count and a photo,
   assert.equal((await ok('GET', '/home?filter=mine', null, ZOE)).total, 0);
 });
 
+test('« Sharing »: one’s own recipes only visible to oneself, not public, or not shared with a group', async () => {
+  // Jules is in two groups, PG (Tremblay) and AUTRE (Bureau).
+  const mk = (body, who = JULES) => ok('POST', '/recipes', { tags: 'partage', ...body }, who).then(r => r.id);
+  const made = [
+    { title: 'P01 seule' },
+    { title: 'P02 publique', public: true },
+    { title: 'P03 groupe', readers: [group('PG')] },
+    { title: 'P04 groupe modifie', editors: [group('PG')] },
+    { title: 'P05 sous-groupe', readers: [family('f-gagnon')] },
+    { title: 'P06 personne modifie', editors: [person('m-fan')], tags: 'partage, soupe' },
+    { title: 'P07 bureau', readers: [group('AUTRE')] },
+    { title: 'P08 publique et groupe', public: true, readers: [group('PG')] },
+    { title: 'P09 publique et personne', public: true, readers: [person('m-max')] },
+    { title: 'P10 les deux groupes', readers: [group('PG'), group('AUTRE')] },
+    { title: 'P11 partie', readers: [person('m-zoe')] },
+  ];
+  const ids = [];
+  for (const m of made) ids.push(await mk(m));
+  const hers = await mk({ title: 'P99 de Fanny', readers: [person('m-jules')], editors: [person('m-jules')] }, FANNY);
+  const short = rs => rs.map(r => r.title.slice(0, 3)).join(' ');
+  const shows = async (sharing, qs = 'tag=partage', who = JULES) => short(await list(who, `filter=mine&sharing=${sharing}&${qs}`));
+
+  assert.equal(await shows('none'), 'P01');
+  assert.equal(await shows('private'), 'P01 P03 P04 P05 P06 P07 P10 P11');
+  assert.equal(await shows('no:PG'), 'P01 P02 P05 P06 P07 P09 P11', 'public or not; shared for editing counts');
+  assert.equal(await shows('no:AUTRE'), 'P01 P02 P03 P04 P05 P06 P08 P09 P11');
+  assert.equal(await shows('no:PG', 'tag=partage', FANNY), 'P99', 'each reader, their own only');
+  assert.equal(short(await list(JULES, 'sharing=none&tag=partage')), 'P01', 'without a filter, or with all: mine');
+  assert.equal(short(await list(JULES, 'filter=all&sharing=none&tag=partage')), 'P01');
+
+  // Shared with a part of that group only: said on the card, in that list alone.
+  const partly = async sharing => short((await list(JULES, `filter=mine&sharing=${sharing}&tag=partage`)).filter(r => r.partly));
+  assert.equal(await partly('no:PG'), 'P05 P06 P09 P11');
+  assert.equal(await partly('no:AUTRE'), '');
+  assert.equal(await partly('private'), '');
+
+  // With a category, a search, the sort and the pages (names alone too).
+  assert.equal(await shows('no:PG', 'tag=soupe&q=P0'), 'P06');
+  assert.equal(await shows('no:PG', 'q=publique'), 'P02 P09');
+  assert.equal(await shows('private', 'q=publique'), '');
+  for (const sort of ['title', 'recent'])
+    for (const names of ['', '&names=1']) {
+      const got = [];
+      let cursor = '';
+      do {
+        const p = await ok('GET', `/recipes?filter=mine&sharing=no:PG&tag=partage&sort=${sort}&limit=3${names}${cursor}`, null, JULES);
+        got.push(...p.recipes);
+        cursor = p.next && '&cursor=' + encodeURIComponent(p.next);
+      } while (cursor);
+      assert.equal(short(got.sort((a, b) => (a.title < b.title ? -1 : 1))), 'P01 P02 P05 P06 P07 P09 P11', sort + names);
+      assert.equal(got.length, 7, 'each one once');
+    }
+
+  // Access: an account, one of its own groups, a choice that exists, and a filter it goes with.
+  for (const s of ['none', 'private', 'no:PG']) assert.equal((await api('GET', '/recipes?sharing=' + s)).status, 401, s);
+  assert.equal((await api('GET', '/recipes?filter=public&sharing=none')).status, 401);
+  for (const [who, qs] of [
+    [FANNY, 'sharing=no:AUTRE'],
+    [SAM, 'sharing=no:PG'],
+    [JULES, 'sharing=no:nope'],
+    [JULES, 'sharing=no:'],
+    [JULES, 'sharing=no:f-gagnon'],
+    [JULES, 'sharing=everything'],
+    [JULES, 'filter=public&sharing=none'],
+    [JULES, 'filter=g:PG&sharing=no:PG'],
+  ]) {
+    const r = await api('GET', '/recipes?' + qs, null, who);
+    assert.deepEqual([r.status, r.body.code], [400, 'list.badFilter'], qs);
+  }
+
+  // Someone gone from Potluck: a share that reaches nobody is not one; it counts again if they come back.
+  potluck("UPDATE members SET active=0 WHERE id='m-zoe'");
+  const alone = await list(JULES, 'filter=mine&sharing=none&tag=partage');
+  assert.deepEqual([short(alone), alone.map(r => r.shared)], ['P01 P11', [false, false]]);
+  assert.equal(await partly('no:PG'), 'P05 P06 P09');
+  potluck("UPDATE members SET active=1 WHERE id='m-zoe'");
+  assert.equal(await shows('none'), 'P01');
+
+  // What the page does: all that is not shared with the group, selected and shared with it, leaves the list.
+  const rest = (await list(JULES, 'filter=mine&sharing=no:PG&tag=partage')).map(r => r.id);
+  const some = await ok('POST', '/recipes/bulk', { ids: rest.slice(0, 2), action: 'share', readers: [group('PG')] }, JULES);
+  assert.deepEqual(some.done, rest.slice(0, 2));
+  assert.equal(await shows('no:PG'), 'P05 P06 P07 P09 P11');
+  await ok('POST', '/recipes/bulk', { ids: rest.slice(2), action: 'share', readers: [group('PG')] }, JULES);
+  assert.equal(await shows('no:PG'), '');
+  assert.equal(await shows('none'), '');
+
+  for (const id of ids) await ok('DELETE', '/recipes/' + id, null, JULES);
+  await ok('DELETE', '/recipes/' + hers, null, FANNY);
+});
+
 const PNG = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201e2b5b1a20000000049454e44ae426082',
   'hex',
@@ -1675,6 +1766,59 @@ test('a recipe one has without its source is recognized, proposed, and linked on
   } finally {
     site.close();
     for (const [id, who] of made) await api('DELETE', '/recipes/' + id, null, who);
+  }
+});
+
+test('a page that describes no recipe, read from its text: said to the reader, one at a time, in bulk and compared', async () => {
+  const text = more => `<html lang="fr"><head><meta property="og:site_name" content="Le Journal"></head><body><h1>Un article d’hiver</h1>
+    <h2>Galettes inventées</h2><p>Préparation : 20 minutes<br>Rendement : 12 galettes</p>
+    <h3>Ingrédients pour la pâte</h3><ul><li>250 ml de farine</li><li>1 œuf</li></ul>
+    <h3>Préparation</h3><ul><li>1. Mélanger la farine et l’œuf.</li><li>2. Cuire au four.</li></ul>${more}</body></html>`;
+  const pages = {
+    '/article': text(''),
+    '/deux': text('<h2>Soupe</h2><h3>Ingrédients</h3><ul><li>1 oignon</li><li>1 litre d’eau</li></ul>'),
+    '/mene': text(
+      '<a href="/mene">Ici</a><a href="/recettes/soupe-aux-pois">Soupe aux pois</a><a href="/recettes/tarte-aux-noix">Tarte aux noix</a>',
+    ),
+    '/propos': '<html lang="fr"><h2>Ingrédients</h2><p>On en parle, sans recette.</p></html>',
+  };
+  const site = createServer((req, res) => {
+    const html = pages[req.url];
+    res.writeHead(html ? 200 : 404, { 'content-type': 'text/html' }).end(html ?? '');
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${site.address().port}`,
+    made = [];
+  try {
+    const r = await ok('POST', '/import', { url: at + '/article' }, SAM);
+    assert.deepEqual([r.title, r.prep, r.servings, r.sourceUrl], ['Galettes inventées', 20, 12, at + '/article']);
+    assert.deepEqual(r.ingredients, ['Pâte :', '250 ml de farine', '1 œuf']);
+    assert.deepEqual(r.steps, ['Mélanger la farine et l’œuf.', 'Cuire au four.']);
+    assert.deepEqual([r.fromText, r.several], [true, undefined]);
+    assert.equal((await ok('POST', '/import', { url: at + '/deux' }, SAM)).several, true);
+    assert.equal((await api('POST', '/import', { url: at + '/propos' }, SAM)).body.code, 'import.noRecipe');
+
+    // In bulk: the page is the recipe offered, marked before and after.
+    const found = await ok('POST', '/import/links', { url: at + '/deux' }, SAM);
+    assert.equal(found.article, false);
+    assert.deepEqual(found.links, [{ url: at + '/deux', title: 'Galettes inventées', existing: null, fromText: true, several: true }]);
+    // It leads to other recipes: the form says how many, a bulk import lists them after it.
+    assert.equal(r.leads, undefined);
+    assert.equal((await ok('POST', '/import', { url: at + '/mene' }, SAM)).leads, 2);
+    assert.deepEqual((await ok('POST', '/import/links', { url: at + '/mene' }, SAM)).links, [
+      { url: at + '/mene', title: 'Galettes inventées', existing: null, fromText: true },
+      { url: at + '/recettes/soupe-aux-pois', title: 'Soupe aux pois', existing: null },
+      { url: at + '/recettes/tarte-aux-noix', title: 'Tarte aux noix', existing: null },
+    ]);
+    const one = await ok('POST', '/import/one', { url: at + '/article' }, SAM);
+    made.push(one.id);
+    assert.deepEqual([one.title, one.existing, one.fromText], ['Galettes inventées', false, true]);
+
+    const source = await ok('POST', `/recipes/${one.id}/source`, {}, SAM);
+    assert.deepEqual([source.fromText, source.prep, source.steps.length], [true, 20, 2]);
+  } finally {
+    site.close();
+    for (const id of made) await api('DELETE', '/recipes/' + id, null, SAM);
   }
 });
 

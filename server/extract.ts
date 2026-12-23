@@ -1,12 +1,14 @@
 // Reading a recipe on a web page. Most recipe sites describe their recipe for search engines, in schema.org's
 // Recipe vocabulary (JSON-LD in a <script type="application/ld+json">): its name, ingredients, steps, yield, times,
 // photo. Some leave the ingredients and steps out of it: they are then read from the text the page shows, under its
-// « Ingredients » and « Method » headings. Pure functions, with no network: server/importer.ts fetches the page (or
+// « Ingredients » and « Method » headings. A page with no Recipe at all (a newspaper's article, a simple blog) is read
+// from its text alone (server/pagetext.ts). Pure functions, with no network: server/importer.ts fetches the page (or
 // takes what the « Send to Popote » bookmarklet sent of it), test/extract.test.ts checks them.
 import type { ImportedRecipe } from '../shared/api.ts';
 import { isLang, type Lang } from 'descaps-common';
 import { LIMITS, cleanLines, cleanSteps, isHeading } from '../shared/recipe.ts';
 import { servingsOf } from '../shared/quantity.ts';
+import { textRecipe } from './pagetext.ts';
 
 /** A recipe as its page gives it. */
 export type SiteRecipe = ImportedRecipe & { tags: string[] };
@@ -195,10 +197,10 @@ const tagsOf = (r: Obj): string[] =>
   ].slice(0, 50);
 
 /** The headings a recipe's ingredients and steps are shown under, in the app's languages; then those that end them. */
-const INGREDIENTS = /^(?:(?:les|the|los|gli)\s+)?(?:ingr[ée]di[ea]nt|zutaten|engredyan|ингредиент|材料|食材|재료|सामग्री)/i;
-const STEPS =
+export const INGREDIENTS = /^(?:(?:les|the|los|gli)\s+)?(?:ingr[ée]di[ea]nt|zutaten|engredyan|ингредиент|材料|食材|재료|सामग्री)/i;
+export const STEPS =
   /^(?:(?:la|the)\s+)?(?:pr[ée]paration|[ée]tapes|m[ée]thode?\b|instructions?|directions?|steps|preparaci[óo]n|elaboraci[óo]n|instrucciones|pasos|modo de prepar|preparo|zubereitung|anleitung|preparazione|procedimento|(?:способ )?приготовлени|作り方|手順|做法|步骤|만드는|조리|विधि|preparasyon)/i;
-const AFTER =
+export const AFTER =
   /^(?:cat[ée]gor|mots[- ]cl|tags?\b|keywords|notes?\b|comment|nutrition|valeurs?\b|partage|share|astuce|conseil|tips?\b|related|plus de|more\b|vous aimer|you may|à découvrir)/i;
 
 /**
@@ -289,6 +291,43 @@ function siteRecipe(r: Obj | null, pageUrl: string, page: PageAround): SiteRecip
 /** Enough of a recipe to import: a name, and ingredients or steps. */
 const whole = (r: SiteRecipe): SiteRecipe | null => (r.title && (r.ingredients?.length || r.steps?.length) ? r : null);
 
+/** A page's title without its site's name (« Muffins | Le Journal »). */
+function ownTitle(title: string, site: string, pageUrl: string): string {
+  const key = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  let host = '';
+  try {
+    host = new URL(pageUrl).hostname.replace(/^www\./, '');
+  } catch {
+    /* no address: the site's name alone */
+  }
+  const names = new Set([site, host, host.replace(/\.[^.]+$/, '')].map(key).filter(Boolean));
+  const parts = title.split(/(\s+[|·•–—-]\s+)/);
+  if (parts.length > 2 && names.has(key(parts[parts.length - 1]))) parts.splice(-2);
+  if (parts.length > 2 && names.has(key(parts[0]))) parts.splice(0, 2);
+  return parts.join('').trim();
+}
+/** The recipe of a page without a Recipe, read from its text alone; null when that is not clearly one. */
+function readText(html: string, pageUrl: string, page: PageAround): SiteRecipe | null {
+  const t = textRecipe(html);
+  if (!t) return null;
+  const title = plain(page.title) || plain(html.match(/<title\b[^>]{0,200}>([^<]{1,1000})/i)?.[1]);
+  const name = t.title || ownTitle(title, plain(page.site), pageUrl);
+  const r = {
+    name,
+    recipeYield: t.yield,
+    prepTime: t.prep,
+    cookTime: t.cook,
+    recipeIngredient: t.ingredients,
+    recipeInstructions: t.steps,
+  };
+  return {
+    // Its lines are those just read: the page is not gone through again.
+    ...siteRecipe(r, pageUrl, { ...page, lines: () => [] }),
+    fromText: true,
+    ...(t.several ? { several: true } : {}),
+  };
+}
+
 /** What a page says of its recipe, maybe only its photo: enough to compare with, not to import. */
 export function pageRecipe(html: string, pageUrl: string): SiteRecipe & { described: boolean } {
   const found: Obj[] = [];
@@ -300,18 +339,18 @@ export function pageRecipe(html: string, pageUrl: string): SiteRecipe & { descri
     }
   }
   const r = found[0] ?? null;
-  return {
-    ...siteRecipe(r, pageUrl, {
-      lang: html.match(/<html[^>]*\slang=["']?([a-zA-Z-]+)/i)?.[1],
-      site: meta(html, 'og:site_name'),
-      title: meta(html, 'og:title'),
-      image: meta(html, 'og:image'),
-      lines: () => shownLines(html),
-    }),
-    described: !!r,
+  const page: PageAround = {
+    lang: html.match(/<html[^>]*\slang=["']?([a-zA-Z-]+)/i)?.[1],
+    site: meta(html, 'og:site_name'),
+    title: meta(html, 'og:title'),
+    image: meta(html, 'og:image'),
+    lines: () => shownLines(html),
   };
+  // A Recipe always comes first, even one that lacks something: the text alone is read only without any.
+  const text = r ? null : readText(html, pageUrl, page);
+  return { ...(text ?? siteRecipe(r, pageUrl, page)), described: !!r || !!text };
 }
-/** The recipe of a page, or null when the page describes none. Its tags are the site's own, still to be matched. */
+/** The recipe of a page, described or read from its text, or null when it has none. Its tags are the site's own, still to be matched. */
 export function recipeFromHtml(html: string, pageUrl: string): SiteRecipe | null {
   const r = pageRecipe(html, pageUrl);
   if (!r.described) return null;
