@@ -1,5 +1,6 @@
 // Signed in, the recipes: the home page (#, a search box, the latest recipes and a grid of categories made from the
-// tags, each with a photo and a count), a category's list (#c=<tag>), search results (#q=…) and every recipe (#all).
+// tags, each with a count and a photo that changes now and then: rotate.ts), a category's list (#c=<tag>), search
+// results (#q=…) and every recipe (#all).
 // « Select » on the latest recipes and on each list changes several of one's recipes at once (select.ts).
 // A row of filters on each (all, mine, each group with its sub-groups, public) narrows everything, categories
 // included; the server filters and sends a page at a time (server/lists.ts). Signed out, the welcome page: what the
@@ -17,6 +18,7 @@ import { importLinks } from './importlinks.ts';
 import { setBrowse } from './browse.ts';
 import { wireSelect } from './select.ts';
 import { followTitles } from './titles.ts';
+import { firstPhotos, photosOf, rotateTiles } from './rotate.ts';
 import { locale } from 'descaps-common/i18n';
 
 const explore = (q: string): Promise<ExploreView> =>
@@ -163,6 +165,9 @@ async function home(s: SessionView, p: Place): Promise<void> {
     fatal((e as Error).message, navLinks(s));
     return;
   }
+  const tiles = byName(v.categories),
+    photos = tiles.map(photosOf),
+    first = firstPhotos(photos);
   // No recipe yet: the imports are offered here too; otherwise they are only on the new recipe's page (edit.ts).
   const empty = p.f === 'all' || p.f === 'mine' ? `${h('home.empty')}<br>${importLinks()}` : h('home.emptyFilter');
   $('#body').innerHTML = `${chips(v.filters, p)}${searchBox()}
@@ -170,10 +175,10 @@ async function home(s: SessionView, p: Place): Promise<void> {
       v.total
         ? `<div class="row between hsec"><h2>${h('home.recent')}</h2>${selectButton(v.recent)}</div><div class="recent" id="recent">${cards(v.recent)}</div>
       <div class="row between hsec"><h2>${h('home.categories')}</h2><a href="#${esc(hashOf({ f: p.f, all: true }))}">${h('home.seeAll', { n: v.total })}</a></div>
-      <div class="tiles">${byName(v.categories)
+      <div class="tiles" id="tiles">${tiles
         .map(
-          c => `<a class="tile" href="#${esc(hashOf({ f: p.f, c: c.tag }))}">
-        <span class="ph">${c.photo ? `<img src="${esc(c.photo)}" alt="" loading="lazy">` : PLATE}</span>
+          (c, i) => `<a class="tile" href="#${esc(hashOf({ f: p.f, c: c.tag }))}">
+        <span class="ph">${first[i] ? `<img src="${esc(first[i])}" alt="" loading="lazy">` : PLATE}</span>
         <span class="tx"><b>${esc(tagName(c.tag))}</b><small>${h('home.count', { n: c.count })}</small></span></a>`,
         )
         .join('')}</div>`
@@ -182,6 +187,7 @@ async function home(s: SessionView, p: Place): Promise<void> {
   // A recipe opened from the latest ones goes on to the next of them.
   setBrowse(v.recent);
   if (v.titles) followTitles($('#recent'), () => v.recent).add(v.titles);
+  if (v.total) rotateTiles($('#tiles'), photos, first);
   wireSearch(p);
   wireSelecting(
     '#recent',
