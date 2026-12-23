@@ -2,10 +2,11 @@
 // model calls.
 //
 // Every recipe is read in French and in English: writing or changing one queues its translation into the other (and a
-// machine translation of a changed recipe is made again; a human one is marked to review instead). Other languages are
-// translated only when someone asks. The queue is drained while people use the app (after a recipe is shown or a
-// translation asked for, in the request's waitUntil), the most urgent first: the recipe someone is reading, then the
-// French and English versions, then batches. Each call reserves its neurons in the day's budget first; past the cap
+// machine translation of a changed recipe is made again; a human one is marked to review instead). Into the other
+// languages, a recipe is translated when a signed-in reader opens it (or asks), and lists have their titles translated
+// alone (titles.ts). The queue is drained while people use the app (after a recipe is shown or a translation asked for,
+// in the request's waitUntil), the most urgent first: the recipe someone is reading, then the French and English
+// versions, then the lists' titles, then batches. Each call reserves its neurons in the day's budget first; past the cap
 // (TRANSLATE_DAILY_NEURONS, 2,000 of the free 10,000 by default: a modest use, about 170 recipes a day) nothing more is
 // translated until the next day (UTC).
 // The tables are in migrations/0006_translations.sql; what is translated and how it is put back is shared/translation.ts.
@@ -23,9 +24,9 @@ import {
 import { guessLang, type Ingredient } from '../shared/units.ts';
 import type { TranslationState, VersionView } from '../shared/api.ts';
 import { now, parseIngredients, parseList } from './util.ts';
+import { workTitles } from './titles.ts';
 import type { Env, RecipeRow } from './types.ts';
 
-/** Workers AI's price of the models compared, in neurons per million tokens (developers.cloudflare.com/workers-ai/platform/pricing, 2026-12). */
 /**
  * Workers AI's price of the models compared, in neurons per million tokens (developers.cloudflare.com/workers-ai/
  * platform/pricing, 2026-12), and what each one is sent besides the messages. Gemma 4 reasons before answering unless
@@ -126,7 +127,7 @@ export const tokens = (s: string): number => Math.ceil(s.length / 3) + (s.match(
 /** What a translation should cost, before it is made: generous, so a call never takes the day past its cap. */
 export function estimate(model: string, segs: Segment[], to: Lang): number {
   const text = segs.map(s => s.text).join('\n');
-  const input = PROMPT_TOKENS + tokens(text) + segs.length * 4;
+  const input = tokens(systemOf(segs)) + 30 + tokens(text) + segs.length * 4;
   const output = Math.ceil(tokens(text) * (['zh', 'ja', 'ko', 'hi'].includes(to) ? 2 : 1.4)) + segs.length * 4 + 20;
   return neurons(model, input, output);
 }
@@ -137,11 +138,11 @@ export async function budget(env: Env, day = today()): Promise<{ day: string; ne
     .first<{ neurons: number; calls: number }>();
   return { day, neurons: r?.neurons ?? 0, calls: r?.calls ?? 0, cap: cap(env) };
 }
-/** Reserves neurons for a call, unless that would take the day past its cap. */
-export async function reserve(env: Env, amount: number, day = today()): Promise<boolean> {
+/** Reserves neurons for a call, unless that would take the day past its cap (or the given share of it). */
+export async function reserve(env: Env, amount: number, day = today(), share = 1): Promise<boolean> {
   await env.DB.prepare('INSERT OR IGNORE INTO translation_budget (day, neurons, calls) VALUES (?, 0, 0)').bind(day).run();
   const r = await env.DB.prepare('UPDATE translation_budget SET neurons=neurons+?1, calls=calls+1 WHERE day=?2 AND neurons+?1 <= ?3')
-    .bind(amount, day, cap(env))
+    .bind(amount, day, cap(env) * share)
     .run();
   return r.meta.changes > 0;
 }
@@ -193,13 +194,25 @@ that tests a cake) is always translated literally, by the word for screwdriver, 
 Never add, merge, split, skip or reorder items: item k of your answer translates item k.
 Answer with JSON only: {"t": [exactly "count" strings, the translated texts, in the same order]}.`;
 const PROMPT_TOKENS = tokens(SYSTEM) + 30;
+/** Titles alone (titles.ts): a shorter prompt, and plain texts, as there are many calls' worth of them in a list. */
+const TITLES_SYSTEM = `You translate the titles of home-cooking recipes. You get {"from", "to", "count", "items"}. Translate
+each title from the "from" language into the "to" language, as a cookbook would name the dish. Keep proper names, and the
+name of a dish that has no usual translation. Never add, merge, split, skip or reorder items.
+Answer with JSON only: {"t": [exactly "count" strings, in the same order]}.`;
+const onlyTitles = (segs: Segment[]): boolean => segs.every(s => s.kind === 'title');
+const systemOf = (segs: Segment[]): string => (onlyTitles(segs) ? TITLES_SYSTEM : SYSTEM);
 
 /** The model's request for some segments. */
 export const prompt = (segs: Segment[], from: Lang, to: Lang): { role: string; content: string }[] => [
-  { role: 'system', content: SYSTEM },
+  { role: 'system', content: systemOf(segs) },
   {
     role: 'user',
-    content: JSON.stringify({ from: NAMES[from], to: NAMES[to], count: segs.length, items: segs.map(s => [s.kind, s.text]) }),
+    content: JSON.stringify({
+      from: NAMES[from],
+      to: NAMES[to],
+      count: segs.length,
+      items: segs.map(s => (onlyTitles(segs) ? s.text : [s.kind, s.text])),
+    }),
   },
 ];
 /** The texts in a model's answer: {"t": [...]}, possibly in a code fence or with words around it; null if unreadable. */
@@ -307,14 +320,17 @@ export async function enqueue(env: Env, id: string, lang: Lang, priority: number
     .bind(id, lang, by, priority, at, at)
     .run();
 }
-/** Takes the next request: the most urgent, then the oldest; a request left « working » too long is taken again. */
-export async function claim(env: Env): Promise<RequestRow | null> {
+/**
+ * Takes the next request: the most urgent, then the oldest; a request left « working » too long is taken again. With
+ * `least`, none less urgent than that priority.
+ */
+export async function claim(env: Env, least: number = PRIORITY.batch): Promise<RequestRow | null> {
   const at = now(),
     stuck = new Date(Date.now() - STUCK_MS).toISOString();
   return env.DB.prepare(`UPDATE translation_requests SET status='working', tries=tries+1, updated=?1 WHERE id=(
-      SELECT id FROM translation_requests WHERE status='queued' OR (status='working' AND updated < ?2) ORDER BY priority, id LIMIT 1)
+      SELECT id FROM translation_requests WHERE (status='queued' OR (status='working' AND updated < ?2)) AND priority<=?3 ORDER BY priority, id LIMIT 1)
     RETURNING id, recipe_id, lang, requested_by, priority, status, tries`)
-    .bind(at, stuck)
+    .bind(at, stuck, least)
     .first<RequestRow>();
 }
 const finish = (
@@ -393,14 +409,23 @@ export async function work(env: Env, q: RequestRow, tr: Translator): Promise<Out
     await settle(env, cost, used);
   }
 }
-/** Drains the queue: up to `max` translations, the most urgent first, stopping when today's budget is spent. */
+/**
+ * Drains the queue: up to `max` translations (a batch of titles counts as one), the most urgent first, stopping when
+ * today's budget is spent. The lists' titles come after what is being read and the French and English versions.
+ */
 export async function drain(env: Env, max = 1): Promise<Outcome[]> {
   const tr = translator(env);
   const out: Outcome[] = [];
   // Spent for today: nothing is taken, so the queue says « tomorrow » rather than flickering to « working ».
   if (!tr || (await spent(env))) return out;
   for (let n = 0; n < max * 3 && out.filter(o => o === 'translated').length < max; n++) {
-    const q = await claim(env);
+    const urgent = await claim(env, PRIORITY.auto);
+    const titles = urgent ? null : await workTitles(env, tr);
+    if (titles) {
+      out.push(titles);
+      continue;
+    }
+    const q = urgent ?? (await claim(env));
     if (!q) break;
     const o = await work(env, q, tr);
     out.push(o);
@@ -420,8 +445,9 @@ export async function readingLangs(env: Env, accountId: string | null): Promise<
 
 /**
  * The version of a recipe a reader sees, and what is waiting: the fields to show (the original's or a translation's,
- * the latter with the recipe's quantities and units), what the page says about it, and which translations are queued.
- * Queues what this reader should have: the French or English version they read, or a machine translation gone stale.
+ * the latter with the recipe's quantities and units), what the page says about it, which translations are queued, and
+ * the one that opening the recipe starts (view.auto). Reading it queues nothing: the page says when the
+ * recipe is really open (openRecipe, translations.ts), as it also fetches the neighbours of the one shown.
  */
 export async function versionFor(
   env: Env,
@@ -429,25 +455,21 @@ export async function versionFor(
   page: Lang,
   reading: Lang[],
   asked: Lang | 'original' | null,
-): Promise<{ text: Translatable; lang: Lang; view: VersionView; queued: boolean }> {
+  signedIn: boolean,
+): Promise<{ text: Translatable; lang: Lang; view: VersionView }> {
   const original = await recipeLang(env, r),
     text = textOf(r),
     hash = await sourceHash(text, original);
   const rows = (await translationRows(env, r.id)).filter(t => isLang(t.lang) && t.lang !== original);
   const available = rows.map(t => t.lang as Lang);
   const choice = chooseVersion(original, page, reading, available, asked);
-  let queued = false;
-  // French and English readers always get their language: queued now, at the top, if it is not there yet.
-  if (AUTO_LANGS.includes(page) && page !== original && !available.includes(page)) {
-    await enqueue(env, r.id, page, PRIORITY.reading, null);
-    queued = true;
-  }
   const t = choice.show ? rows.find(x => x.lang === choice.show)! : null;
   const stale = !!t && t.source_hash !== hash;
-  if (t && stale && t.origin === 'machine') {
-    await enqueue(env, r.id, t.lang as Lang, PRIORITY.reading, null);
-    queued = true;
-  }
+  // Opening it starts: a machine translation gone stale, made again; else the page's language, when it is in none the
+  // reader reads (French and English, always). Never for a visitor, nor for a version asked for.
+  const missing = page !== original && !available.includes(page) && (AUTO_LANGS.includes(page) || !choice.readable);
+  const starts = !signedIn || asked ? null : stale && t.origin === 'machine' ? (t.lang as Lang) : missing ? page : null;
+  const waiting = await pending(env, r.id);
   const view: VersionView = {
     lang: (t?.lang as Lang) ?? original,
     original,
@@ -457,9 +479,14 @@ export async function versionFor(
     model: t?.model ?? null,
     readable: choice.readable,
     available: [original, ...available],
-    pending: await pending(env, r.id),
+    pending: waiting,
+    // One that failed in the last day is not tried again at each opening.
+    auto:
+      starts && translator(env) && !waiting.some(p => p.lang === starts && p.status === 'failed')
+        ? { lang: starts, status: (await paused(env)) ? 'tomorrow' : 'queued' }
+        : null,
   };
-  if (!t) return { text, lang: original, view, queued };
+  if (!t) return { text, lang: original, view };
   const tr: Translatable = {
     title: t.title,
     summary: t.summary,
@@ -468,7 +495,7 @@ export async function versionFor(
     ingredients: mergeIngredients(text.ingredients, parseIngredients(t.ingredients) as Ingredient[]),
     steps: parseList(t.steps),
   };
-  return { text: tr, lang: t.lang as Lang, view, queued };
+  return { text: tr, lang: t.lang as Lang, view };
 }
 
 /** A failure is told for a day. */
@@ -488,11 +515,15 @@ export const stateOf = (q: { status: string; updated: string }, wait: boolean): 
         ? 'tomorrow'
         : 'queued';
 
-/** A recipe's open requests, as the page shows them: queued, being translated, or waiting for tomorrow's budget. */
+/**
+ * A recipe's open requests, as the page shows them: queued, being translated, or waiting for tomorrow's budget; and the
+ * failures of the last day, unless the language was asked for again since.
+ */
 export async function pending(env: Env, id: string): Promise<TranslationState[]> {
   const rows = (
-    await env.DB.prepare(`SELECT lang, status, updated FROM translation_requests WHERE recipe_id=? AND (status IN ('queued', 'working')
-    OR (status='failed' AND updated > ?)) ORDER BY id`)
+    await env.DB.prepare(`SELECT q.lang, q.status, q.updated FROM translation_requests q WHERE q.recipe_id=? AND (q.status IN ('queued', 'working')
+    OR (q.status='failed' AND q.updated > ? AND NOT EXISTS
+      (SELECT 1 FROM translation_requests n WHERE n.recipe_id=q.recipe_id AND n.lang=q.lang AND n.id>q.id))) ORDER BY q.id`)
       .bind(id, recentFailure())
       .all<{ lang: string; status: string; updated: string }>()
   ).results;

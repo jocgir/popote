@@ -47,6 +47,13 @@ const getBrowse = (): Browse | null => {
   }
 };
 
+/** Titles of the saved list translated since it was shown (titles.ts). */
+export function retitle(titles: Record<string, string>): void {
+  const b = getBrowse();
+  if (b?.titles && b.ids.some(id => titles[id]))
+    save({ ...b, titles: { ...b.titles, ...Object.fromEntries(Object.entries(titles).filter(([id]) => b.ids.includes(id))) } });
+}
+
 /** The list a recipe was opened from, if it is in it: for « ‹ Desserts » on its page. */
 export function backOf(id: string): Back | null {
   const b = getBrowse();
@@ -86,12 +93,15 @@ export interface Place {
 
 /**
  * Adds the list's next page to what is saved: the next cards, or with `names` the ids and titles of all that remains
- * (up to 1000 at a time). Not saved if another list was opened, or this one loaded further, in the meantime.
+ * (up to 1000 at a time). The cards are read ahead: nobody sees them yet, so their titles are not translated. Not saved if another list was opened, or this one loaded further, in the meantime.
  */
 async function loadNext(b: Browse, names = false): Promise<void> {
   const from = b.next;
   if (!b.query || !from) return;
-  const more = await api<ListView | ListNames>('GET', `/recipes?${b.query}&cursor=${encodeURIComponent(from)}${names ? '&names=1' : ''}`);
+  const more = await api<ListView | ListNames>(
+    'GET',
+    `/recipes?${b.query}&cursor=${encodeURIComponent(from)}${names ? '&names=1' : '&ahead=1'}`,
+  );
   const have = new Set(b.ids),
     add = more.recipes.filter(r => !have.has(r.id));
   b.ids = [...b.ids, ...add.map(r => r.id)];
@@ -354,6 +364,7 @@ export function wireBrowse(
   root.addEventListener('touchend', end, { passive: true });
   root.addEventListener('touchcancel', end, { passive: true });
   const off = (): void => {
+    if (left) return;
     left = true;
     document.removeEventListener('keydown', onKey);
     root.removeEventListener('touchstart', start);

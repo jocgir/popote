@@ -10,7 +10,9 @@ import { locale, type Lang } from 'descaps-common';
 import { json, fail } from './util.ts';
 import { account, groupNames, type Account } from './account.ts';
 import { reach, readable, editableIds, type Reach } from './sharing.ts';
-import { CARD_COLUMNS, CARD_JOIN, TITLE, card, search, type CardRow } from './recipes.ts';
+import { CARD_COLUMNS, card, search, type CardRow } from './recipes.ts';
+import { CARD_JOIN, TITLE, titlesFor } from './titles.ts';
+import { drainLater, type Ctx } from './translations.ts';
 import { photoAddress } from './photos.ts';
 import type { Env } from './types.ts';
 
@@ -79,7 +81,7 @@ async function filters(env: Env, me: Account, at: Reach, lang: Lang): Promise<Fi
 }
 
 /** GET /api/home?filter=…: the categories of what the filter shows, each with a count and a photo, and the latest. */
-export async function homeView(env: Env, req: Request, lang: Lang): Promise<Response> {
+export async function homeView(env: Env, req: Request, lang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await account(env, req);
   const at = await reach(env, me);
   const filter = new URL(req.url).searchParams.get('filter');
@@ -115,7 +117,10 @@ export async function homeView(env: Env, req: Request, lang: Lang): Promise<Resp
     recent.map(r => r.id),
     at,
   );
+  const titles = await titlesFor(env, me, recent, lang);
+  drainLater(env, ctx);
   return json({
+    titles,
     filters: me ? await filters(env, me, at, lang) : [],
     categories,
     recent: recent.map(r => card(r, me, editable)),
@@ -141,9 +146,9 @@ function decode(c: string): [string, string] {
  * languages). Sorted by title,
  * or the latest changed first; the next page starts after the last row (keyset), so a page costs the same anywhere.
  * With names=1, ids and titles only, in much larger pages (MAX_NAMES unless limit says less): the whole of a list in
- * one request, for going to its last recipe.
+ * one request, for going to its last recipe. ahead=1: a page nobody sees yet, whose titles are not translated.
  */
-export async function listView(env: Env, req: Request, lang: Lang): Promise<Response> {
+export async function listView(env: Env, req: Request, lang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await account(env, req);
   const at = await reach(env, me);
   const p = new URL(req.url).searchParams;
@@ -203,7 +208,10 @@ export async function listView(env: Env, req: Request, lang: Lang): Promise<Resp
     page.map(r => r.id),
     at,
   );
-  const out: ListView = { recipes: page.map(r => card(r, me, editable)), next };
+  // Read ahead, for the recipe after the last one loaded (src/ui/browse.ts): nobody sees these titles yet.
+  const titles = p.get('ahead') === '1' ? undefined : await titlesFor(env, me, page, lang);
+  if (titles && !titles.tomorrow) drainLater(env, ctx);
+  const out: ListView = { recipes: page.map(r => card(r, me, editable)), next, titles };
   if (!cursor && me) out.filters = await filters(env, me, at, lang);
   return json(out);
 }

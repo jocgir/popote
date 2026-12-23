@@ -185,6 +185,20 @@ export interface VersionView {
   /** The languages it can be read in: the original's first, then its translations'. */
   available: Lang[];
   pending: TranslationState[];
+  /**
+   * The translation that opening this recipe starts for this reader (POST /api/recipes/:id/opened, sent by the page once
+   * the recipe has been on screen a moment), or null: out-of-date, or in none of the languages they read.
+   */
+  auto: TranslationState | null;
+}
+/**
+ * In a list, the recipes whose title is being translated into the page's language, and whether that waits for tomorrow.
+ * GET /api/titles?ids=… answers the same, with the titles made since, by recipe.
+ */
+export interface TitlesView {
+  waiting: string[];
+  tomorrow: boolean;
+  made?: Record<string, string>;
 }
 
 /** POST /api/recipes and PUT /api/recipes/:id: what the editor sends. */
@@ -247,6 +261,8 @@ export interface HomeView {
   recent: RecipeCard[];
   /** How many recipes the filter shows. */
   total: number;
+  /** The titles of the latest ones on their way into the page's language, if any. */
+  titles?: TitlesView;
 }
 /** GET /api/recipes?filter=…&tag=…&q=…&sort=title|recent&cursor=…: one page of a list. */
 export interface ListView {
@@ -255,6 +271,7 @@ export interface ListView {
   next: string | null;
   /** On the first page (no cursor): the filters, as in HomeView. */
   filters?: FilterGroup[];
+  titles?: TitlesView;
 }
 /**
  * GET /api/recipes?…&cursor=…&names=1: the rest of a list from the cursor, ids and titles only, up to 1000 at a time:
@@ -267,6 +284,7 @@ export interface ListNames {
 /** GET /api/explore?q=…: public recipes. */
 export interface ExploreView {
   recipes: RecipeCard[];
+  titles?: TitlesView;
 }
 
 /**

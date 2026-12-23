@@ -859,6 +859,7 @@ test('every recipe in French and English: an English reader gets the English ver
     readable: true,
     available: ['fr', 'en'],
     pending: [],
+    auto: null,
   });
   const fr = await read(id, FANNY);
   assert.equal(fr.title, 'Pouding chômeur', 'a French reader: the original');
@@ -1078,6 +1079,120 @@ test('« Waiting translations »: my recipes’ and those I asked for on a recip
   popote('DELETE FROM translation_budget');
   await until(async () => !(await waiting(FANNY)).requests.length, 'Fanny’s list to empty');
   popote("UPDATE translation_requests SET status='done' WHERE status<>'done'");
+});
+
+/** The page's language, as an es, ko… reader's browser asks for it. */
+const speaks = l => ({ 'accept-language': l });
+const opened = (id, who, l) => ok('POST', `/recipes/${id}/opened`, {}, who, speaks(l));
+const spend = n =>
+  popote(`INSERT OR REPLACE INTO translation_budget (day, neurons, calls) VALUES ('${new Date().toISOString().slice(0, 10)}', ${n}, 0)`);
+const count = where =>
+  JSON.parse(wrangler('d1', 'execute', 'DB', '--json', '--command', `SELECT COUNT(*) n FROM ${where}`).toString())[0].results[0].n;
+
+test('opening a recipe translates it into the page’s language: signed in, really open, and not in a language one reads', async () => {
+  const { id } = await ok(
+    'POST',
+    '/recipes',
+    { title: 'Tourtière', lang: 'fr', public: true, ingredients: ['Sel'], steps: ['Cuire.'] },
+    JULES,
+  );
+  await until(async () => (await read(id, JULES, EN)).version.lang === 'en', 'the English version');
+  // Shown, or fetched ahead: the answer says what opening it would start, and queues nothing.
+  const v = await read(id, SAM, speaks('ko'));
+  assert.deepEqual([v.title, v.version.auto, v.version.pending], ['Tourtière', { lang: 'ko', status: 'queued' }, []]);
+  // Signed out, a visitor starts nothing, even by asking for it.
+  assert.equal((await read(id, null, speaks('ko'))).version.auto, null);
+  assert.equal((await api('POST', `/recipes/${id}/opened`, {}, null, speaks('ko'))).status, 401);
+  // Zoé reads English; a version asked for starts nothing.
+  assert.equal((await read(id, ZOE, speaks('ko'))).version.auto, null);
+  assert.deepEqual(await opened(id, ZOE, 'ko'), { pending: [] });
+  assert.equal((await read(id, SAM, speaks('ko'), 'original')).version.auto, null);
+  assert.equal(count(`translation_requests WHERE recipe_id='${id}' AND lang='ko'`), 0);
+  const { pending } = await opened(id, SAM, 'ko');
+  assert.deepEqual(
+    pending.map(p => p.lang),
+    ['ko'],
+  );
+  await until(async () => (await read(id, null, speaks('ko'))).title === '[ko] Tourtière', 'the Korean version, for everyone');
+  assert.deepEqual(await opened(id, SAM, 'ko'), { pending: [] }, 'nothing more to do');
+  assert.equal(count(`translation_requests WHERE recipe_id='${id}' AND lang='ko' AND priority=0`), 1);
+  const secret = (await ok('POST', '/recipes', { title: 'Secrète', lang: 'fr', steps: ['Cuire.'] }, JULES)).id;
+  assert.equal((await api('POST', `/recipes/${secret}/opened`, {}, SAM, speaks('ko'))).status, 404, 'not one she may read');
+  // Failed today: not queued again by opening it.
+  popote(
+    `INSERT INTO translation_requests (recipe_id, lang, priority, status, tries, created, updated) VALUES ('${id}','hi',0,'failed',3,${C},${C})`,
+  );
+  assert.equal((await read(id, SAM, speaks('hi'))).version.auto, null);
+  assert.deepEqual(await opened(id, SAM, 'hi'), { pending: [{ lang: 'hi', status: 'failed' }] });
+  // The day's budget spent: the original stays, and it says so.
+  popote("UPDATE translation_requests SET status='done' WHERE status='failed'");
+  spend(8000);
+  assert.deepEqual((await read(id, SAM, speaks('ru'))).version.auto, { lang: 'ru', status: 'tomorrow' });
+  assert.deepEqual(await opened(id, SAM, 'ru'), { pending: [{ lang: 'ru', status: 'tomorrow' }] });
+  popote('DELETE FROM translation_budget');
+  popote("UPDATE translation_requests SET status='done' WHERE status<>'done'");
+});
+
+test('lists in the page’s language: titles alone, for signed-in readers, only for what they see', async () => {
+  const add = (title, more = {}) =>
+    ok('POST', '/recipes', { title, lang: 'fr', tags: ['titres'], steps: ['Cuire.'], ...more }, LEA).then(r => r.id);
+  const a = await add('Aubergines', { public: true }),
+    b = await add('Betteraves'),
+    c = await add('Zeste', { lang: 'ht' });
+  const names = async (l, qs = '') =>
+    (await ok('GET', '/recipes?tag=titres&filter=mine' + qs, null, LEA, speaks(l))).recipes.map(r => r.title);
+  await until(
+    async () => (await read(c, LEA, EN)).version.lang === 'en' && (await read(c, LEA)).version.lang === 'fr',
+    'French and English',
+  );
+  // Neither a visitor, nor the names of a list's end, nor a page read ahead.
+  assert.equal((await ok('GET', '/explore', null, null, speaks('ht'))).titles, undefined);
+  await ok('GET', '/recipes?filter=mine&names=1', null, LEA, speaks('ht'));
+  assert.equal((await ok('GET', '/recipes?filter=mine&ahead=1', null, LEA, speaks('ht'))).titles, undefined);
+  assert.equal(count('title_translations'), 0);
+  // Budget spent: queued, told, not made.
+  spend(8000);
+  const spent = await ok('GET', '/recipes?tag=titres&filter=mine', null, LEA, speaks('ht'));
+  assert.deepEqual([spent.titles.waiting.sort(), spent.titles.tomorrow], [[a, b].sort(), true], 'not the one written in it');
+  assert.deepEqual(
+    spent.recipes.map(r => r.title),
+    ['Aubergines', 'Betteraves', 'Zeste'],
+  );
+  popote('DELETE FROM translation_budget');
+  const titles = (who, ids, l = 'ht') => api('GET', '/titles?ids=' + ids, null, who, speaks(l));
+  const v = await until(async () => {
+    const t = (await titles(LEA, [a, b])).body;
+    return !t.waiting.length && t;
+  }, 'the titles');
+  assert.deepEqual(v, { waiting: [], tomorrow: false, made: { [a]: '[ht] Aubergines', [b]: '[ht] Betteraves' } });
+  assert.deepEqual(await names('ht'), ['[ht] Aubergines', '[ht] Betteraves', 'Zeste'], 'sorted by the title shown');
+  assert.deepEqual(await names('ht', '&q=' + encodeURIComponent('[ht] bett')), ['[ht] Betteraves'], 'and found by it');
+  // Private: its title is not given to someone who may not read it; the public one's serves visitors too.
+  assert.deepEqual((await titles(SAM, [a, b])).body.made, { [a]: '[ht] Aubergines' });
+  assert.equal((await titles(null, [a])).status, 401);
+  assert.ok((await ok('GET', '/explore?q=titres', null, null, speaks('ht'))).recipes.some(r => r.title === '[ht] Aubergines'));
+  // Not a line of « Waiting translations », and not a translated recipe: opening it translates it, and its title wins.
+  assert.ok(!(await ok('GET', '/translations/waiting', null, LEA)).requests.some(q => q.lang === 'ht'));
+  let r = await read(b, LEA, speaks('ht'));
+  assert.deepEqual([r.title, r.version.available, r.version.auto?.lang], ['Betteraves', ['fr', 'en'], 'ht']);
+  popote(`UPDATE title_translations SET title='Titre seul' WHERE recipe_id='${b}'`);
+  assert.deepEqual((await names('ht'))[1], 'Titre seul');
+  await opened(b, LEA, 'ht');
+  await until(async () => (await read(b, LEA, speaks('ht'))).version.lang === 'ht', 'the full translation');
+  assert.ok((await names('ht')).includes('[ht] Betteraves'));
+  // Another title: the old translation is not shown any more, and a new one is made.
+  r = await read(a, LEA, null, 'original');
+  await ok('PUT', '/recipes/' + a, { ...r, title: 'Aubergines farcies' }, LEA);
+  assert.ok((await names('ht')).includes('Aubergines farcies'));
+  await until(async () => (await names('ht')).includes('[ht] Aubergines farcies'), 'the new title');
+  // Someone who reads French sees them as written: nothing is translated for her.
+  await ok('PUT', '/reading-langs', { langs: ['fr'] }, LEA);
+  const ko = await ok('GET', '/recipes?tag=titres&filter=mine', null, LEA, speaks('hi'));
+  assert.equal(ko.titles, undefined);
+  assert.equal(count("title_translations WHERE lang='hi'"), 0);
+  await ok('PUT', '/reading-langs', { langs: [] }, LEA);
+  for (const id of [a, b, c]) await ok('DELETE', '/recipes/' + id, null, LEA);
+  assert.equal(count(`title_translations WHERE recipe_id IN ('${a}','${b}','${c}')`), 0);
 });
 
 test('importing needs an account and a web address', async () => {

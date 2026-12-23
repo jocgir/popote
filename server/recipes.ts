@@ -25,6 +25,7 @@ import {
 } from './sharing.ts';
 import { copyPhotos, fetchPhoto, missingPhotos, photoAddress, photoAddresses } from './photos.ts';
 import { afterSave, readingLangs, versionFor } from './translate.ts';
+import { CARD_JOIN, TITLE, TITLED, titlesFor } from './titles.ts';
 import { canonicalTags } from './tags.ts';
 import { dismissStmt, dismissedTags } from './review.ts';
 import { drainLater, type Ctx } from './translations.ts';
@@ -32,30 +33,26 @@ import type { Body, Env, RecipeRow } from './types.ts';
 
 /** Recipes per account: plenty for a family's recipes, a bound for the database. */
 export const MAX_RECIPES = 3000;
+/** A card's columns, its title and summary in the reader's language when there is one: the queries that use them join CARD_JOIN (titles.ts). */
+export const CARD_COLUMNS = `r.id, r.owner, r.author, ${TITLE} title, COALESCE(tr.summary, r.summary) summary, r.tags, r.public, r.photo, r.prep, r.cook, r.source_url, r.updated, ${TITLED}`;
 /**
- * A card's columns, its title and summary in the reader's language when the recipe is translated into it: the queries
- * that use them join CARD_JOIN, whose one value is that language (bound before the others).
- */
-export const TITLE = 'COALESCE(tr.title, r.title)';
-export const CARD_COLUMNS = `r.id, r.owner, r.author, ${TITLE} title, COALESCE(tr.summary, r.summary) summary, r.tags, r.public, r.photo, r.prep, r.cook, r.source_url, r.updated`;
-export const CARD_JOIN = 'LEFT JOIN recipe_translations tr ON tr.recipe_id=r.id AND tr.lang=?';
-/**
- * A search: by title, tag, author or ingredient, in the recipe's language or any of its translations (a tag by any of its labels). Its values are
- * the pattern, once per ? (search(q).binds).
+ * A search: by title, tag, author or ingredient, in the recipe's language or any of its translations, titles translated
+ * alone included (a tag by any of its labels). Its values are the pattern, once per ? (search(q).binds).
  */
 export const search = (q: string): { where: string; binds: string[] } => {
   const like = '%' + q.replace(/[\\%_]/g, c => '\\' + c) + '%';
   return {
     where: `(lower(r.title) LIKE ? ESCAPE '\\' OR lower(r.tags) LIKE ? ESCAPE '\\' OR lower(r.author) LIKE ? ESCAPE '\\' OR lower(r.ingredients) LIKE ? ESCAPE '\\'
       OR r.id IN (SELECT t.recipe_id FROM recipe_translations t WHERE lower(t.title) LIKE ? ESCAPE '\\' OR lower(t.ingredients) LIKE ? ESCAPE '\\')
+      OR EXISTS (SELECT 1 FROM title_translations x WHERE x.recipe_id=r.id AND x.source=r.title AND x.source_lang=r.lang AND lower(x.title) LIKE ? ESCAPE '\\')
       OR r.id IN (SELECT rt.recipe_id FROM recipe_tags rt JOIN tag_labels tl ON tl.tag=rt.tag WHERE lower(tl.label) LIKE ? ESCAPE '\\'))`,
-    binds: Array(7).fill(like),
+    binds: Array(8).fill(like),
   };
 };
 export type CardRow = Pick<
   RecipeRow,
   'id' | 'owner' | 'author' | 'title' | 'summary' | 'tags' | 'public' | 'photo' | 'prep' | 'cook' | 'source_url' | 'updated'
-> & { shared?: number };
+> & { shared?: number; titled?: number };
 
 const total = (r: Pick<RecipeRow, 'prep' | 'cook'>): number | null => (r.prep || r.cook ? (r.prep || 0) + (r.cook || 0) : null);
 /** A card; `editable`, in a list: the ids of those the reader edits without owning them (editableIds). */
@@ -76,7 +73,7 @@ export const card = (r: CardRow, me: Account | null, editable?: Set<string>): Re
 });
 
 /** GET /api/explore?q=…: the public recipes, the latest first, found by title, tag, author or ingredient (in any of their languages). */
-export async function exploreView(env: Env, req: Request, lang: Lang): Promise<Response> {
+export async function exploreView(env: Env, req: Request, lang: Lang, ctx?: Ctx): Promise<Response> {
   const me = await account(env, req);
   const q = (new URL(req.url).searchParams.get('q') || '').trim().slice(0, 60).toLocaleLowerCase();
   const found = q ? search(q) : { where: '1', binds: [] };
@@ -86,7 +83,9 @@ export async function exploreView(env: Env, req: Request, lang: Lang): Promise<R
       .bind(lang, ...found.binds)
       .all<CardRow>()
   ).results;
-  return json({ recipes: rows.map(r => card(r, me)) } satisfies ExploreView);
+  const titles = await titlesFor(env, me, rows, lang);
+  if (titles && !titles.tomorrow) drainLater(env, ctx);
+  return json({ recipes: rows.map(r => card(r, me)), titles } satisfies ExploreView);
 }
 
 const link = (r: Pick<RecipeRow, 'id' | 'title' | 'author'>): RecipeLink => ({ id: r.id, title: r.title, author: r.author });
@@ -121,8 +120,9 @@ export async function recipeView(env: Env, req: Request, id: string, lang: Lang,
     lang,
     await readingLangs(env, me?.id ?? null),
     v === 'original' ? 'original' : isLang(v) ? v : null,
+    !!me,
   );
-  if (shown.queued || shown.view.pending.length) drainLater(env, ctx);
+  if (shown.view.pending.length) drainLater(env, ctx);
   const t = shown.text;
   const out: Recipe = {
     ...card({ ...r, title: t.title, summary: t.summary, shared: shares.length }, me),
@@ -377,6 +377,7 @@ export async function deleteRecipe(env: Env, req: Request, id: string): Promise<
     env.DB.prepare('DELETE FROM extra_photos WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipe_translations WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM translation_requests WHERE recipe_id=?').bind(id),
+    env.DB.prepare('DELETE FROM title_translations WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipes WHERE id=?').bind(id),
   ]);
   return json({ ok: true });
@@ -404,6 +405,11 @@ export async function copyRecipe(env: Env, req: Request, id: string): Promise<Re
     // Its translations come along, as they are: made from the same text, they stay up to date until it changes.
     env.DB.prepare(`INSERT INTO recipe_translations (recipe_id, lang, title, summary, yield, notes, ingredients, steps, origin, review, source_hash, model, edited_by, created, updated)
       SELECT ?, lang, title, summary, yield, notes, ingredients, steps, origin, review, source_hash, model, edited_by, created, updated FROM recipe_translations WHERE recipe_id=?`).bind(
+      nid,
+      id,
+    ),
+    env.DB.prepare(`INSERT INTO title_translations (recipe_id, lang, source, source_lang, title, status, model, updated)
+      SELECT ?, lang, source, source_lang, title, status, model, updated FROM title_translations WHERE recipe_id=? AND status='done'`).bind(
       nid,
       id,
     ),
