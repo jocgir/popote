@@ -32,13 +32,16 @@ import type { Env, RecipeRow } from './types.ts';
  * platform/pricing, 2026-12), and what each one is sent besides the messages. Gemma 4 reasons before answering unless
  * told not to: thinking spends thousands of output tokens (minutes, and about 220 neurons) on a translation that needs none.
  */
-export const MODELS: Record<string, { input: number; output: number; options?: Record<string, unknown> }> = {
+export const MODELS: Record<string, { input: number; output: number; thinking?: number; options?: Record<string, unknown> }> = {
   '@cf/google/gemma-4-26b-a4b-it': {
     input: 9091,
     output: 27273,
     options: { chat_template_kwargs: { enable_thinking: false }, response_format: { type: 'json_object' } },
   },
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': { input: 26668, output: 204805 },
+  // Always thinks a little (200 to 350 tokens seen at the lowest effort), counted in what it should cost.
+  '@cf/openai/gpt-oss-120b': { input: 31818, output: 68182, thinking: 400, options: { reasoning_effort: 'low' } },
+  '@cf/aisingapore/gemma-sea-lion-v4-27b-it': { input: 31876, output: 50488 },
 };
 /** The request a model is sent. */
 export const request = (model: string, messages: { role: string; content: string }[]): Record<string, unknown> => ({
@@ -49,6 +52,17 @@ export const request = (model: string, messages: { role: string; content: string
 });
 /** The model for now, a setting (TRANSLATE_MODEL): the models are to be tried further later. */
 export const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+/**
+ * The models of some target languages (TRANSLATE_MODELS, « ht=@cf/openai/gpt-oss-120b », separated by commas); the others
+ * have TRANSLATE_MODEL's. What is not a language and a model is ignored.
+ */
+export const modelsByLang = (setting: string | undefined): Partial<Record<Lang, string>> =>
+  Object.fromEntries(
+    (setting ?? '')
+      .split(',')
+      .map(x => x.split('=').map(s => s.trim()))
+      .filter(([lang, model]) => isLang(lang) && model),
+  );
 /** Workers AI's free neurons per day; translation stops at DAILY_CAP of them unless TRANSLATE_DAILY_NEURONS says otherwise. */
 export const FREE_NEURONS = 10_000,
   DAILY_CAP = 2_000;
@@ -125,11 +139,11 @@ export const neurons = (model: string, input: number, output: number): number =>
 /** Tokens of a text, roughly (about 3 characters each across these languages; more for Chinese, Japanese, Korean, Hindi). */
 export const tokens = (s: string): number => Math.ceil(s.length / 3) + (s.match(/[ऀ-ॿ぀-ヿ㐀-鿿가-힯]/g)?.length ?? 0);
 /** What a translation should cost, before it is made: generous, so a call never takes the day past its cap. */
-export function estimate(model: string, segs: Segment[], to: Lang): number {
+export function estimate(model: string, segs: Segment[], from: Lang, to: Lang): number {
   const text = segs.map(s => s.text).join('\n');
-  const input = tokens(systemOf(segs)) + 30 + tokens(text) + segs.length * 4;
+  const input = tokens(systemOf(segs, from, to)) + 30 + tokens(text) + segs.length * 4;
   const output = Math.ceil(tokens(text) * (['zh', 'ja', 'ko', 'hi'].includes(to) ? 2 : 1.4)) + segs.length * 4 + 20;
-  return neurons(model, input, output);
+  return neurons(model, input, output + (MODELS[model]?.thinking ?? 0));
 }
 /** The day's use. */
 export async function budget(env: Env, day = today()): Promise<{ day: string; neurons: number; calls: number; cap: number }> {
@@ -165,8 +179,12 @@ export interface Translation {
 }
 export interface Translator {
   model: string;
+  /** Another model for some target languages. */
+  models?: Partial<Record<Lang, string>>;
   translate(segs: Segment[], from: Lang, to: Lang): Promise<Translation>;
 }
+/** The model that translates into a language. */
+export const modelInto = (tr: Translator, to: Lang): string => tr.models?.[to] ?? tr.model;
 
 /** Language names for the model, in English. */
 const NAMES: Record<Lang, string> = {
@@ -200,11 +218,69 @@ each title from the "from" language into the "to" language, as a cookbook would 
 name of a dish that has no usual translation. Never add, merge, split, skip or reorder items.
 Answer with JSON only: {"t": [exactly "count" strings, in the same order]}.`;
 const onlyTitles = (segs: Segment[]): boolean => segs.every(s => s.kind === 'title');
-const systemOf = (segs: Segment[]): string => (onlyTitles(segs) ? TITLES_SYSTEM : SYSTEM);
+/**
+ * Cooking words the models get wrong, by the language of the recipe: what each one is, and the usual word where a model
+ * misses it. Sent only when the text holds the word (every call pays for its prompt), and only into the languages of
+ * `to` when given. Each one was seen going wrong: check with « translations.ts sample » and « compare » before adding any.
+ */
+interface Trap {
+  when: RegExp;
+  say: string;
+  words?: Partial<Record<Lang, string>>;
+  to?: readonly Lang[];
+}
+const TRAPS: Partial<Record<Lang, Trap[]>> = {
+  en: [
+    {
+      when: /(?<!\b(?:digestive|graham|dog) )\bbiscuits?\b/i,
+      say: '"biscuit" is the North American one: a small, soft, savoury bread roll, never a cookie or a sponge cake',
+      words: { fr: 'petit pain', es: 'panecillo', pt: 'pãozinho', de: 'Brötchen', it: 'panino', ht: 'ti pen' },
+    },
+    {
+      when: /\bcranberr(?:y|ies)\b/i,
+      say: '"cranberry" is the tart red berry, not the blueberry',
+      words: { fr: 'canneberge', es: 'arándano rojo', pt: 'cranberry', it: 'mirtillo rosso' },
+    },
+    {
+      when: /\bhalf[- ]and[- ]half\b/i,
+      say: '"half-and-half" is a light cream (10% fat): translate it',
+      words: { fr: 'crème 10 %', es: 'crema ligera', pt: 'creme de leite leve' },
+    },
+    {
+      when: /\bbroil(?:s|ed|ing|er)?\b/i,
+      say: '"broil" is to cook right under the oven\'s hot top element, not to bake or boil',
+      words: { fr: 'griller', es: 'gratinar, asar al grill', pt: 'grelhar' },
+    },
+  ],
+  fr: [
+    { when: /\bbiscuits?\b/i, say: '« biscuit » is a cookie (a cracker if savoury), never a "biscuit"', to: ['en'] },
+    {
+      when: /\b(?:canneberges?|atocas?)\b/i,
+      say: '« canneberge » is the tart red cranberry, not the blueberry',
+      words: { es: 'arándano rojo', pt: 'cranberry', it: 'mirtillo rosso' },
+    },
+    {
+      when: /\b(?:soda à pâte|bicarbonate)\b/i,
+      say: '« soda à pâte » is baking soda (sodium bicarbonate), not baking powder',
+      words: { es: 'bicarbonato de sodio', pt: 'bicarbonato de sódio', de: 'Natron', it: 'bicarbonato', ht: 'bikabonat' },
+    },
+  ],
+};
+/** The traps a text holds, for a translation from one language into another. */
+export const trapsIn = (texts: string[], from: Lang, to: Lang): Trap[] =>
+  (TRAPS[from] ?? []).filter(t => (!t.to || t.to.includes(to)) && texts.some(s => t.when.test(s)));
+const systemOf = (segs: Segment[], from: Lang, to: Lang): string => {
+  const hints = trapsIn(
+    segs.map(s => s.text),
+    from,
+    to,
+  ).map(t => `- ${t.say}.${t.words?.[to] ? ` In ${NAMES[to]}, always write: ${t.words[to]}.` : ''}`);
+  return [onlyTitles(segs) ? TITLES_SYSTEM : SYSTEM, ...(hints.length ? ['Beware of these words:', ...hints] : [])].join('\n');
+};
 
 /** The model's request for some segments. */
 export const prompt = (segs: Segment[], from: Lang, to: Lang): { role: string; content: string }[] => [
-  { role: 'system', content: systemOf(segs) },
+  { role: 'system', content: systemOf(segs, from, to) },
   {
     role: 'user',
     content: JSON.stringify({
@@ -230,10 +306,12 @@ export function readAnswer(answer: unknown): unknown[] | null {
 }
 
 /** Workers AI. Its answer is { response, usage } (or OpenAI's { choices, usage } for some models). */
-export function workersAi(ai: NonNullable<Env['AI']>, model: string): Translator {
+export function workersAi(ai: NonNullable<Env['AI']>, byDefault: string, models: Partial<Record<Lang, string>> = {}): Translator {
   return {
-    model,
+    model: byDefault,
+    models,
     async translate(segs, from, to) {
+      const model = models[to] ?? byDefault;
       const messages = prompt(segs, from, to);
       const out = (await ai.run(model, request(model, messages))) as {
         response?: unknown;
@@ -263,7 +341,11 @@ export const fakeTranslator: Translator = {
  * asks for the real model (it spends the account's neurons); else none (nothing is translated).
  */
 export const translator = (env: Env): Translator | null =>
-  env.DEV === '1' && env.TRANSLATE_LIVE !== '1' ? fakeTranslator : env.AI ? workersAi(env.AI, env.TRANSLATE_MODEL || DEFAULT_MODEL) : null;
+  env.DEV === '1' && env.TRANSLATE_LIVE !== '1'
+    ? fakeTranslator
+    : env.AI
+      ? workersAi(env.AI, env.TRANSLATE_MODEL || DEFAULT_MODEL, modelsByLang(env.TRANSLATE_MODELS))
+      : null;
 
 // ---- Translations ----
 
@@ -386,7 +468,8 @@ export async function work(env: Env, q: RequestRow, tr: Translator): Promise<Out
     return 'skipped';
   }
   const segs = segments(text),
-    cost = estimate(tr.model, segs, to);
+    model = modelInto(tr, to),
+    cost = estimate(model, segs, from, to);
   if (!(await reserve(env, cost))) {
     await finish(env, q, 'queued', null, q.tries - 1);
     return 'budget';
@@ -394,10 +477,10 @@ export async function work(env: Env, q: RequestRow, tr: Translator): Promise<Out
   let used = cost;
   try {
     const res = await tr.translate(segs, from, to);
-    used = neurons(tr.model, res.input, res.output);
+    used = neurons(model, res.input, res.output);
     const t = applySegments(text, res.texts, to);
     if (!t) throw new Error(`answer did not fit: ${res.texts.length} texts for ${segs.length}`);
-    await saveTranslation(env, r.id, to, t, hash, { model: tr.model });
+    await saveTranslation(env, r.id, to, t, hash, { model });
     await finish(env, q, 'done');
     return 'translated';
   } catch (e) {

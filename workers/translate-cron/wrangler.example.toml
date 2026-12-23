@@ -19,4 +19,6 @@ binding = "AI"
 [vars]
 # The same as the app's, if set there.
 # TRANSLATE_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+# Another model for some target languages (none by default), such as Haitian Creole; see README, « Choosing the model ».
+# TRANSLATE_MODELS = "ht=@cf/openai/gpt-oss-120b"
 # TRANSLATE_DAILY_NEURONS = "2000"
