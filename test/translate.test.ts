@@ -17,6 +17,8 @@ import {
   enqueue,
   estimate,
   fakeTranslator,
+  modelInto,
+  modelsByLang,
   prompt,
   readAnswer,
   reserve,
@@ -24,12 +26,15 @@ import {
   stateOf,
   textOf,
   today,
+  translator,
+  trapsIn,
   work,
   versionFor,
   type Translator,
 } from '../server/translate.ts';
 import { TITLES, TITLES_AGAIN, TITLES_SHARE, queueTitles, workTitles } from '../server/titles.ts';
-import { segments, sourceHash } from '../shared/translation.ts';
+import { redo, redoRows, type RedoRow } from '../scripts/redo.ts';
+import { segments, sourceHash, type Translatable } from '../shared/translation.ts';
 import type { Lang } from 'descaps-common';
 import type { Env, RecipeRow } from '../server/types.ts';
 
@@ -192,7 +197,7 @@ test('the actual use replaces the estimate', async () => {
     model: fakeTranslator.model,
     translate: async (s, f, t) => ({ ...(await fakeTranslator.translate(s, f, t)), input: 0, output: 0 }),
   };
-  assert.ok(estimate('@cf/google/gemma-4-26b-a4b-it', segments(textOf(r)), 'en') > 0);
+  assert.ok(estimate('@cf/google/gemma-4-26b-a4b-it', segments(textOf(r)), 'fr', 'en') > 0);
   await enqueue(env, id, 'en', 1, null);
   assert.equal(await work(env, (await claim(env))!, cheap), 'translated');
   assert.equal((await budget(env)).neurons, 0);
@@ -443,6 +448,141 @@ test('titles have a prompt of their own, and what a batch should cost', () => {
   const segs = Array.from({ length: TITLES }, () => ({ kind: 'title' as const, text: 'Tarte aux pommes et à l’érable' }));
   assert.deepEqual(JSON.parse(prompt(segs, 'fr', 'es')[1].content).items[0], 'Tarte aux pommes et à l’érable');
   const model = '@cf/google/gemma-4-26b-a4b-it';
-  const cost = estimate(model, segs, 'es');
+  const cost = estimate(model, segs, 'fr', 'es');
   assert.ok(cost > 10 && cost < 40, `${cost} neurons`);
+});
+
+// ---- Known cooking traps, and a model per language ----
+
+const sample = JSON.parse(readFileSync(new URL('./fixtures/translation-sample.json', import.meta.url), 'utf8')) as {
+  recipes: { id: string; lang: Lang; text: Translatable }[];
+  titles: Record<string, string[]>;
+};
+const GEMMA = '@cf/google/gemma-4-26b-a4b-it',
+  GPT = '@cf/openai/gpt-oss-120b';
+const title = (text: string) => [{ kind: 'title' as const, text }];
+const system = (text: string, from: Lang, to: Lang): string => prompt(title(text), from, to)[0].content;
+
+test('prompts: a trap’s hint is sent only when the text holds it, by the language it is written in', () => {
+  const plain = system('Tomato soup', 'en', 'es');
+  assert.doesNotMatch(plain, /Beware/);
+  const es = system('Cranberry Biscuit Pudding', 'en', 'es');
+  assert.ok(es.startsWith(plain), 'the same prompt, and the hints after it');
+  assert.match(es, /bread roll.*Spanish, always write: panecillo/);
+  assert.match(es, /arándano rojo/);
+  assert.doesNotMatch(es, /broil|half-and-half/);
+  assert.match(system('Biscuits', 'en', 'pt'), /pãozinho/);
+  assert.match(system('Biscuits', 'en', 'fr'), /petit pain/);
+  assert.match(system('Biscuits', 'en', 'ja'), /bread roll[^\n]*sponge cake\.$/, 'no word given: only what it is');
+  // A French « biscuit » is a cookie: said into English only, where the model kept the word.
+  assert.match(system('Biscuits aux canneberges', 'fr', 'en'), /cookie/);
+  assert.doesNotMatch(system('Biscuits aux canneberges', 'fr', 'en'), /bread roll/);
+  assert.doesNotMatch(system('Biscuits à l’avoine', 'fr', 'es'), /Beware/);
+  assert.match(system('Pain au soda à pâte', 'fr', 'es'), /bicarbonato de sodio/);
+  for (const t of ['Digestive biscuit crust', 'Biscuiterie', 'Blueberry pie', 'Boiled ham'])
+    assert.equal(trapsIn([t], 'en', 'es').length, 0, t);
+  assert.equal(trapsIn(['Broiled fish', 'Half and half', 'CRANBERRIES', 'Tea biscuits'], 'en', 'es').length, 4);
+});
+
+test('prompts: a recipe’s hints come from all its texts; the family joke stays; the estimate counts them', () => {
+  const [wreath, glaces] = sample.recipes.map(r => segments(r.text));
+  const to = prompt(wreath, 'en', 'es')[0].content;
+  for (const word of ['panecillo', 'arándano rojo', 'crema ligera', 'gratinar']) assert.ok(to.includes(word), word);
+  assert.match(prompt(glaces, 'fr', 'en')[0].content, /screwdriver, never by toothpick/);
+  assert.ok(estimate(GEMMA, title('Biscuit pie'), 'en', 'es') > estimate(GEMMA, title('Raisin pie'), 'en', 'es'));
+});
+
+test('a model per target language: the one called, its options, what is reserved and counted, and the model kept', async () => {
+  assert.deepEqual(modelsByLang(` ht = ${GPT}, xx=${GPT}, es=, junk`), { ht: GPT });
+  assert.deepEqual(modelsByLang(undefined), {});
+  const { env, db } = setup();
+  const calls: { model: string; input: Record<string, unknown>; reserved: number }[] = [];
+  const reserved = (): number => Number(db.prepare('SELECT neurons FROM translation_budget').get()?.neurons);
+  const AI = {
+    run: async (model: string, input: unknown) => {
+      calls.push({ model, input: input as Record<string, unknown>, reserved: reserved() });
+      const { count } = JSON.parse((input as { messages: { content: string }[] }).messages[1].content);
+      return { response: { t: Array(count).fill('x') }, usage: { prompt_tokens: 1000, completion_tokens: 1000 } };
+    },
+  };
+  const live: Env = { DB: env.DB, AI, TRANSLATE_MODELS: `ht=${GPT}` };
+  const tr = translator(live)!;
+  assert.deepEqual([modelInto(tr, 'ht'), modelInto(tr, 'es')], [GPT, GEMMA]);
+  assert.equal(modelInto(translator({ DB: env.DB, AI })!, 'ht'), GEMMA, 'one model for all by default');
+  const id = recipe(db),
+    other = recipe(db);
+  const segs = segments(textOf(recipeRow(db, id)));
+  await enqueue(live, id, 'ht', PRIORITY.reading, 'a1');
+  assert.deepEqual(await drain(live), ['translated']);
+  assert.equal(calls[0].model, GPT);
+  assert.equal(calls[0].input.reasoning_effort, 'low');
+  assert.equal(calls[0].reserved, estimate(GPT, segs, 'fr', 'ht'), 'its own price, its thinking included');
+  assert.ok(calls[0].reserved > estimate(GEMMA, segs, 'fr', 'ht') * 4);
+  assert.ok(Math.abs((await budget(live)).neurons - 100) < 0.001, '31.818 + 68.182 for a thousand tokens each way');
+  assert.equal(row(db, id, 'ht')!.model, GPT);
+  await enqueue(live, id, 'es', PRIORITY.reading, 'a1');
+  await drain(live);
+  assert.equal(calls[1].model, GEMMA);
+  assert.equal(row(db, id, 'es')!.model, GEMMA);
+  await queueTitles(live, [other], 'ht', []);
+  await drain(live);
+  assert.equal(calls[2].model, GPT, 'the titles too');
+  assert.equal(db.prepare('SELECT model FROM title_translations').get()!.model, GPT);
+});
+
+// ---- Making the affected ones again (scripts/redo.ts) ----
+
+test('redo: only Workers AI’s translations that hold a trap, made before; a person’s and the backfill’s are kept', async () => {
+  const { env, db } = setup();
+  const OLD = '2026-01-01T00:00:00.000Z',
+    before = '2026-06-01T00:00:00.000Z',
+    now = new Date().toISOString();
+  const add = async (name: string, to: Lang, by: { model: string } | { human: string }, updated = OLD): Promise<string> => {
+    const id = recipe(db, { lang: 'en', title: name, ingredients: '["Flour"]', steps: '["Mix."]' });
+    const text = textOf(recipeRow(db, id));
+    await saveTranslation(env, id, to, { ...text, title: `old ${name}` }, await sourceHash(text, 'en'), by);
+    db.prepare('UPDATE recipe_translations SET updated=? WHERE recipe_id=?').run(updated, id);
+    return id;
+  };
+  const hit = await add('Biscuits', 'es', { model: GEMMA });
+  const kept = [
+    await add('Biscuits by hand', 'es', { human: 'a1' }),
+    await add('Biscuits of the backfill', 'es', { model: 'haiku' }),
+    await add('Biscuits made since', 'es', { model: GEMMA }, now),
+    await add('Soup', 'es', { model: GEMMA }),
+  ];
+  const creole = await add('Rice', 'ht', { model: GEMMA });
+  // Titles alone: one with a trap (and an apostrophe), one without.
+  const [t1, t2] = [recipe(db, { lang: 'en', title: "Jo's biscuits" }), recipe(db, { lang: 'en', title: 'Stew' })];
+  await queueTitles(env, [t1, t2], 'es', []);
+  await workTitles(env, fakeTranslator);
+  db.prepare('UPDATE title_translations SET model=?, updated=?').run(GEMMA, OLD);
+  const rows = (): RedoRow[] => db.prepare(redoRows(before)).all() as unknown as RedoRow[];
+
+  const plan = redo(rows(), { before, now });
+  assert.deepEqual([plan.recipes.map(r => r.id), plan.titles.map(r => r.id)], [[hit], [t1]]);
+  assert.ok(plan.neurons > 5 && plan.neurons < 40, `${plan.neurons} neurons`);
+  assert.equal(redo(rows(), { before, now, to: ['pt'] }).sql.length, 0, 'other languages only');
+  assert.deepEqual(
+    redo(rows(), { before, now, to: ['ht'], all: true }).recipes.map(r => r.id),
+    [creole],
+  );
+  // Twice: queued once.
+  db.exec(plan.sql.join('\n'));
+  db.exec(plan.sql.join('\n'));
+  assert.deepEqual(requests(db), [{ recipe_id: hit, lang: 'es', priority: PRIORITY.batch, status: 'queued' }]);
+  assert.equal(row(db, hit, 'es')!.title, 'old Biscuits', 'still shown until made again');
+  assert.deepEqual(titles(db), [
+    [t1, 'es', "[es] Jo's biscuits", 'queued', 0],
+    [t2, 'es', '[es] Stew', 'done', 1],
+  ]);
+  assert.deepEqual(await drain(env, 5), ['translated', 'translated']);
+  assert.equal(row(db, hit, 'es')!.title, '[es] Biscuits');
+  assert.deepEqual(
+    kept.map(id => String(row(db, id, 'es')!.title).startsWith('old ')),
+    [true, true, true, true],
+  );
+  db.exec(plan.sql.join('\n'));
+  assert.equal(requests(db).length, 1, 'made since: not again');
+  assert.equal(titles(db).filter(t => (t as unknown[])[3] === 'queued').length, 0);
 });

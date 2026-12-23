@@ -121,7 +121,8 @@ How it works (`server/translate.ts`, `server/titles.ts`, `shared/translation.ts`
 - **Opening** is told by the page (`POST /api/recipes/:id/opened`): reading a recipe (`GET`) queues nothing, and says in `version.auto` what opening it would start.
 - **Titles alone** are kept, and queued, in `title_translations`, apart from the translations and from the requests: they never make a recipe pass for translated, nor fill « Waiting translations ». Each row keeps the title it was made from: another title or language now means it is out of date. A model call takes up to 40 titles from one language into another (8 when trying again), after what people are reading and the French and English versions, before the batches. They stop at 75% of the day's cap, the rest being kept for the recipes. A batch of 40 should cost about 12 to 25 neurons (an estimate: about half a neuron per title, against 12 per recipe). `GET /api/titles?ids=…` gives a list the titles made since it was shown, only those of recipes the reader may read.
 - **Who sees a request** (`GET /api/translations/waiting`, `server/translations.ts`) is decided by the server: the recipe's owner, and the account in `requested_by` while it may read the recipe (`server/sharing.ts`); `401` without an account. `POST /api/translations/retry` (`{ id }`, or nothing for all of them) queues again only the failures that list shows (`404` otherwise). A request left « working » for over 5 minutes by an interrupted run is shown as waiting: it will be taken again. A request keeps only the first account that asked for it.
-- **Workers AI** translates (the `AI` binding, model `@cf/google/gemma-4-26b-a4b-it` by default, `TRANSLATE_MODEL` to change it), the recipe's texts sent as one JSON list and read back in order; an answer that does not fit (another count, an empty text) is refused and tried again.
+- **Workers AI** translates (the `AI` binding, model `@cf/google/gemma-4-26b-a4b-it` by default, `TRANSLATE_MODEL` to change it, `TRANSLATE_MODELS` for another one into some languages: `ht=@cf/openai/gpt-oss-120b`), the recipe's texts sent as one JSON list and read back in order; an answer that does not fit (another count, an empty text) is refused and tried again.
+- **Known traps**: words the models get wrong (the North American « biscuit », cranberry against blueberry, half-and-half, broil; the French « biscuit », « canneberge », « soda à pâte ») have a hint each (`TRAPS`, `server/translate.ts`), added to the prompt only when the recipe or the titles hold the word: 1 to 1.5 neurons more for a recipe that holds several, nothing for the others.
 - **The daily budget** (`translation_budget`): each call reserves its estimated neurons for the day (UTC) before it runs, then its actual use replaces the estimate. Past the cap (`TRANSLATE_DAILY_NEURONS`, 2,000 of the free 10,000 by default to keep the use modest, never more than 10,000) nothing more is translated until the next day, and the page says « resumes tomorrow ». A recipe costs about 12 neurons with Gemma 4, so about 170 translations a day fit under the default cap.
 - **The queue drains as people use the app**: after a recipe or « Waiting translations » is shown, the home page loaded, a list with titles to translate shown, a recipe saved or a translation asked for, one translation is made in the request's `waitUntil`, the most urgent first. Pages has no cron, so a batch or what waits for tomorrow's budget waits for visits: `workers/translate-cron/` is an optional small Worker that drains a few requests once an hour with the same code and budget (deploy: its `wrangler.example.toml`). With a family's traffic, a batch of a few hundred recipes takes a few days through visits alone, or a day or two with the Worker.
 - A local run (`DEV=1`) translates with a fake model (« [en] Tarte au sucre »), unless `TRANSLATE_LIVE=1` asks for Workers AI (the account's neurons); either way, the `[ai]` binding needs `wrangler login`.
@@ -140,6 +141,25 @@ A first look at two Workers AI models, on a sample of 10 of the family's recipes
 | Quality | natural, keeps Québec terms (35% cream, packed brown sugar) | more literal (« Cream Sugar », « flours », « in dice ») |
 
 Gemma 4 thinks before answering unless told not to: it is called with `enable_thinking: false` and JSON output, else a translation takes minutes and about 220 neurons. Its prompt states the number of texts; without it, 1 answer in 10 was shifted (refused, not stored).
+
+**Haitian Creole**, compared in December 2026 on the made-up recipes and titles of `test/fixtures/translation-sample.json` (prices: Cloudflare's page, December 2026):
+
+| | Gemma 4 26B (the default) | gpt-oss-120b (`@cf/openai/gpt-oss-120b`) | SEA-LION v4 27B (`@cf/aisingapore/gemma-sea-lion-v4-27b-it`) |
+|---|---|---|---|
+| Tried on | 2 recipes, 2 batches of 8 titles | 1 recipe (from French), 1 batch of 8 titles (from English) | 1 batch of 8 titles (from English) |
+| Answers that fit | 4/4 | 2/2 | 1/1 |
+| The same short recipe (12 texts) | 8.5 neurons | 55 neurons | not tried |
+| The same 8 titles | 4.6 neurons | 30 neurons | 12 neurons |
+| Reading | leaves French words (« farine », « sucre en poudre »), invents others (« Muffin ble ») | Creole words (« farin », « sik an poud », « bikabonat »), some English kept (« cranberry ») | wrong meanings (« bouyi », boiled, for broiled) |
+
+gpt-oss-120b seems clearly better, for about 6.5 times the neurons. **Nobody who speaks Creole has judged it**, and the sample is tiny: Gemma stays the default everywhere, and `TRANSLATE_MODELS = "ht=@cf/openai/gpt-oss-120b"` turns the other on once someone has.
+
+To compare again, on made-up texts (the app's daily budget does not see these calls: `--dry` gives their estimate, `--max` stops them):
+
+```bash
+node scripts/translations.ts sample  --out export/sample --to ht
+node scripts/translations.ts compare --in export/sample --models @cf/google/gemma-4-26b-a4b-it,@cf/openai/gpt-oss-120b --dry
+```
 
 ## Translating the existing recipes
 
@@ -279,3 +299,14 @@ Migrations stay manual: a merge that brings one is not deployed until it is appl
 ## Contributing
 
 Fork, branch, then open a PR. Before sending it, `npm test`, `npm run typecheck` and `npm run lint` must pass. Never add real data (names, recipes from a family, emails) to the repository, not even in tests: `test/` only uses made-up data. A new text gets a key in every catalog of its side (`locales/server/` or `locales/ui/`), French first; `npm test` says what is missing.
+
+### Making translations again after the prompts change
+
+New prompts only serve the translations made after them. `redo` finds the older ones whose original holds a known trap, and queues them again:
+
+```bash
+node scripts/translations.ts redo --remote --before 2026-12-24T15:00:00Z --out export/redo          # the time of the deployment; counts, writes redo.md and redo.sql only
+node scripts/translations.ts redo --remote --before 2026-12-24T15:00:00Z --out export/redo --yes    # queues them
+```
+
+Only what Workers AI made before that time: never a person's translation, nor the backfill's (some were corrected by hand). They wait with the batches, last in the queue, and the app makes them within its daily budget; until then the old version still shows (a recipe says it is being updated), and opening the recipe makes it again at once. Running it twice queues nothing twice. `--to es,pt` keeps to some languages; `--to ht --all` takes every one, after a change of model.

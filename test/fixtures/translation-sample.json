@@ -1,0 +1,74 @@
+{
+  "about": "Made-up recipes and titles that hold the known cooking traps, for `node scripts/translations.ts sample` and the tests. Nobody's recipes.",
+  "recipes": [
+    {
+      "id": "wreath",
+      "lang": "en",
+      "text": {
+        "title": "Cranberry Brie Biscuit Wreath",
+        "summary": "A savoury pull-apart wreath to dip, for a crowd.",
+        "yield": "12 biscuits",
+        "notes": null,
+        "ingredients": [
+          "Biscuits:",
+          { "q": 2, "u": "cup", "t": "flour" },
+          { "q": 1, "u": "tbsp", "t": "baking powder" },
+          { "q": 0.5, "u": "cup", "t": "half-and-half" },
+          { "q": 6, "t": "bacon slice", "p": "bacon slices" },
+          { "q": 0.5, "u": "cup", "t": "dried cranberries" }
+        ],
+        "steps": [
+          "Cut the dough into 12 biscuits and arrange them in a ring on a baking sheet.",
+          "Bake at 400 °F for 15 minutes, until the biscuits are golden.",
+          "Fry the bacon until crisp and crumble it over the brie with the cranberries.",
+          "Broil for 2 minutes, until the cheese bubbles."
+        ]
+      }
+    },
+    {
+      "id": "glaces",
+      "lang": "fr",
+      "text": {
+        "title": "Biscuits glacés aux canneberges",
+        "summary": "De petits biscuits tendres pour la boîte à lunch.",
+        "yield": "24 biscuits",
+        "notes": null,
+        "ingredients": [
+          { "q": 2, "u": "cup", "t": "farine" },
+          { "q": 1, "u": "tsp", "t": "soda à pâte" },
+          { "q": 0.5, "u": "cup", "t": "canneberges séchées" },
+          "Glaçage :",
+          { "q": 1, "u": "cup", "t": "sucre en poudre" },
+          { "q": 2, "u": "tbsp", "t": "crème 15 %" }
+        ],
+        "steps": [
+          "Mélanger la farine et le soda à pâte, puis ajouter les canneberges.",
+          "Cuire au four à 180 °C pendant 12 minutes : un tournevis piqué dans un biscuit doit en ressortir propre.",
+          "Fouetter le sucre en poudre et la crème, puis glacer les biscuits refroidis."
+        ]
+      }
+    }
+  ],
+  "titles": {
+    "en": [
+      "Sausage Biscuit Wreath",
+      "Cranberry Biscuit Pudding",
+      "Blueberry Muffins",
+      "Bacon and Leek Dip",
+      "Mini Bloody Caesar Bites",
+      "Broiled Salmon with Maple Glaze",
+      "Chocolate Chip Cookies",
+      "Sweet Potato Casserole"
+    ],
+    "fr": [
+      "Biscuits à l'avoine",
+      "Muffins aux canneberges",
+      "Tarte aux bleuets",
+      "Piments farcis au riz",
+      "Soupe au blé d'Inde",
+      "Pâté chinois",
+      "Fèves au lard à l'érable",
+      "Gâteau au fromage sans cuisson"
+    ]
+  }
+}

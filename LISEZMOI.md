@@ -121,7 +121,8 @@ Comment ça marche (`server/translate.ts`, `server/titles.ts`, `shared/translati
 - **L'ouverture** est signalée par la page (`POST /api/recipes/:id/opened`) : lire une recette (`GET`) ne met rien en file, et dit dans `version.auto` ce que l'ouvrir lancerait.
 - **Les titres seuls** sont gardés, et mis en file, dans `title_translations`, à part des traductions et des demandes : ils ne font jamais passer une recette pour traduite, ni ne remplissent « Traductions en attente ». Chaque ligne garde le titre d'où elle vient : un autre titre ou une autre langue veut dire qu'elle est périmée. Un appel au modèle prend jusqu'à 40 titres d'une langue vers une autre (8 pour un nouvel essai), après ce que les gens lisent et les versions française et anglaise, avant les lots. Ils s'arrêtent à 75 % du plafond du jour, le reste étant gardé pour les recettes. Un lot de 40 devrait coûter environ 12 à 25 neurones (une estimation : environ un demi-neurone par titre, contre 12 par recette). `GET /api/titles?ids=…` donne à une liste les titres faits depuis son affichage, seulement ceux des recettes que le lecteur peut lire.
 - **Qui voit une demande** (`GET /api/translations/waiting`, `server/translations.ts`), c'est le serveur qui le décide : le propriétaire de la recette, et le compte dans `requested_by` tant qu'il peut lire la recette (`server/sharing.ts`) ; `401` sans compte. `POST /api/translations/retry` (`{ id }`, ou rien pour toutes) ne remet en file que les échecs que cette liste montre (`404` sinon). Une demande laissée « en cours » plus de 5 minutes par un passage interrompu s'affiche en attente : elle sera reprise. Une demande ne garde que le premier compte qui l'a faite.
-- **Workers AI** traduit (la liaison `AI`, le modèle `@cf/google/gemma-4-26b-a4b-it` par défaut, `TRANSLATE_MODEL` pour en changer) : les textes de la recette partent en une liste JSON et reviennent dans l'ordre ; une réponse qui ne correspond pas (un autre nombre, un texte vide) est refusée et réessayée.
+- **Workers AI** traduit (la liaison `AI`, le modèle `@cf/google/gemma-4-26b-a4b-it` par défaut, `TRANSLATE_MODEL` pour en changer, `TRANSLATE_MODELS` pour un autre vers certaines langues : `ht=@cf/openai/gpt-oss-120b`) : les textes de la recette partent en une liste JSON et reviennent dans l'ordre ; une réponse qui ne correspond pas (un autre nombre, un texte vide) est refusée et réessayée.
+- **Les pièges connus** : les mots que les modèles traduisent mal (le « biscuit » nord-américain, « cranberry » et non bleuet, « half-and-half », « broil » ; en français « biscuit », « canneberge », « soda à pâte ») ont chacun un indice (`TRAPS`, `server/translate.ts`), ajouté à l'invite seulement quand la recette ou les titres contiennent le mot : de 1 à 1,5 neurone de plus pour une recette qui en contient plusieurs, rien pour les autres.
 - **Le budget du jour** (`translation_budget`) : chaque appel réserve ses neurones estimés pour la journée (UTC) avant de partir, puis sa consommation réelle remplace l'estimation. Passé le plafond (`TRANSLATE_DAILY_NEURONS`, 2 000 des 10 000 gratuits par défaut, pour un usage modeste, jamais plus de 10 000), plus rien n'est traduit avant le lendemain, et la page dit « reprend demain ». Une recette coûte environ 12 neurones avec Gemma 4 : environ 170 traductions par jour tiennent sous le plafond par défaut.
 - **La file se vide au fil des visites** : après l'affichage d'une recette, des « Traductions en attente » ou de la page d'accueil, l'affichage d'une liste qui a des titres à traduire, l'enregistrement d'une recette ou une demande de traduction, une traduction est faite dans le `waitUntil` de la requête, la plus urgente d'abord. Pages n'a pas de cron : un lot, ou ce qui attend le budget du lendemain, attend des visites. `workers/translate-cron/` est un petit Worker facultatif qui traite quelques demandes une fois l'heure, avec le même code et le même budget (déploiement : son `wrangler.example.toml`). Avec l'achalandage d'une famille, un lot de quelques centaines de recettes prend quelques jours par les seules visites, un jour ou deux avec le Worker.
 - En local (`DEV=1`), un faux modèle traduit (« [en] Tarte au sucre »), sauf si `TRANSLATE_LIVE=1` demande Workers AI (les neurones du compte) ; dans les deux cas, la liaison `[ai]` demande `wrangler login`.
@@ -140,6 +141,25 @@ Un premier coup d'œil à deux modèles de Workers AI, sur un échantillon de 10
 | Qualité | naturelle, garde les termes québécois (35% cream, packed brown sugar) | plus littérale (« Cream Sugar », « flours », « in dice ») |
 
 Gemma 4 réfléchit avant de répondre, sauf si on le lui défend : on l'appelle avec `enable_thinking: false` et une sortie JSON, sinon une traduction prend des minutes et environ 220 neurones. Son invite donne le nombre de textes ; sans lui, une réponse sur 10 était décalée (refusée, pas gardée).
+
+**Le créole haïtien**, comparé en décembre 2026 sur les recettes et les titres inventés de `test/fixtures/translation-sample.json` (prix : la page de Cloudflare, décembre 2026) :
+
+| | Gemma 4 26B (le modèle par défaut) | gpt-oss-120b (`@cf/openai/gpt-oss-120b`) | SEA-LION v4 27B (`@cf/aisingapore/gemma-sea-lion-v4-27b-it`) |
+|---|---|---|---|
+| Essayé sur | 2 recettes, 2 lots de 8 titres | 1 recette (du français), 1 lot de 8 titres (de l'anglais) | 1 lot de 8 titres (de l'anglais) |
+| Réponses valides | 4/4 | 2/2 | 1/1 |
+| La même courte recette (12 textes) | 8,5 neurones | 55 neurones | pas essayé |
+| Les mêmes 8 titres | 4,6 neurones | 30 neurones | 12 neurones |
+| Lecture | laisse des mots français (« farine », « sucre en poudre »), en invente d'autres (« Muffin ble ») | des mots créoles (« farin », « sik an poud », « bikabonat »), un peu d'anglais gardé (« cranberry ») | des contresens (« bouyi », bouilli, pour « broiled ») |
+
+gpt-oss-120b semble nettement meilleur, pour environ 6,5 fois plus de neurones. **Personne qui parle créole ne l'a jugé**, et l'échantillon est minuscule : Gemma reste le modèle par défaut partout, et `TRANSLATE_MODELS = "ht=@cf/openai/gpt-oss-120b"` active l'autre une fois que quelqu'un l'aura fait.
+
+Pour comparer de nouveau, sur des textes inventés (le budget du jour de l'application ne voit pas ces appels : `--dry` en donne l'estimation, `--max` les arrête) :
+
+```bash
+node scripts/translations.ts sample  --out export/sample --to ht
+node scripts/translations.ts compare --in export/sample --models @cf/google/gemma-4-26b-a4b-it,@cf/openai/gpt-oss-120b --dry
+```
 
 ## Traduire les recettes existantes
 
@@ -279,3 +299,14 @@ Les migrations restent manuelles : une fusion qui en apporte une n’est pas dé
 ## Contribuer
 
 Faites une copie (fork), une branche, puis ouvrez une PR. Avant de l'envoyer, `npm test`, `npm run typecheck` et `npm run lint` doivent passer. N'ajoutez jamais de vraies données (noms, recettes d'une famille, courriels) au dépôt, même pas dans les tests : `test/` n'utilise que des données inventées. Un nouveau texte reçoit une clé dans chaque catalogue de son côté (`locales/server/` ou `locales/ui/`), le français d'abord ; `npm test` dit ce qui manque.
+
+### Refaire des traductions après un changement des invites
+
+De nouvelles invites ne servent qu'aux traductions faites après elles. `redo` trouve les plus anciennes dont l'original contient un piège connu, et les remet en file :
+
+```bash
+node scripts/translations.ts redo --remote --before 2026-12-24T15:00:00Z --out export/redo          # l'heure du déploiement ; compte, écrit seulement redo.md et redo.sql
+node scripts/translations.ts redo --remote --before 2026-12-24T15:00:00Z --out export/redo --yes    # les met en file
+```
+
+Seulement ce que Workers AI a fait avant cette heure : jamais la traduction d'une personne, ni celles du rattrapage (certaines ont été corrigées à la main). Elles attendent avec les lots, en fin de file, et l'application les fait dans son budget du jour ; d'ici là l'ancienne version s'affiche encore (une recette dit qu'elle est en cours de mise à jour), et ouvrir la recette la refait aussitôt. Le lancer deux fois ne met rien deux fois en file. `--to es,pt` se limite à certaines langues ; `--to ht --all` les prend toutes, après un changement de modèle.

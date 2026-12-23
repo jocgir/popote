@@ -6,9 +6,19 @@
 //       One job per recipe and missing language (<id>.<lang>.job.json): its texts (shared/translation.ts, segments),
 //       their hash, and the prompt the app sends. Recipes without a language get the one their text is in (else
 //       French), written back only with --apply-lang.
-//   node scripts/translations.ts compare --in <dir> --models <model,model> [--limit n]
+//   node scripts/translations.ts sample  --out <dir> [--to es,ht] [--only recipes|titles]
+//       Jobs from the made-up recipes and titles of test/fixtures/translation-sample.json: they hold the known cooking
+//       traps, and nobody's recipes. The titles of a language make one job, as the app sends them.
+//   node scripts/translations.ts compare --in <dir> --models <model,model> [--limit n] [--max neurons] [--dry]
 //       Runs each job on each Workers AI model (REST API, with Wrangler's login), writes <id>.<lang>.<model>.out.json
-//       and compare.md: each text side by side, tokens, neurons, cost, time, failures.
+//       and compare.md: each text side by side, tokens, neurons, cost, time, failures. It says first what it should
+//       cost (--dry: only that), and stops before a call that could pass --max (100 by default): the app's daily budget
+//       does not see these calls.
+//   node scripts/translations.ts redo    --local|--remote --before <ISO time> --out <dir> [--to es,pt] [--all] [--yes]
+//       Queues again the translations and lone titles Workers AI made before that time (the deployment of new prompts)
+//       whose original holds a known trap; --all takes every one, for a language whose model changed. Never a person's,
+//       nor the backfill's. The app then makes them within its daily budget. Without --yes, only writes redo.sql and redo.md
+//       and says how many and about how many neurons.
 //   node scripts/translations.ts report  --in <dir> --label <name>
 //       The review report of the translations made outside Workers AI (<id>.<lang>.<name>.out.json, {"t": [...]},
 //       for instance by a Claude model): report-<name>.md.
@@ -21,7 +31,8 @@ import { join } from 'node:path';
 import { isLang, type Lang } from 'descaps-common';
 import { applySegments, segments, sourceHash, AUTO_LANGS, type Segment, type Translatable } from '../shared/translation.ts';
 import { guessLang } from '../shared/units.ts';
-import { MODELS, neurons, prompt, readAnswer, request } from '../server/translate.ts';
+import { redo, redoRows, type RedoRow } from './redo.ts';
+import { MODELS, estimate, modelsByLang, neurons, prompt, readAnswer, request } from '../server/translate.ts';
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -45,7 +56,8 @@ export interface Job {
   from: Lang;
   to: Lang;
   hash: string;
-  text: Translatable;
+  /** Null for a batch of titles. */
+  text: Translatable | null;
   segments: Segment[];
   setLang: boolean;
 }
@@ -132,6 +144,47 @@ async function exportJobs(): Promise<void> {
   }
 }
 
+/** Jobs from the made-up sample. */
+async function sampleJobs(): Promise<void> {
+  const out = opt('--out') ?? die('--out <dir>');
+  const only = opt('--only');
+  const to = (opt('--to') ?? AUTO_LANGS.join(',')).split(',').filter(isLang);
+  const sample = JSON.parse(readFileSync(new URL('../test/fixtures/translation-sample.json', import.meta.url), 'utf8')) as {
+    recipes: { id: string; lang: Lang; text: Translatable }[];
+    titles: Partial<Record<Lang, string[]>>;
+  };
+  mkdirSync(out, { recursive: true });
+  let n = 0;
+  const write = (job: Omit<Job, 'to' | 'setLang'>): void => {
+    for (const l of to) {
+      if (l === job.from) continue;
+      writeFileSync(jobFile(out, { id: job.id, to: l }, 'job.json'), JSON.stringify({ ...job, to: l, setLang: false }, null, 1));
+      n++;
+    }
+  };
+  if (only !== 'titles')
+    for (const r of sample.recipes)
+      write({
+        id: r.id,
+        title: r.text.title,
+        from: r.lang,
+        hash: await sourceHash(r.text, r.lang),
+        text: r.text,
+        segments: segments(r.text),
+      });
+  if (only !== 'recipes')
+    for (const [lang, titles] of Object.entries(sample.titles))
+      write({
+        id: `titles-${lang}`,
+        title: `${titles.length} titles`,
+        from: lang as Lang,
+        hash: '',
+        text: null,
+        segments: titles.map((text): Segment => ({ kind: 'title', text })),
+      });
+  console.log(`${n} made-up jobs in ${out}`);
+}
+
 /** Workers AI over its REST API, with Wrangler's login (or CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID). */
 function cloudflare(): { account: string; token: string } {
   const token =
@@ -187,16 +240,26 @@ async function compare(): Promise<void> {
   const dir = opt('--in') ?? die('--in <dir>');
   const models = (opt('--models') ?? Object.keys(MODELS).join(',')).split(',');
   const limit = Number(opt('--limit')) || Infinity;
-  const cf = cloudflare();
+  const max = Number(opt('--max') ?? 100);
   const all = jobs(dir).slice(0, limit);
+  for (const m of models) {
+    const cost = all.reduce((sum, j) => sum + estimate(m, j.segments, j.from, j.to), 0);
+    console.log(`${short(m)}: about ${cost.toFixed(0)} neurons for ${all.length} jobs${MODELS[m] ? '' : ' (price unknown: a guess)'}`);
+  }
+  if (args.includes('--dry')) return;
+  const cf = cloudflare();
+  let spent = 0;
   const totals = Object.fromEntries(models.map(m => [m, { n: 0, ok: 0, input: 0, output: 0, neurons: 0, ms: 0 }]));
   const md: string[] = [`# Workers AI models on ${all.length} recipe translations\n`];
   for (const j of all) {
     md.push(`## ${j.title} (${j.from} → ${j.to}, ${j.segments.length} texts)\n`);
     const outs: Record<string, unknown[] | null> = {};
     for (const m of models) {
+      if (spent + estimate(m, j.segments, j.from, j.to) > max)
+        die(`Stopped at ${spent.toFixed(1)} neurons: the next call could pass --max ${max}.`);
       const r = await run(cf, m, j);
-      const fits = r.texts ? applySegments(j.text, r.texts, j.to) : null;
+      const fits = r.texts && fit(j, r.texts);
+      spent += neurons(m, r.input, r.output);
       const t = totals[m];
       t.n++;
       t.ms += r.ms;
@@ -212,7 +275,9 @@ async function compare(): Promise<void> {
       md.push(
         `- **${short(m)}**: ${fits ? 'ok' : `FAILED (${r.error ?? 'answer did not fit'})`}, ${r.input} in / ${r.output} out tokens, ${neurons(m, r.input, r.output).toFixed(1)} neurons, ${(r.ms / 1000).toFixed(1)} s`,
       );
-      console.log(`${j.id} ${j.to} ${short(m)}: ${fits ? 'ok' : 'FAILED'} ${(r.ms / 1000).toFixed(1)}s`);
+      console.log(
+        `${j.id} ${j.to} ${short(m)}: ${fits ? 'ok' : 'FAILED'} ${neurons(m, r.input, r.output).toFixed(1)} neurons ${(r.ms / 1000).toFixed(1)}s`,
+      );
     }
     md.push('', `| kind | original | ${models.map(short).join(' | ')} |`, `|---|---|${models.map(() => '---').join('|')}|`);
     j.segments.forEach((s, k) =>
@@ -233,8 +298,13 @@ async function compare(): Promise<void> {
     '',
   );
   writeFileSync(join(dir, 'compare.md'), md.join('\n'));
-  console.log(`Report: ${join(dir, 'compare.md')}`);
+  console.log(`${spent.toFixed(1)} neurons spent. Report: ${join(dir, 'compare.md')}`);
 }
+/** The app would keep this answer: a recipe's texts, or a batch of titles. */
+const fit = (j: Job, texts: unknown[]): boolean =>
+  j.text
+    ? !!applySegments(j.text, texts, j.to)
+    : texts.length === j.segments.length && texts.every(t => typeof t === 'string' && !!t.trim());
 const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\n/g, '<br>');
 
 function report(): void {
@@ -252,7 +322,7 @@ function report(): void {
       continue;
     }
     const texts = readAnswer(readFileSync(f, 'utf8'));
-    const fits = texts ? applySegments(j.text, texts, j.to) : null;
+    const fits = texts && fit(j, texts);
     if (fits) ok++;
     else bad++;
     // An ingredient whose name still starts with a unit the app did not recognise (« t. de farine »): the quantity is
@@ -281,6 +351,7 @@ async function apply(): Promise<void> {
   for (const j of jobs(dir)) {
     const f = jobFile(dir, j, `${label}.out.json`);
     if (!existsSync(f)) continue;
+    if (!j.text) continue;
     const t = applySegments(j.text, readAnswer(readFileSync(f, 'utf8')) ?? [], j.to);
     if (!t) continue;
     if (j.setLang) sql.push(`UPDATE recipes SET lang=${quote(j.from)} WHERE id=${quote(j.id)} AND lang IS NULL;`);
@@ -300,8 +371,42 @@ async function apply(): Promise<void> {
   console.log(`${n} translations written (${where}). The app checks each one's hash: a recipe changed since is translated again.`);
 }
 
+function redoAll(): void {
+  const out = opt('--out') ?? die('--out <dir>');
+  const at = new Date(opt('--before') ?? die('--before <ISO time>, the deployment of the new prompts'));
+  if (Number.isNaN(+at) || +at > Date.now()) die('--before: a past time, such as 2026-12-24T15:00:00Z');
+  const before = at.toISOString();
+  const to = opt('--to')?.split(',').filter(isLang);
+  const plan = redo(query<RedoRow>(redoRows(before).replace(/\s+/g, ' ')), {
+    before,
+    now: new Date().toISOString(),
+    to,
+    all: args.includes('--all'),
+    models: modelsByLang(process.env.TRANSLATE_MODELS),
+  });
+  mkdirSync(out, { recursive: true });
+  const file = join(out, 'redo.sql');
+  writeFileSync(file, plan.sql.join('\n') + '\n');
+  const line = (r: RedoRow): string => `- ${r.from} → ${r.to}: ${r.title}`;
+  writeFileSync(
+    join(out, 'redo.md'),
+    ['# Recipes', ...plan.recipes.map(line), '', '# Titles alone', ...plan.titles.map(line), ''].join('\n'),
+  );
+  console.log(
+    `${plan.recipes.length} recipes and ${plan.titles.length} titles made before ${before}, about ${plan.neurons.toFixed(0)} neurons. List: ${join(out, 'redo.md')}`,
+  );
+  if (!args.includes('--yes') || !plan.sql.length) {
+    console.log(`Nothing written: ${file} (add --yes to write it, ${where}).`);
+    return;
+  }
+  d1('--file', file, '--yes');
+  console.log(`Queued (${where}): the app makes them within its daily budget.`);
+}
+
 if (cmd === 'export') await exportJobs();
+else if (cmd === 'sample') await sampleJobs();
 else if (cmd === 'compare') await compare();
+else if (cmd === 'redo') redoAll();
 else if (cmd === 'report') report();
 else if (cmd === 'apply') await apply();
-else die('Usage: node scripts/translations.ts export|compare|report|apply … (see the top of the file)');
+else die('Usage: node scripts/translations.ts export|sample|compare|redo|report|apply … (see the top of the file)');

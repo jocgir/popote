@@ -29,6 +29,8 @@ binding = "AI"
 [vars]
 # The model that translates, and the neurons a day it may use (at most the free 10,000). These are the defaults.
 # TRANSLATE_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+# Another model for some target languages (none by default), such as Haitian Creole; see README, « Choosing the model ».
+# TRANSLATE_MODELS = "ht=@cf/openai/gpt-oss-120b"
 # TRANSLATE_DAILY_NEURONS = "2000"
 # The session cookie is set for this domain, so that one sign-in is valid in every app of descaps.ca.
 COOKIE_DOMAIN = "descaps.ca"

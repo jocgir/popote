@@ -17,6 +17,7 @@ import {
   STUCK_MS,
   budget,
   estimate,
+  modelInto,
   neurons,
   readingLangs,
   recentFailure,
@@ -190,7 +191,8 @@ export async function workTitles(env: Env, tr: Translator): Promise<Outcome | nu
       .run();
   if (!rows.length) return 'skipped';
   const segs = rows.map((q): Segment => ({ kind: 'title', text: recipes.get(q.recipe_id)! })),
-    cost = estimate(tr.model, segs, to);
+    model = modelInto(tr, to),
+    cost = estimate(model, segs, from, to);
   if (!(await reserve(env, cost, today(), TITLES_SHARE))) {
     await env.DB.batch(back(rows, false));
     return null;
@@ -198,7 +200,7 @@ export async function workTitles(env: Env, tr: Translator): Promise<Outcome | nu
   let used = cost;
   try {
     const res = await tr.translate(segs, from, to);
-    used = neurons(tr.model, res.input, res.output);
+    used = neurons(model, res.input, res.output);
     // Another count: which title is which is unknown, so none is kept.
     if (res.texts.length !== rows.length) throw new Error(`answer did not fit: ${res.texts.length} titles for ${rows.length}`);
     const titles = res.texts.map(clean);
@@ -207,7 +209,7 @@ export async function workTitles(env: Env, tr: Translator): Promise<Outcome | nu
         titles[k]
           ? [
               env.DB.prepare(`UPDATE title_translations SET title=?, source=?, source_lang=?, status='done', model=?, updated=?
-                WHERE recipe_id=? AND lang=?`).bind(titles[k], segs[k].text, from, tr.model, now(), q.recipe_id, to),
+                WHERE recipe_id=? AND lang=?`).bind(titles[k], segs[k].text, from, model, now(), q.recipe_id, to),
             ]
           : [],
       ),

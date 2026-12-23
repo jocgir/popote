@@ -18,6 +18,8 @@ export interface Env {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   /** The Workers AI model that translates (server/translate.ts, DEFAULT_MODEL when unset). */
   TRANSLATE_MODEL?: string;
+  /** Another one for some target languages: « ht=@cf/openai/gpt-oss-120b », separated by commas (server/translate.ts, modelsByLang). */
+  TRANSLATE_MODELS?: string;
   /** Neurons a day translation may use, at most the free 10,000 (8,000 when unset): past it, it waits for the next day. */
   TRANSLATE_DAILY_NEURONS?: string;
   /** '1' with DEV=1: a local run translates with Workers AI (the account's neurons) instead of the fake. */
