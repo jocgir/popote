@@ -659,6 +659,48 @@ test('several photos: added in order, 6 at most, the same one once; put in order
   await ok('DELETE', '/recipes/' + id, null, JULES);
 });
 
+test('the categories’ photos: a few of each, at random, only of recipes the filter shows', async () => {
+  const mk = async (title, tags, n, more = {}) => {
+    const { id } = await ok('POST', '/recipes', { title, tags, ...more }, ZOE);
+    return n ? addPhoto(id, ZOE, n) : null;
+  };
+  const cakes = [];
+  for (let n = 1; n <= 7; n++) cakes.push(await mk('Gâteau ' + n, 'gâteaux', n));
+  await mk('Gâteau sans photo', 'gâteaux', 0);
+  const punch = await mk('Punch', 'boissons, fêtes', 8, { readers: [group('PG')] });
+  await mk('Thé', 'boissons', 0, { readers: [group('PG')] });
+  await mk('Bouillon', 'soupes', 0);
+  const photos = async (who, filter) =>
+    Object.fromEntries((await ok('GET', '/home?filter=' + filter, null, who)).categories.map(c => [c.tag, c]));
+
+  const seen = new Set(),
+    firsts = new Set();
+  for (let i = 0; i < 12; i++) {
+    const { gâteaux: c } = await photos(ZOE, 'mine');
+    assert.equal(c.count, 8);
+    assert.equal(c.photo, cakes[6], 'the latest changed one with a photo, for a page from before');
+    assert.equal(c.photos.length, 5, 'five at most');
+    assert.equal(new Set(c.photos).size, 5, 'each once');
+    assert.ok(c.photos.every(p => cakes.includes(p)));
+    for (const p of c.photos) seen.add(p);
+    firsts.add(c.photos[0]);
+  }
+  assert.ok(firsts.size > 1, 'the first one varies');
+  assert.ok(seen.size > 5, 'and which ones too');
+  const mine = await photos(ZOE, 'mine');
+  assert.deepEqual([mine.boissons.photos, mine.fêtes.photos], [[punch], [punch]], 'one photo; the same recipe in two categories');
+  assert.deepEqual([mine.soupes.photo, mine.soupes.photos], [null, []], 'none');
+
+  // Someone else: only what is shared with them, and in the filter; each photo can be read.
+  const fanny = await photos(FANNY, 'g:PG');
+  assert.equal(fanny.gâteaux, undefined, 'private recipes stay private');
+  assert.deepEqual(fanny.boissons.photos, [punch]);
+  for (const p of Object.values(await photos(FANNY, 'all')).flatMap(c => c.photos)) assert.equal(await status(p, FANNY), 200);
+  assert.ok(!Object.values(await photos(FANNY, 'mine')).some(c => c.photos.includes(punch)), 'the filter');
+  assert.ok(!Object.values(await photos(ZOE, 'public')).some(c => c.photos.some(p => cakes.includes(p))));
+  for (const r of await list(ZOE, 'filter=mine')) await ok('DELETE', '/recipes/' + r.id, null, ZOE);
+});
+
 test('the other photos too: private with the recipe, copied with it, gone with it; no translation for them', async () => {
   const { id } = await ok(
     'POST',
