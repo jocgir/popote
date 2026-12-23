@@ -2,14 +2,15 @@
 //
 // A filter is all (the account's own recipes and those shared with it), mine, public (anyone's public recipes, the only
 // one without an account), g:<group> (shared in one of the account's groups: with it, a sub-group of it or one of its
-// people) or s:<sub-group> (shared with a sub-group of one of its groups, what Potluck calls a family). Every filter
-// keeps to what the reader may read (sharing.ts). Filtering, counting and paging are done in SQL, indexed: nothing
-// loads every recipe at once.
-import type { Category, FilterGroup, HomeView, ListNames, ListView, RecipeFilter } from '../shared/api.ts';
+// people) or s:<sub-group> (shared with a sub-group of one of its groups, what Potluck calls a family). A list may also
+// show what is not shared, among the account's own recipes only (sharing=…, notShared below). Every filter keeps to
+// what the reader may read (sharing.ts). Filtering, counting and paging are done in SQL, indexed: nothing loads every
+// recipe at once.
+import type { Category, FilterGroup, HomeView, ListNames, ListView, RecipeFilter, RecipeSharing } from '../shared/api.ts';
 import { locale, type Lang } from 'descaps-common';
 import { json, fail } from './util.ts';
 import { account, groupNames, type Account } from './account.ts';
-import { reach, readable, editableIds, type Reach } from './sharing.ts';
+import { reach, readable, editableIds, liveTargets, partlyShared, type Reach } from './sharing.ts';
 import { CARD_COLUMNS, card, search, type CardRow } from './recipes.ts';
 import { CARD_JOIN, TITLE, titlesFor } from './titles.ts';
 import { drainLater, type Ctx } from './translations.ts';
@@ -57,6 +58,41 @@ async function scope(env: Env, me: Account | null, at: Reach, raw: string | null
       };
   }
   return fail(400, 'list.badFilter');
+}
+
+/** What a « Sharing » choice shows: its condition and values, the targets that count, and the group of no:<group>. */
+interface NotShared {
+  where: string;
+  binds: string[];
+  live: string[];
+  group?: string;
+}
+/**
+ * The SQL condition of a « Sharing » choice (RecipeSharing): the reader's own recipes that are not shared, never a word
+ * on others'. It goes with the filters all and mine, and means mine. 401 without an account; 400 for another filter, an
+ * unknown choice or a group that is not the reader's. A share for editing counts: editors read.
+ */
+async function notShared(env: Env, me: Account | null, at: Reach, raw: string, filter: string | null): Promise<NotShared> {
+  if (!me) fail(401, 'account.loginRequired');
+  const s = raw as RecipeSharing;
+  if (filter && filter !== 'all' && filter !== 'mine') fail(400, 'list.badFilter');
+  if (s === 'private') return { where: 'r.owner=? AND r.public=0', binds: [me.id], live: [] };
+  if (s === 'none') {
+    const live = await liveTargets(env, me);
+    return {
+      where: `r.owner=? AND r.public=0 AND NOT EXISTS (SELECT 1 FROM recipe_shares s WHERE s.recipe_id=r.id AND s.target ${inJson})`,
+      binds: [me.id, JSON.stringify(live)],
+      live,
+    };
+  }
+  const group = s.startsWith('no:') ? s.slice(3) : '';
+  if (!at.groups.includes(group)) fail(400, 'list.badFilter');
+  return {
+    where: "r.owner=? AND NOT EXISTS (SELECT 1 FROM recipe_shares s WHERE s.recipe_id=r.id AND s.kind='group' AND s.target=?)",
+    binds: [me.id, group],
+    live: await liveTargets(env, me),
+    group,
+  };
 }
 
 /** My groups as filters, each with its sub-groups that something I read is shared with, sorted. */
@@ -153,7 +189,8 @@ function decode(c: string): [string, string] {
 }
 
 /**
- * GET /api/recipes?filter=…&tag=…&q=…&sort=title|recent&cursor=…&limit=…: one page of the recipes a filter shows, in a
+ * GET /api/recipes?filter=…&sharing=…&tag=…&q=…&sort=title|recent&cursor=…&limit=…: one page of the recipes a filter
+ * shows (with sharing, one's own that are not shared: notShared), in a
  * category (tag; an empty tag: those without one) or found by title, tag, author or ingredient (q, in any of their
  * languages). Sorted by title,
  * or the latest changed first; the next page starts after the last row (keyset), so a page costs the same anywhere.
@@ -164,7 +201,9 @@ export async function listView(env: Env, req: Request, lang: Lang, ctx?: Ctx): P
   const me = await account(env, req);
   const at = await reach(env, me);
   const p = new URL(req.url).searchParams;
-  const { where, binds } = await scope(env, me, at, p.get('filter'));
+  const sharing = p.get('sharing');
+  const unshared = sharing ? await notShared(env, me, at, sharing, p.get('filter')) : null;
+  const { where, binds } = unshared ?? (await scope(env, me, at, p.get('filter')));
   const conds = [where],
     vals: (string | number)[] = [...binds];
   if (p.has('tag')) {
@@ -220,10 +259,25 @@ export async function listView(env: Env, req: Request, lang: Lang, ctx?: Ctx): P
     page.map(r => r.id),
     at,
   );
+  // « Not shared with <group> »: those a part of it has received. « Only visible to me »: a share that reaches nobody
+  // anymore is not one.
+  const partly = unshared?.group
+    ? await partlyShared(
+        env,
+        page.map(r => r.id),
+        unshared.group,
+        unshared.live,
+      )
+    : null;
+  const recipes = page.map(r => ({
+    ...card(r, me, editable),
+    ...(partly?.has(r.id) ? { partly: true as const } : {}),
+    ...(sharing === 'none' ? { shared: false } : {}),
+  }));
   // Read ahead, for the recipe after the last one loaded (src/ui/browse.ts): nobody sees these titles yet.
   const titles = p.get('ahead') === '1' ? undefined : await titlesFor(env, me, page, lang);
   if (titles && !titles.tomorrow) drainLater(env, ctx);
-  const out: ListView = { recipes: page.map(r => card(r, me, editable)), next, titles };
+  const out: ListView = { recipes, next, titles };
   if (!cursor && me) out.filters = await filters(env, me, at, lang);
   return json(out);
 }

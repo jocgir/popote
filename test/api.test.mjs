@@ -564,6 +564,97 @@ test('the home page and the lists: filters, categories with a count and a photo,
   assert.equal((await ok('GET', '/home?filter=mine', null, ZOE)).total, 0);
 });
 
+test('« Sharing »: one’s own recipes only visible to oneself, not public, or not shared with a group', async () => {
+  // Jules is in two groups, PG (Tremblay) and AUTRE (Bureau).
+  const mk = (body, who = JULES) => ok('POST', '/recipes', { tags: 'partage', ...body }, who).then(r => r.id);
+  const made = [
+    { title: 'P01 seule' },
+    { title: 'P02 publique', public: true },
+    { title: 'P03 groupe', readers: [group('PG')] },
+    { title: 'P04 groupe modifie', editors: [group('PG')] },
+    { title: 'P05 sous-groupe', readers: [family('f-gagnon')] },
+    { title: 'P06 personne modifie', editors: [person('m-fan')], tags: 'partage, soupe' },
+    { title: 'P07 bureau', readers: [group('AUTRE')] },
+    { title: 'P08 publique et groupe', public: true, readers: [group('PG')] },
+    { title: 'P09 publique et personne', public: true, readers: [person('m-max')] },
+    { title: 'P10 les deux groupes', readers: [group('PG'), group('AUTRE')] },
+    { title: 'P11 partie', readers: [person('m-zoe')] },
+  ];
+  const ids = [];
+  for (const m of made) ids.push(await mk(m));
+  const hers = await mk({ title: 'P99 de Fanny', readers: [person('m-jules')], editors: [person('m-jules')] }, FANNY);
+  const short = rs => rs.map(r => r.title.slice(0, 3)).join(' ');
+  const shows = async (sharing, qs = 'tag=partage', who = JULES) => short(await list(who, `filter=mine&sharing=${sharing}&${qs}`));
+
+  assert.equal(await shows('none'), 'P01');
+  assert.equal(await shows('private'), 'P01 P03 P04 P05 P06 P07 P10 P11');
+  assert.equal(await shows('no:PG'), 'P01 P02 P05 P06 P07 P09 P11', 'public or not; shared for editing counts');
+  assert.equal(await shows('no:AUTRE'), 'P01 P02 P03 P04 P05 P06 P08 P09 P11');
+  assert.equal(await shows('no:PG', 'tag=partage', FANNY), 'P99', 'each reader, their own only');
+  assert.equal(short(await list(JULES, 'sharing=none&tag=partage')), 'P01', 'without a filter, or with all: mine');
+  assert.equal(short(await list(JULES, 'filter=all&sharing=none&tag=partage')), 'P01');
+
+  // Shared with a part of that group only: said on the card, in that list alone.
+  const partly = async sharing => short((await list(JULES, `filter=mine&sharing=${sharing}&tag=partage`)).filter(r => r.partly));
+  assert.equal(await partly('no:PG'), 'P05 P06 P09 P11');
+  assert.equal(await partly('no:AUTRE'), '');
+  assert.equal(await partly('private'), '');
+
+  // With a category, a search, the sort and the pages (names alone too).
+  assert.equal(await shows('no:PG', 'tag=soupe&q=P0'), 'P06');
+  assert.equal(await shows('no:PG', 'q=publique'), 'P02 P09');
+  assert.equal(await shows('private', 'q=publique'), '');
+  for (const sort of ['title', 'recent'])
+    for (const names of ['', '&names=1']) {
+      const got = [];
+      let cursor = '';
+      do {
+        const p = await ok('GET', `/recipes?filter=mine&sharing=no:PG&tag=partage&sort=${sort}&limit=3${names}${cursor}`, null, JULES);
+        got.push(...p.recipes);
+        cursor = p.next && '&cursor=' + encodeURIComponent(p.next);
+      } while (cursor);
+      assert.equal(short(got.sort((a, b) => (a.title < b.title ? -1 : 1))), 'P01 P02 P05 P06 P07 P09 P11', sort + names);
+      assert.equal(got.length, 7, 'each one once');
+    }
+
+  // Access: an account, one of its own groups, a choice that exists, and a filter it goes with.
+  for (const s of ['none', 'private', 'no:PG']) assert.equal((await api('GET', '/recipes?sharing=' + s)).status, 401, s);
+  assert.equal((await api('GET', '/recipes?filter=public&sharing=none')).status, 401);
+  for (const [who, qs] of [
+    [FANNY, 'sharing=no:AUTRE'],
+    [SAM, 'sharing=no:PG'],
+    [JULES, 'sharing=no:nope'],
+    [JULES, 'sharing=no:'],
+    [JULES, 'sharing=no:f-gagnon'],
+    [JULES, 'sharing=everything'],
+    [JULES, 'filter=public&sharing=none'],
+    [JULES, 'filter=g:PG&sharing=no:PG'],
+  ]) {
+    const r = await api('GET', '/recipes?' + qs, null, who);
+    assert.deepEqual([r.status, r.body.code], [400, 'list.badFilter'], qs);
+  }
+
+  // Someone gone from Potluck: a share that reaches nobody is not one; it counts again if they come back.
+  potluck("UPDATE members SET active=0 WHERE id='m-zoe'");
+  const alone = await list(JULES, 'filter=mine&sharing=none&tag=partage');
+  assert.deepEqual([short(alone), alone.map(r => r.shared)], ['P01 P11', [false, false]]);
+  assert.equal(await partly('no:PG'), 'P05 P06 P09');
+  potluck("UPDATE members SET active=1 WHERE id='m-zoe'");
+  assert.equal(await shows('none'), 'P01');
+
+  // What the page does: all that is not shared with the group, selected and shared with it, leaves the list.
+  const rest = (await list(JULES, 'filter=mine&sharing=no:PG&tag=partage')).map(r => r.id);
+  const some = await ok('POST', '/recipes/bulk', { ids: rest.slice(0, 2), action: 'share', readers: [group('PG')] }, JULES);
+  assert.deepEqual(some.done, rest.slice(0, 2));
+  assert.equal(await shows('no:PG'), 'P05 P06 P07 P09 P11');
+  await ok('POST', '/recipes/bulk', { ids: rest.slice(2), action: 'share', readers: [group('PG')] }, JULES);
+  assert.equal(await shows('no:PG'), '');
+  assert.equal(await shows('none'), '');
+
+  for (const id of ids) await ok('DELETE', '/recipes/' + id, null, JULES);
+  await ok('DELETE', '/recipes/' + hers, null, FANNY);
+});
+
 const PNG = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201e2b5b1a20000000049454e44ae426082',
   'hex',

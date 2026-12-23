@@ -539,6 +539,50 @@ a.chip {
   padding: 3px 10px;
   border-style: dashed;
 }
+.grid > .empty {
+  grid-column: 1 / -1;
+}
+/* « Sharing », on the lists: a chip that says the choice, its menu over it, unseen (16px, or iOS zooms in on it). */
+.chip.menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.chip.menu > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip.menu::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.chip.menu[data-on] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+.chip.menu:has(select:focus-visible) {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.chip.menu select {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 .fgroup {
   display: inline-flex;
   flex-wrap: wrap;
