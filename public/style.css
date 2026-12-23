@@ -1631,13 +1631,16 @@ body.cook .version {
   flex-wrap: wrap;
 }
 
-/* The previous and next recipes of the list a recipe was opened from (src/ui/browse.ts): ‹ › at the end of the row
-   of actions with a mouse; on a touch screen, a swipe instead, with a hint at the edge and the new page sliding in. */
+/* The previous and next recipes of the list a recipe was opened from (src/ui/browse.ts): with a mouse, ‹ › at the
+   page's top right, at the same place whatever the recipe; on a touch screen, a swipe instead, with a hint at the edge
+   and the new page sliding in. */
 .rnav {
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   color: var(--soft);
   font-weight: 700;
   font-size: 14px;
@@ -1649,13 +1652,53 @@ body.cook .version {
   font-size: 24px;
   line-height: 1;
 }
-.rnav .ib[disabled] {
+.rnav span {
+  min-width: 9ch;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rnav .ib[aria-disabled="true"] {
   opacity: 0.35;
   cursor: default;
 }
 @media (pointer: coarse) {
   .rnav {
     display: none;
+  }
+}
+@media not all and (pointer: coarse) {
+  /* The buttons keep their place with or without a scroll bar. */
+  html:has(main.recipe) {
+    scrollbar-gutter: stable;
+  }
+  /* On the line of the tags, which starts at the top and leaves them room. */
+  .rhead:has(.rnav:not([hidden])) {
+    position: relative;
+    align-items: start;
+  }
+  .bd:has(.rnav:not([hidden])) {
+    min-height: 38px;
+    padding-right: 180px;
+    align-items: center;
+    align-content: center;
+  }
+}
+/* One column: over the photo's corner, or on the line of the tags without a photo. */
+@media (max-width: 760px) and (not (pointer: coarse)) {
+  .rnav {
+    top: 8px;
+    right: 8px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--card);
+  }
+  .nophoto .bd:has(.rnav:not([hidden])) {
+    min-height: 54px;
+  }
+  .rhead:not(.nophoto) .bd:has(.rnav:not([hidden])) {
+    min-height: 0;
+    padding-right: 0;
   }
 }
 @media print {
@@ -1718,6 +1761,23 @@ html.swiping {
   visibility: hidden;
   pointer-events: none;
   background: var(--bg);
+}
+/* With the keys or ‹ ›, the recipe left fades out over the one that took its place. */
+.was {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+  animation: wasOut 0.1s linear forwards;
+}
+@keyframes wasOut {
+  to {
+    opacity: 0;
+  }
 }
 @keyframes inNext {
   from {

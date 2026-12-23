@@ -22,6 +22,7 @@ import { known } from './session.ts';
 import { loadTags } from './tags.ts';
 import { viewRecipes, viewExplore, placeFrom } from './home.ts';
 import { viewRecipe } from './recipe.ts';
+import { arriving, inPlace } from './browse.ts';
 import { viewTranslation } from './translate.ts';
 import { viewEdit } from './edit.ts';
 import { viewImport } from './keeper.ts';
@@ -40,9 +41,10 @@ function route(): void {
 }
 function show(): void {
   const h = new URLSearchParams(location.hash.slice(1));
-  scrollTo(0, 0);
   const r = h.get('r'),
     edit = h.get('edit');
+  // A recipe taking another's place: the one shown does not move, the new one starts at its top once drawn (browse.ts).
+  if (!inPlace(arriving(r))) scrollTo(0, 0);
   if (r) {
     void viewRecipe(r, h.get('v'));
     return;
