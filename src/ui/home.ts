@@ -3,7 +3,8 @@
 // results (#q=…) and every recipe (#all).
 // « Select » on the latest recipes and on each list changes several of one's recipes at once (select.ts).
 // A row of filters on each (all, mine, each group with its sub-groups, public) narrows everything, categories
-// included; the server filters and sends a page at a time (server/lists.ts). Signed out, the welcome page: what the
+// included; on the lists, « Sharing » beside it shows one's own recipes that are not shared (with a group, with anyone)
+// or not public. The server filters and sends a page at a time (server/lists.ts). Signed out, the welcome page: what the
 // app is, signing in, and the public recipes. Explore (#explore) lists the public recipes for everyone.
 import type { ExploreView, FilterGroup, HomeView, ListView, RecipeCard, SessionView } from '../../shared/api.ts';
 import { $, app, esc } from './dom.ts';
@@ -71,6 +72,8 @@ export async function viewExplore(q = ''): Promise<void> {
 /** Where the recipes view is: its filter, and a category, a search or every recipe (else the home page). */
 export interface Place {
   f: string;
+  /** On a list, the « Sharing » choice (RecipeSharing), among my own recipes: f is then mine. */
+  sh?: string;
   c?: string;
   q?: string;
   all?: boolean;
@@ -82,13 +85,16 @@ const hashOf = (p: Place): string => {
   else if (p.q) x.set('q', p.q);
   else if (p.all) x.set('all', '');
   x.set('f', p.f);
+  if (p.sh) x.set('sh', p.sh);
   return x.toString().replace(/=(&|$)/g, '$1');
 };
 /** The filter chosen last stays chosen while the tab is open, so going back home keeps it. */
 const FILTER = 'popote-filter';
 export const placeFrom = (x: URLSearchParams): Place => {
-  const f = x.get('f') || (x.has('c') || x.has('q') || x.has('all') ? 'all' : sessionStorage.getItem(FILTER) || 'all');
-  return { f, c: x.has('c') ? x.get('c') || '' : undefined, q: x.get('q') || undefined, all: x.has('all') };
+  const isList = x.has('c') || !!x.get('q') || x.has('all'),
+    sh = (isList && x.get('sh')) || undefined;
+  const f = sh ? 'mine' : x.get('f') || (isList || x.has('q') ? 'all' : sessionStorage.getItem(FILTER) || 'all');
+  return { f, sh, c: x.has('c') ? x.get('c') || '' : undefined, q: x.get('q') || undefined, all: x.has('all') };
 };
 
 /** A tag as a title, in the page's language: « pains » → « Breads »; no tag at all has its own name. */
@@ -100,22 +106,66 @@ const tagName = (t: string): string => {
 const byName = <T extends { tag: string }>(list: T[]): T[] =>
   [...list].sort((a, b) => (a.tag ? 0 : 1) - (b.tag ? 0 : 1) || tagName(a.tag).localeCompare(tagName(b.tag), locale(lang())));
 
-/** The row of filters: all, mine, each group followed by its sub-groups, public. Links: they keep the place. */
-function chips(filters: FilterGroup[], p: Place): string {
+/** The « Sharing » choices: any, only visible to me, not public, not shared with each of my groups. */
+const sharingChoices = (groups: FilterGroup[]): { sh: string; label: string }[] => [
+  { sh: '', label: tx('sharing.any') },
+  { sh: 'none', label: tx('sharing.none') },
+  { sh: 'private', label: tx('sharing.private') },
+  ...groups.map(g => ({ sh: 'no:' + g.id, label: tx('sharing.not', { group: g.name }) })),
+];
+/**
+ * « Sharing », at the end of a list's row of filters: a menu, as it is seldom used. It concerns my own recipes, so it
+ * chooses « mine ». A chip as wide as its choice, with the menu itself over it, unseen: a menu alone would take the
+ * width of its longest choice, a whole line on a phone.
+ */
+const sharingMenu = (groups: FilterGroup[], p: Place): string => {
+  const choices = sharingChoices(groups),
+    chosen = p.sh && choices.find(c => c.sh === p.sh);
+  return `<span class="chip menu"${chosen ? ' data-on' : ''}><span aria-hidden="true">${esc(chosen ? chosen.label : tx('sharing.label'))}</span>
+    <select id="sharing" aria-label="${h('sharing.label')}">${choices
+      .map(c => `<option value="${esc(c.sh)}"${c.sh === (p.sh || '') ? ' selected' : ''}>${esc(c.label)}</option>`)
+      .join('')}</select></span>`;
+};
+/** The menu was just used: it takes the focus again once the list is drawn (the arrow keys go through its choices). */
+let choosing = false;
+function wireSharing(p: Place): void {
+  const menu = $<HTMLSelectElement>('#sharing');
+  menu.onchange = () => {
+    choosing = true;
+    go(hashOf({ ...p, f: 'mine', sh: menu.value || undefined }));
+  };
+  if (choosing) menu.focus();
+  choosing = false;
+}
+/** Why a list is empty: with a « Sharing » choice, the good news (but for a search, which may just have found nothing). */
+const emptyList = (groups: FilterGroup[], p: Place): string =>
+  !p.sh || p.q
+    ? h('list.none')
+    : p.sh === 'none'
+      ? h('sharing.empty.none')
+      : p.sh === 'private'
+        ? h('sharing.empty.private')
+        : h('sharing.empty.not', { group: groups.find(g => 'no:' + g.id === p.sh)?.name ?? '' });
+
+/**
+ * The row of filters: all, mine, each group followed by its sub-groups, public; `more` at its end. Links: they keep the
+ * place, but for the « Sharing » choice, which only goes with mine.
+ */
+function chips(filters: FilterGroup[], p: Place, more = ''): string {
   const chip = (f: string, label: string, sub = false): string =>
-    `<a class="chip${sub ? ' sub' : ''}" href="#${esc(hashOf({ ...p, f }))}" aria-pressed="${p.f === f}">${esc(label)}</a>`;
+    `<a class="chip${sub ? ' sub' : ''}" href="#${esc(hashOf({ ...p, f, sh: undefined }))}" aria-pressed="${p.f === f}">${esc(label)}</a>`;
   return `<nav class="chips filters" aria-label="${h('filter.label')}">${chip('all', tx('filter.all'))}${chip('mine', tx('filter.mine'))}
     ${filters.map(g => `<span class="fgroup">${chip('g:' + g.id, g.name)}${g.subgroups.map(s => chip('s:' + s.id, s.name, true)).join('')}</span>`).join('')}
-    ${chip('public', tx('filter.public'))}</nav>`;
+    ${chip('public', tx('filter.public'))}${more}</nav>`;
 }
-/** The search box: searching goes to the results, in the same filter. */
+/** The search box: searching goes to the results, in the same filter (« Sharing » included: without words, all it shows). */
 const searchBox = (q = ''): string => `<form class="find" id="find" role="search"><input type="search" id="q" value="${esc(q)}"
   placeholder="${h('list.search')}" aria-label="${h('list.search')}"></form>`;
 function wireSearch(p: Place): void {
   $<HTMLFormElement>('#find').onsubmit = e => {
     e.preventDefault();
     const q = $<HTMLInputElement>('#q').value.trim();
-    go(hashOf(q ? { f: p.f, q } : { f: p.f }));
+    go(hashOf(q ? { f: p.f, sh: p.sh, q } : { f: p.f, sh: p.sh, all: !!p.sh }));
   };
 }
 const filterParam = (p: Place): string => 'filter=' + encodeURIComponent(p.f);
@@ -204,24 +254,29 @@ async function list(s: SessionView, p: Place): Promise<void> {
     `<main class="wrap"><div class="head"><a href="#${esc(hashOf({ f: p.f }))}">${h('list.back')}</a>
     <h1>${esc(title)}</h1></div><div id="body"><p class="empty">${h('common.loading')}</p></div></main>${footer()}`;
   const query =
-    filterParam(p) + (p.c !== undefined ? '&tag=' + encodeURIComponent(p.c) : '') + (p.q ? '&q=' + encodeURIComponent(p.q) : '');
+    filterParam(p) +
+    (p.sh ? '&sharing=' + encodeURIComponent(p.sh) : '') +
+    (p.c !== undefined ? '&tag=' + encodeURIComponent(p.c) : '') +
+    (p.q ? '&q=' + encodeURIComponent(p.q) : '');
   let page: ListView;
   try {
     page = await api<ListView>('GET', '/recipes?' + query);
   } catch (e) {
     if (p.f !== 'all') {
       sessionStorage.removeItem(FILTER);
-      go(hashOf({ ...p, f: 'all' }));
+      go(hashOf({ ...p, f: 'all', sh: undefined }));
       return;
     }
     fatal((e as Error).message, navLinks(s));
     return;
   }
-  $('#body').innerHTML = `${chips(page.filters || [], p)}${searchBox(p.q)}
+  const groups = page.filters || [];
+  $('#body').innerHTML = `${chips(groups, p, sharingMenu(groups, p))}${searchBox(p.q)}
     ${selectButton(page.recipes) ? `<div class="row selrow">${selectButton(page.recipes)}</div>` : ''}
-    <div class="grid" id="cards">${page.recipes.length ? cards(page.recipes) : `<p class="empty">${h('list.none')}</p>`}</div>
+    <div class="grid" id="cards">${page.recipes.length ? cards(page.recipes) : `<p class="empty">${emptyList(groups, p)}</p>`}</div>
     <div class="center mt"><button class="btn ghost" id="more" ${page.next ? '' : 'hidden'}>${h('list.more')}</button></div>`;
   wireSearch(p);
+  wireSharing(p);
   // A recipe opened from this list goes on to the next of it, loading more pages as needed (src/ui/browse.ts).
   const shown = [...page.recipes];
   setBrowse(shown, { query, next: page.next });

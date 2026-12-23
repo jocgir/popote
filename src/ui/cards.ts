@@ -10,10 +10,10 @@ import { followTitles } from './titles.ts';
 
 export const PLATE = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="22" fill="currentColor" opacity=".18"/><circle cx="32" cy="34" r="14" fill="currentColor" opacity=".22"/><path d="M10 12v14M14 12v14M18 12v14M10 26c0 3 8 3 8 0M14 26v28M50 12c-6 4-6 16 0 18v24" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/></svg>`;
 
-/** Where the recipe stands: private, shared with a group, public. */
-export const badge = (r: Pick<RecipeCard, 'public' | 'shared' | 'mine'>): string =>
-  r.public
-    ? `<span class="tag pub">${h('recipe.public')}</span>`
+/** Where the recipe stands: private, shared with a group, public; in « Not shared with … », shared with a part of it. */
+export const badge = (r: Pick<RecipeCard, 'public' | 'shared' | 'partly' | 'mine'>): string =>
+  r.public || r.partly
+    ? `${r.public ? `<span class="tag pub">${h('recipe.public')}</span>` : ''}${r.partly ? `<span class="tag fam">${h('recipe.partly')}</span>` : ''}`
     : r.shared
       ? `<span class="tag fam">${h('recipe.shared')}</span>`
       : r.mine
