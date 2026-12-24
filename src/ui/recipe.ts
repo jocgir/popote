@@ -1,7 +1,8 @@
 // A recipe (#r=…): its photos, ingredients scaled to the servings chosen, steps, notes and source; who reads it and who
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
-// steps ticked off as they are done. The ticks and the servings chosen are kept on the device (src/ui/progress.ts).
+// steps ticked off as they are done. The ticks and the servings chosen are kept on the device (src/ui/progress.ts), and
+// follow a signed-in person to their other devices (src/ui/sync.ts).
 import type { Created, Recipe, SessionView, ShareGroup, TranslationState } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
@@ -10,7 +11,7 @@ import { LANGS, langOf, type Lang } from 'descaps-common';
 import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
 import { api, ApiError } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
-import { getSession, navLinks, loginUrl } from './session.ts';
+import { forget, getSession, navLinks, loginUrl } from './session.ts';
 import { badge } from './cards.ts';
 import { go, redraw } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
@@ -19,7 +20,9 @@ import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
 import { openPhotos, photoHead } from './photoview.ts';
 import { onceRead, notRead } from './opened.ts';
-import { linesOf, onElsewhere, progressOf, readProgress, saveProgress, ticksOn, type Progress, type Ticks } from './progress.ts';
+import { lastChange, mergeProgress, type Progress } from '../../shared/progress.ts';
+import { linesOf, onElsewhere, progressOf, readProgress, ticksOn, type Ticks } from './progress.ts';
+import { syncProgress } from './sync.ts';
 import {
   placeNow,
   placeOf,
@@ -392,7 +395,8 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   if (!isHere(id)) return;
   document.title = `${r.title} · ${tx('layout.appName')}`;
   // Drawn again in place: what the page shows, which the device may have refused to keep.
-  const had = again && reading?.id === id ? reading.progress : (readProgress(id) ?? null);
+  const kept = readProgress(id),
+    had = again && reading?.id === id ? reading.progress : (kept ?? null);
   const ticks = ticksOf(r, had);
   let servings = ticks.servings ?? r.servings;
   const rlang = unitLang(r),
@@ -450,12 +454,13 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     steps: new Set($$<HTMLElement>('[data-step].done', page).map(li => Number(li.dataset.step))),
     servings: servings === r.servings ? null : servings,
   });
-  let progress = progressOf(lines, ticks, had);
+  const onLines = (p: Progress | null, t: Ticks): Progress => ({ ...mergeProgress(lines, p), servings: t.servings });
+  let progress = onLines(had, ticks);
   reading = { id: r.id, progress };
   const keep = (clear = false): void => {
     progress = progressOf(lines, onPage(), progress, clear);
     reading = { id: r.id, progress };
-    saveProgress(r.id, progress);
+    sync.changed();
   };
   const showTicks = (t: Pick<Ticks, 'ings' | 'steps'>): void => {
     for (const c of $$<HTMLInputElement>('[data-ing]', page)) c.checked = t.ings.has(Number(c.dataset.ing));
@@ -497,20 +502,42 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     showServings();
     keep();
   };
-  // Ticked, or cleared, in another tab or while this page was away: it follows, rather than bring back what it had.
-  unwatch = onElsewhere(() => {
-    const kept = readProgress(r.id);
-    if (kept === undefined || !page.isConnected) return;
-    const t = ticksOf(r, kept);
+  /** Shows what was ticked elsewhere. */
+  const showProgress = (p: Progress | null): void => {
+    const t = ticksOf(r, p);
     if (servings !== (t.servings ?? r.servings)) {
       servings = t.servings ?? r.servings;
       showServings();
     }
     showTicks(t);
-    progress = progressOf(lines, t, kept);
+    progress = onLines(p, t);
     reading = { id: r.id, progress };
     showUntick();
+  };
+  // Ticked, or cleared, in another tab or while this page was away: it follows, rather than bring back what it had.
+  const unlisten = onElsewhere(() => {
+    const kept = readProgress(r.id);
+    if (kept === undefined || !page.isConnected) return;
+    showProgress(kept);
+    sync.reread(kept ?? { version: 0, unsent: false });
   });
+  // And on the person's other devices.
+  const sync = syncProgress(
+    {
+      id: r.id,
+      lines,
+      progress: () => progress,
+      show: showProgress,
+      here: () => page.isConnected && isHere(r.id),
+      signedOut: forget,
+    },
+    kept ?? { version: 0, unsent: kept === undefined && !!lastChange(progress) },
+    how ? 400 : 0,
+  );
+  unwatch = () => {
+    unlisten();
+    sync.stop();
+  };
   const reset = $('#srvReset');
   if (reset)
     reset.onclick = () => {

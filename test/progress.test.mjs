@@ -17,19 +17,35 @@ Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   get() {
     if (refuse === 'all') throw new Error('refused');
-    return {
-      getItem: k => store.get(k) ?? null,
-      setItem: (k, v) => {
-        if (refuse === 'write') throw new Error('full');
-        store.set(k, v);
-      },
-      removeItem: k => store.delete(k),
-    };
+    // The keys kept are its own, as in a browser.
+    return Object.assign(
+      Object.create({
+        getItem: k => store.get(k) ?? null,
+        setItem: (k, v) => {
+          if (refuse === 'write') throw new Error('full');
+          store.set(k, v);
+        },
+        removeItem: k => store.delete(k),
+      }),
+      Object.fromEntries(store),
+    );
   },
 });
-const { KEEP, KEY, forgetOld, linesOf, onElsewhere, progressOf, readProgress, saveProgress, ticksOn } = await import(
-  '../src/ui/progress.ts'
-);
+const {
+  KEY,
+  forgetOld,
+  linesOf,
+  markSent,
+  onElsewhere,
+  progressOf,
+  readProgress,
+  saveProgress,
+  ticksAccount,
+  ticksBelongTo,
+  ticksOn,
+  unsentProgress,
+} = await import('../src/ui/progress.ts');
+const { KEEP, cleanProgress, lastChange, mergeProgress, notAhead } = await import('../shared/progress.ts');
 const { watchUnsaved } = await import('../src/ui/unsaved.ts');
 
 const recipe = (over = {}) => ({
@@ -176,6 +192,98 @@ test('when each line last changed, and when all were cleared, for merging two co
   assert.deepEqual([times(p), p.cleared], [[[1, 1040, 1]], 1030]);
 });
 
+test('two copies merged: line by line, the latest change wins, whichever copy comes first', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const l = linesOf(recipe(), 'en'),
+    fr = linesOf(recipe(french), 'fr');
+  const both = (a, b, lines = l) => {
+    const m = mergeProgress(lines, a, b);
+    assert.deepEqual(mergeProgress(lines, b, a), m, 'in either order');
+    assert.deepEqual(mergeProgress(lines, m, b), m, 'again: nothing new');
+    const on = ticksOn(m, lines);
+    return [[...on.ings], [...on.steps], on.servings];
+  };
+  const after = (ms, lines, on, before, clear) => {
+    t.mock.timers.tick(ms);
+    return progressOf(lines, on, before, clear);
+  };
+  const start = progressOf(l, ticks([0, 1]));
+  const a = after(10, l, ticks([0, 1, 2]), start),
+    b = after(10, l, ticks([0], [1], 8), start);
+  assert.deepEqual(both(a, b), [[0, 2], [1], 8], 'ticked on one, unticked on the other');
+  assert.deepEqual(both(a, null), [[0, 1, 2], [], null]);
+  // On a device in another language: the same lines.
+  const c = after(10, fr, ticks([0, 2, 3]), mergeProgress(fr, a));
+  assert.deepEqual(both(c, b), [[0, 2, 3], [1], 8]);
+  assert.deepEqual(both(c, b, fr), [[0, 2, 3], [1], 8]);
+
+  // Cleared on one: older ticks do not come back, later ones hold, the servings stay.
+  const cleared = after(10, l, ticks([], [], 8), mergeProgress(l, a, b), true);
+  assert.deepEqual(both(cleared, c), [[], [], 8]);
+  const later = after(10, l, ticks([0, 3]), a);
+  assert.deepEqual(both(cleared, later), [[3], [], 8]);
+  // « Undo »: ticked again, later than the clearing.
+  const undone = after(10, l, ticks([0, 2], [1], 8), cleared);
+  assert.deepEqual(both(undone, b), [[0, 2], [1], 8]);
+  assert.deepEqual(both(undone, cleared), [[0, 2], [1], 8]);
+
+  // The recipe's own servings again: a choice too.
+  const own = after(10, l, ticks([], [], null), cleared);
+  assert.deepEqual(both(own, cleared), [[], [], null]);
+  // The same moment on both: ticked wins, on every device.
+  assert.deepEqual(both(progressOf(l, ticks([0])), { ...start, ings: [[0, l.ings[0], Date.now(), 0]] })[0], [0]);
+});
+
+test('clocks that differ: what one has seen, one can change; a date in the future does not win for ever', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const l = linesOf(recipe(), 'en');
+  // Ticked by a device a little ahead: seen here, unticked here, and that is the latest.
+  const ahead = { ...progressOf(l, ticks([0])), ings: [[0, l.ings[0], 1_030_000, 1]] };
+  assert.equal(notAhead(ahead, 1_000_000), ahead, 'a few seconds: left alone');
+  const off = progressOf(l, ticks([]), ahead);
+  assert.deepEqual([...ticksOn(mergeProgress(l, ahead, off), l).ings], []);
+  const cleared = progressOf(l, ticks([]), ahead, true);
+  assert.deepEqual([...ticksOn(mergeProgress(l, ahead, cleared), l).ings], []);
+  // A clock a year ahead.
+  const year = 365 * 24 * 3600_000;
+  t.mock.timers.setTime(1_000_000 + year);
+  const wrong = progressOf(l, ticks([1], [], 4), progressOf(l, ticks([]), null, true));
+  const back = notAhead(wrong, 1_000_000);
+  assert.equal(lastChange(back), 1_000_000);
+  assert.deepEqual([...ticksOn(mergeProgress(l, back), l).ings], [1], 'still later than its clearing');
+  t.mock.timers.setTime(1_000_010);
+  assert.deepEqual([...ticksOn(mergeProgress(l, back, progressOf(l, ticks([]), mergeProgress(l, back))), l).ings], []);
+});
+
+test('what the server accepts: a progress and nothing else', () => {
+  const p = progressOf(linesOf(recipe(), 'en'), ticks([0, 2], [1], 2.5)),
+    now = Date.now();
+  assert.deepEqual(cleanProgress(JSON.parse(JSON.stringify({ ...p, title: 'Bread', at: 3 })), now), p);
+  const mark = p.ings[0];
+  for (const bad of [
+    null,
+    'x',
+    [],
+    {},
+    { ...p, lang: 'xx' },
+    { ...p, rev: 'a note' },
+    { ...p, size: [1e6, 3] },
+    { ...p, size: [1, 3] },
+    { ...p, ings: 'x' },
+    { ...p, ings: [mark, mark] },
+    { ...p, ings: [[0, 'Two cups of flour', now, 1]] },
+    { ...p, ings: [[0, 'abc', now, 2]] },
+    { ...p, ings: [[0, 'abc', '12', 1]] },
+    { ...p, ings: [[-1, 'abc', now, 1]] },
+    { ...p, steps: [null] },
+    { ...p, servings: -1 },
+    { ...p, servings: 1e9 },
+    { ...p, servingsAt: 'x' },
+    { ...p, cleared: undefined },
+  ])
+    assert.equal(cleanProgress(bad, now), null, JSON.stringify(bad));
+});
+
 test('the page looks again when another tab changed them, and when it is back', () => {
   let looks = 0;
   const stop = onElsewhere(() => looks++);
@@ -248,4 +356,43 @@ test('the « new version » bar waits for ticks and for what a form has not save
   // The rule is the stylesheet's: what it looks at is what the page writes, in #app, which the next view replaces.
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.match(css, /body:has\(#app :is\(\[data-ing\]:checked, \[data-step\]\.done, \[data-unsaved\]\)\) \.pwa-update \{\s*display: none;/);
+});
+
+test('each account its own ticks, and those made signed out apart', () => {
+  // Last in this file: from here on, it is known whose ticks they are.
+  // What the device had before ticks followed an account: no date for the servings, no owner. It goes to the first one known.
+  const { servingsAt: _, ...before } = progressOf(linesOf(recipe(), 'en'), ticks([0], [], 6));
+  store.set(KEY, JSON.stringify({ r1: { ...before, at: Date.now() - 5 } }));
+  assert.deepEqual(shown(), [[0], [], 6]);
+  ticksBelongTo('acc-a');
+  assert.equal(ticksAccount(), 'acc-a');
+  assert.deepEqual(shown(), [[0], [], 6]);
+  assert.ok(readProgress('r1').servingsAt > 0);
+  assert.ok(!store.has(KEY));
+  assert.deepEqual(
+    unsentProgress().map(([id]) => id),
+    ['r1'],
+  );
+
+  ticksBelongTo(null);
+  assert.equal(ticksAccount(), null);
+  assert.deepEqual(shown(), none);
+  keep(ticks([1]));
+  ticksBelongTo('acc-b');
+  assert.deepEqual(shown(), none);
+  assert.deepEqual(unsentProgress(), []);
+  keep(ticks([2]));
+  ticksBelongTo('acc-a');
+  assert.deepEqual(shown(), [[0], [], 6]);
+  ticksBelongTo(null);
+  assert.deepEqual(shown(), [[1], [], null]);
+
+  // Sent: nothing more to send, unless ticked again meanwhile.
+  ticksBelongTo('acc-b');
+  const p = readProgress('r1');
+  keep(ticks([2, 3]));
+  markSent('acc-b', 'r1', p, 7);
+  assert.deepEqual([readProgress('r1').version, readProgress('r1').unsent], [7, true]);
+  markSent('acc-b', 'r1', readProgress('r1'), 8);
+  assert.deepEqual([readProgress('r1').version, readProgress('r1').unsent], [8, false]);
 });

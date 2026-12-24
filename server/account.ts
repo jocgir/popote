@@ -89,6 +89,7 @@ export async function sessionView(env: Env, req: Request, lang: Lang): Promise<R
     login: accountsOn(env) ? '#signin' : null,
     site: env.POPOTE_URL || null,
     signedIn: false,
+    account: null,
     email: null,
     name: null,
     lang: null,
@@ -101,6 +102,7 @@ export async function sessionView(env: Env, req: Request, lang: Lang): Promise<R
   const a = await signedIn(env, req);
   if (!a || !env.PL) return json(out);
   out.signedIn = true;
+  out.account = a.id;
   out.email = a.email;
   out.name = await displayName(env, a);
   out.lang = a.lang;

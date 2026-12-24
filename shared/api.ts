@@ -1,6 +1,7 @@
 // The API's response and request types, shared by the server (which produces them) and the page (which reads them).
 
 import type { Lang } from 'descaps-common';
+import type { Progress } from './progress.ts';
 import type { Ingredient } from './units.ts';
 export interface Ok {
   ok: true;
@@ -28,6 +29,8 @@ export interface SessionView {
   site: string | null;
   /** Someone is signed in (an old account may have no address yet: see needsEmail). */
   signedIn: boolean;
+  /** The account's id, null when signed out: what a device keeps for one account is not shown to another. */
+  account: string | null;
   /** The account's primary address (null when signed out, or for an old account without a confirmed address). */
   email: string | null;
   /** The name Popote signs new recipes with: the account's name in its groups, else its email's start. */
@@ -473,4 +476,18 @@ export interface ReviewView {
 export interface BulkResult {
   done: string[];
   failed: { id: string; code: string; error: string }[];
+}
+/** On those requests: the account the page is signed in to (SessionView.account); refused (401) when it no longer is. */
+export const ACCOUNT_HEADER = 'popote-account';
+/**
+ * GET and PUT /api/recipes/:id/progress: how far the account is in a recipe, on all its devices. `progress` is there when
+ * the device does not have it: newer than the version it asked about, or another device's copy, which came before the
+ * one it sent (then not kept: to merge and send again).
+ */
+export interface ProgressView {
+  /** The server's clock, in milliseconds. */
+  now: number;
+  /** The version kept, 0 for none. */
+  version: number;
+  progress?: Progress | null;
 }

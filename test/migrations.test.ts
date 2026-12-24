@@ -183,3 +183,21 @@ test('0011: only adds a table; one title per recipe and language, gone with its 
   db.exec("DELETE FROM recipes WHERE id='r1'");
   assert.equal(db.prepare('SELECT COUNT(*) n FROM title_translations').get()?.n, 0);
 });
+
+test('0012: only adds a table; one progress per recipe and account, gone with the recipe', () => {
+  const sql = readFileSync(new URL(files.find(f => f.startsWith('0012'))!, DIR), 'utf8').replace(/--.*$/gm, '');
+  assert.deepEqual(
+    sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b(?! CASCADE)/g),
+    ['CREATE'],
+    'the app already deployed is not affected',
+  );
+  const db = new DatabaseSync(':memory:');
+  for (const f of files) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO recipes (id, owner, author, title, created, updated) VALUES ('r1','a1','A','Une','${t}','${t}');
+    INSERT INTO cooking_progress (recipe_id, account, version, changed, data) VALUES ('r1','a1',1,1,'{}'), ('r1','a2',1,1,'{}')`);
+  assert.throws(() => db.exec("INSERT INTO cooking_progress VALUES ('r1','a1',2,2,'{}')"), /UNIQUE/);
+  // As the version online deletes a recipe, without knowing of this table.
+  db.exec("DELETE FROM recipes WHERE id='r1'");
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM cooking_progress').get()?.n, 0);
+});
