@@ -13,8 +13,9 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
-async function send<T>(method: string, path: string, body?: BodyInit, type?: string): Promise<T> {
-  const r = await fetch('/api' + path, { method, headers: type ? { 'content-type': type } : {}, body, credentials: 'same-origin' });
+async function send<T>(method: string, path: string, body?: BodyInit, type?: string, more: RequestInit = {}): Promise<T> {
+  const headers = { ...(type ? { 'content-type': type } : {}), ...more.headers };
+  const r = await fetch('/api' + path, { ...more, method, headers, body, credentials: 'same-origin' });
   let d: unknown = {};
   try {
     d = await r.json();
@@ -22,7 +23,8 @@ async function send<T>(method: string, path: string, body?: BodyInit, type?: str
   if (!r.ok) throw new ApiError((d as ErrorResponse).error || tx('common.serverDown'), (d as ErrorResponse).code || '', r.status);
   return d as T;
 }
-export const api = <T = Ok>(method: string, path: string, body?: unknown): Promise<T> =>
-  send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : 'application/json');
+/** `more`: what fetch takes besides (other headers, keepalive). */
+export const api = <T = Ok>(method: string, path: string, body?: unknown, more?: RequestInit): Promise<T> =>
+  send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : 'application/json', more);
 /** Sends a file's bytes as the body (a photo). */
 export const upload = <T = Ok>(path: string, blob: Blob): Promise<T> => send<T>('PUT', path, blob, blob.type || 'application/octet-stream');

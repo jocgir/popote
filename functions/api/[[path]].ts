@@ -20,6 +20,7 @@ import { tagLabels } from '../../server/tags.ts';
 import { exploreView, recipeView, createRecipe, updateRecipe, shareRecipe, deleteRecipe, copyRecipe } from '../../server/recipes.ts';
 import { bulkRecipes } from '../../server/bulk.ts';
 import { reviewView } from '../../server/review.ts';
+import { progressView, saveProgress } from '../../server/progress.ts';
 import { getPhoto, putPhoto, takePhoto, arrangePhotos } from '../../server/photos.ts';
 import { importRecipe, importLinks, importOne, importSent } from '../../server/importer.ts';
 import { dismissSource, readSource, sourcesView } from '../../server/sources.ts';
@@ -76,6 +77,9 @@ on('PUT', '/recipes/:id', (env, req, b, { id }, lang, ctx) => updateRecipe(env, 
 on('PUT', '/recipes/:id/sharing', (env, req, b, { id }) => shareRecipe(env, req, id, b));
 on('DELETE', '/recipes/:id', (env, req, b, { id }) => deleteRecipe(env, req, id));
 on('POST', '/recipes/:id/copy', (env, req, b, { id }) => copyRecipe(env, req, id));
+// The ticks and servings of someone cooking, on all their devices (server/progress.ts).
+on('GET', '/recipes/:id/progress', (env, req, b, { id }) => progressView(env, req, id));
+on('PUT', '/recipes/:id/progress', (env, req, b, { id }) => saveProgress(env, req, id, b));
 on('GET', '/recipes/:id/photo', (env, req, b, { id }) => getPhoto(env, req, id));
 on('PUT', '/recipes/:id/photo', (env, req, b, { id }) => putPhoto(env, req, id), true);
 on('POST', '/recipes/:id/photo', (env, req, b, { id }) => takePhoto(env, req, id, b));

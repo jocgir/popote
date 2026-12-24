@@ -8,6 +8,8 @@ import type { SessionView } from '../../shared/api.ts';
 import { api } from './api.ts';
 import { app, esc } from './dom.ts';
 import { go } from './nav.ts';
+import { ticksBelongTo } from './progress.ts';
+import { sendUnsent } from './sync.ts';
 import { h, tx, lang, choose, useLang } from './lang.ts';
 
 let session: SessionView | null = null;
@@ -43,6 +45,8 @@ export async function getSession(): Promise<SessionView | 'down' | 'away'> {
   // Signed in: without a lang cookie, the language chosen on the account (on another device) wins over the browser's.
   if (s.signedIn && choose(s.lang) !== lang()) await useLang(choose(s.lang));
   session = s;
+  ticksBelongTo(s.account);
+  void sendUnsent();
   // An old account without a confirmed address: first, add one (the account page says why).
   if (s.signedIn && s.needsEmail && !/^#(account|signin)\b/.test(location.hash)) {
     location.hash = 'account';
@@ -61,6 +65,7 @@ export const forget = (): void => {
 export async function signOutNow(): Promise<void> {
   await signOut('/api/auth');
   session = null;
+  ticksBelongTo(null);
   go('');
 }
 // Every « Sign out » (the account menu's, the account page's): one handler.

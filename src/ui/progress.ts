@@ -1,14 +1,12 @@
 // How far one is in a recipe, kept on the device: the ingredients ticked, the steps done and the servings chosen. They
-// survive a reload, another recipe and closing the app, and are forgotten KEEP after the last change. Nothing is sent to
-// the server. No text of the recipe is kept in clear: a line is known by its place and a short hash.
+// survive a reload, another recipe and closing the app, and are forgotten KEEP after the last change. Signed in, they
+// also follow the person to their other devices (src/ui/sync.ts); this copy is still the one the page works from.
+// No text of the recipe is kept in clear: a line is known by its place and a short hash.
 import type { Lang } from 'descaps-common';
 import type { Recipe } from '../../shared/api.ts';
+import { KEEP, lastChange, placed, type Lines, type Mark, type Progress } from '../../shared/progress.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { formatIngredient } from '../../shared/units.ts';
-
-export const KEY = 'popote.progress';
-/** How long it is kept after the last change, in milliseconds: a recipe started one day is often finished the next. */
-export const KEEP = 48 * 60 * 60 * 1000;
 
 /** What shows on the page: the numbers of the lines ticked (data-ing, data-step), and the servings if not the recipe's. */
 export interface Ticks {
@@ -16,35 +14,16 @@ export interface Ticks {
   steps: Set<number>;
   servings: number | null;
 }
-/**
- * A line ticked or unticked: its number, the hash of what it says, when that was, and whether it is ticked. The times are
- * for merging two copies of a recipe's progress later; the page does not use them.
- */
-type Mark = [number, string, number, 0 | 1];
-/** The same, as it is kept. */
-export interface Progress {
-  /** The language the lines were in. */
-  lang: string;
-  /** The recipe's version (its date), or null when the lines shown were not up to date with it (an older translation). */
-  rev: string | null;
-  /** How many ingredients and steps it had. */
-  size: [number, number];
-  ings: Mark[];
-  steps: Mark[];
-  servings: number | null;
-  /** When the ticks were last cleared. */
-  cleared: number | null;
+/** Where it stands with the server. */
+export interface Sent {
+  /** The version it had when this device last heard from it, 0 for none. */
+  version: number;
+  /** Something changed here since: to send. */
+  unsent: boolean;
 }
-interface Kept extends Progress {
-  /** When it last changed. */
+interface Kept extends Progress, Partial<Sent> {
+  /** When it last changed, by this device's clock. */
   at: number;
-}
-/** A recipe as shown, its lines told apart. */
-export interface Lines {
-  lang: string;
-  rev: string | null;
-  ings: string[];
-  steps: string[];
 }
 
 /** 53 bits (cyrb53): enough to tell a recipe's lines apart; no secret depends on it. */
@@ -95,22 +74,10 @@ export function linesOf(r: Pick<Recipe, 'ingredients' | 'steps' | 'updated' | 'v
   return { lang, rev: r.version.stale || r.version.review ? null : r.updated, ings: idsOf(ings), steps: idsOf(steps) };
 }
 
-/** What is kept of these lines, by their number now. In the same language, a line is found by what it says, wherever it
- * now is. In another one, by its number, only if the recipe has not changed since. A line not found is left out. */
-function placed(p: Progress | null, l: Lines): Record<'ings' | 'steps', Map<number, Mark>> {
-  const same = !!p && p.rev !== null && p.rev === l.rev && p.size[0] === l.ings.length && p.size[1] === l.steps.length;
-  const find = (marks: Mark[], ids: string[]): Map<number, Mark> =>
-    new Map(
-      marks
-        .map((m): [number, Mark] => [p!.lang === l.lang ? ids.indexOf(m[1]) : same ? m[0] : -1, m])
-        .filter(([n]) => n >= 0 && n < ids.length),
-    );
-  return { ings: find(p?.ings ?? [], l.ings), steps: find(p?.steps ?? [], l.steps) };
-}
-
-/** What to keep of the ticks on these lines, after `before`: a line that did not change keeps its time. `clear`: all were just cleared. */
+/** What to keep of the ticks on these lines, after `before`: a line that did not change keeps its time. `clear`: all were just cleared.
+ * A change is dated after all that `before` knows of, even from a device whose clock is ahead: it is the latest. */
 export function progressOf(l: Lines, t: Ticks, before: Progress | null = null, clear = false): Progress {
-  const now = Date.now(),
+  const now = Math.max(Date.now(), before ? lastChange(before) + 1 : 0),
     was = placed(clear ? null : before, l);
   const marks = (ids: string[], on: Set<number>, had: Map<number, Mark>): Mark[] =>
     ids.flatMap((id, n): Mark[] => {
@@ -125,6 +92,7 @@ export function progressOf(l: Lines, t: Ticks, before: Progress | null = null, c
     ings: marks(l.ings, t.ings, was.ings),
     steps: marks(l.steps, t.steps, was.steps),
     servings: t.servings,
+    servingsAt: t.servings === (before?.servings ?? null) ? (before?.servingsAt ?? null) : now,
     cleared: clear ? now : (before?.cleared ?? null),
   };
 }
@@ -151,9 +119,9 @@ function isKept(x: unknown): x is Kept {
     (k.servings === null || (k.servings > 0 && k.servings <= 1000))
   );
 }
-/** Everything kept that is still good; the rest is dropped. Throws when storage is refused. */
-function readAll(): Record<string, Kept> {
-  const raw = localStorage.getItem(KEY);
+/** Everything kept under a key that is still good; the rest is dropped. Throws when storage is refused. */
+function readAll(key: string): Record<string, Kept> {
+  const raw = localStorage.getItem(key);
   if (!raw) return {};
   let all: unknown;
   try {
@@ -161,40 +129,125 @@ function readAll(): Record<string, Kept> {
   } catch {
     return {};
   }
-  return all && typeof all === 'object' ? Object.fromEntries(Object.entries(all).filter(([, k]) => isKept(k))) : {};
+  if (!all || typeof all !== 'object') return {};
+  // Kept before the servings had their date: that of the last change.
+  const dated = (k: Kept): Kept => ({ ...k, servingsAt: k.servingsAt ?? (k.servings === null ? null : k.at), cleared: k.cleared ?? null });
+  return Object.fromEntries(
+    Object.entries(all)
+      .filter(([, k]) => isKept(k))
+      .map(([id, k]) => [id, dated(k)]),
+  );
 }
-function writeAll(all: Record<string, Kept>): void {
-  if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all));
-  else localStorage.removeItem(KEY);
+function writeAll(key: string, all: Record<string, Kept>): void {
+  if (Object.keys(all).length) localStorage.setItem(key, JSON.stringify(all));
+  else localStorage.removeItem(key);
+}
+
+/**
+ * Whose ticks these are. Each account has its own on the device, and those made signed out are apart: nobody sees, nor
+ * sends to their account, those of someone else. KEY alone is for when that is not known yet: what the device kept
+ * before there were accounts here, and a first visit without a network. It goes to whoever is next known.
+ */
+export const KEY = 'popote.progress';
+const WHO = 'popote.progress-of',
+  OUT = 'out';
+const keyOf = (who: string | null): string => (who === null ? KEY : `${KEY}:${who}`);
+/** An account's id, OUT signed out, null when never known. Read from the device until the session answers. */
+let who: string | null | undefined;
+const owner = (): string | null => {
+  if (who === undefined)
+    try {
+      who = localStorage.getItem(WHO);
+    } catch {
+      who = null;
+    }
+  return who;
+};
+/** The account whose ticks are shown, null signed out or when not known. */
+export const ticksAccount = (): string | null => (owner() === OUT ? null : owner());
+/** The session said who is signed in (null: nobody): from now on, their ticks. */
+export function ticksBelongTo(account: string | null): void {
+  who = account ?? OUT;
+  try {
+    localStorage.setItem(WHO, who);
+    const loose = readAll(KEY);
+    if (!Object.keys(loose).length) return;
+    const theirs = readAll(keyOf(who));
+    for (const [id, k] of Object.entries(loose)) if (!theirs[id] || theirs[id].at < k.at) theirs[id] = { ...k, version: 0, unsent: true };
+    writeAll(keyOf(who), theirs);
+    localStorage.removeItem(KEY);
+  } catch {
+    /* refused: nothing is kept */
+  }
 }
 
 /** The last change could not be kept: what is kept is then older than the page, and must not replace what it shows. */
 let failed = false;
 
 /** What is kept for a recipe, null if nothing; undefined when what the device keeps cannot be relied on. */
-export function readProgress(id: string): Progress | null | undefined {
+export function readProgress(id: string): (Progress & Sent) | null | undefined {
   if (failed) return undefined;
   try {
-    const all = readAll();
-    return Object.hasOwn(all, id) ? all[id] : null;
+    const all = readAll(keyOf(owner()));
+    if (!Object.hasOwn(all, id)) return null;
+    const { at: _, ...k } = all[id];
+    return { ...k, version: k.version ?? 0, unsent: k.unsent ?? true };
   } catch {
     return undefined;
   }
 }
-/** Keeps a recipe's progress, for KEEP from now; nothing ever ticked and the recipe's own servings: forgets it. */
-export function saveProgress(id: string, p: Progress): void {
+/** Keeps a recipe's progress, for KEEP from `at`; nothing ever ticked and the recipe's own servings: forgets it. */
+export function saveProgress(id: string, p: Progress, sent: Sent = { version: 0, unsent: true }, at: number = Date.now()): void {
   try {
-    const { [id]: _, ...others } = readAll();
-    writeAll(p.ings.length || p.steps.length || p.servings !== null || p.cleared ? { ...others, [id]: { ...p, at: Date.now() } } : others);
+    const key = keyOf(owner()),
+      { [id]: _, ...others } = readAll(key);
+    writeAll(key, lastChange(p) || p.servings !== null ? { ...others, [id]: { ...p, ...sent, at } } : others);
     failed = false;
   } catch {
     failed = true; // refused or full: the page works as if nothing was kept
   }
 }
-/** Drops what is too old, when the app starts. */
+/** The server has this progress of an account's, as `version`; ticked again meanwhile, there is still something to send. */
+export function markSent(account: string, id: string, p: Progress, version: number): void {
+  try {
+    const all = readAll(keyOf(account)),
+      k = all[id];
+    if (!k) return;
+    all[id] = { ...k, version, unsent: !sameProgress(k, p) };
+    writeAll(keyOf(account), all);
+  } catch {
+    /* refused: nothing is kept */
+  }
+}
+/** The recipes with something to send. */
+export function unsentProgress(): [string, Progress & Sent][] {
+  try {
+    return Object.keys(readAll(keyOf(owner()))).flatMap((id): [string, Progress & Sent][] => {
+      const k = readProgress(id);
+      return k?.unsent ? [[id, k]] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+/** The two say the same of the same lines. */
+export const sameProgress = (a: Progress, b: Progress): boolean => bare(a) === bare(b);
+const bare = (p: Progress): string => JSON.stringify(progressAlone(p));
+/** A recipe's progress without what only this device needs, for the server. */
+export const progressAlone = ({ lang, rev, size, ings, steps, servings, servingsAt, cleared }: Progress): Progress => ({
+  lang,
+  rev,
+  size,
+  ings,
+  steps,
+  servings,
+  servingsAt,
+  cleared,
+});
+/** Drops what is too old, whoever's it is, when the app starts. */
 export function forgetOld(): void {
   try {
-    if (localStorage.getItem(KEY)) writeAll(readAll());
+    for (const key of Object.keys(localStorage)) if (key === KEY || key.startsWith(KEY + ':')) writeAll(key, readAll(key));
   } catch {
     /* refused: nothing is kept */
   }
@@ -206,7 +259,7 @@ export function forgetOld(): void {
  */
 export function onElsewhere(then: () => void): () => void {
   const stored = (e: StorageEvent): void => {
-    if (e.key === KEY || e.key === null) then();
+    if (e.key === keyOf(owner()) || e.key === null) then();
   };
   const back = (): void => {
     if (document.visibilityState === 'visible') then();

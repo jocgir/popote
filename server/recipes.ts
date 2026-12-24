@@ -378,6 +378,7 @@ export async function deleteRecipe(env: Env, req: Request, id: string): Promise<
     env.DB.prepare('DELETE FROM recipe_translations WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM translation_requests WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM title_translations WHERE recipe_id=?').bind(id),
+    env.DB.prepare('DELETE FROM cooking_progress WHERE recipe_id=?').bind(id),
     env.DB.prepare('DELETE FROM recipes WHERE id=?').bind(id),
   ]);
   return json({ ok: true });

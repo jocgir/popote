@@ -2590,3 +2590,78 @@ test('changing only categories leaves a translation up to date', async () => {
   }
   await ok('DELETE', '/recipes/' + id, null, SAM);
 });
+
+test("the cooking progress: on all the devices of an account, and nobody else's", async () => {
+  const id = (await ok('POST', '/recipes', { title: 'Pain', lang: 'fr', ingredients: ['farine', 'sel'], steps: ['Cuire.'] }, SAM)).id;
+  const path = `/recipes/${id}/progress`;
+  const as = who => ({ 'popote-account': 'acc-' + who.slice(2) });
+  const get = (since = 0, who = SAM, headers = as(who)) => api('GET', `${path}?since=${since}`, null, who, headers);
+  const put = (since, progress, who = SAM, headers = as(who)) => api('PUT', path, { since, progress }, who, headers);
+  const sql = q => JSON.parse(wrangler('d1', 'execute', 'DB', '--json', '--command', q))[0].results;
+  const at = Date.now();
+  const p = (marks, over = {}) => ({
+    lang: 'fr',
+    rev: '2026-12-01T10:00:00.000Z',
+    size: [2, 1],
+    ings: marks.map(n => [n, 'abc' + n, at, 1]),
+    steps: [],
+    servings: null,
+    servingsAt: null,
+    cleared: null,
+    ...over,
+  });
+  assert.equal((await ok('GET', '/session', null, SAM)).account, 'acc-sam');
+  assert.equal((await ok('GET', '/session')).account, null);
+
+  assert.deepEqual([(await get()).body.version, 'progress' in (await get()).body], [0, false]);
+  const first = (await put(0, { ...p([0]), title: 'Pain' })).body;
+  assert.ok(first.version > 0 && !('progress' in first) && Math.abs(first.now - Date.now()) < 5000);
+  assert.deepEqual((await get()).body.progress, p([0]), 'rebuilt: nothing else is kept');
+  assert.ok(!('progress' in (await get(first.version)).body), 'nothing new');
+
+  // Two devices from the same version: the second one gets the first one's, and nothing is lost.
+  const second = (await put(first.version, p([0, 1]))).body;
+  assert.ok(second.version > first.version);
+  const late = (await put(first.version, p([], { servings: 4, servingsAt: at }))).body;
+  assert.deepEqual([late.version, late.progress], [second.version, p([0, 1])]);
+  assert.deepEqual((await put(0, p([1]))).body.progress, p([0, 1]), 'a device that knew of none');
+  assert.deepEqual((await get()).body.progress, p([0, 1]));
+
+  // A date far in the future is brought back.
+  const ahead = (await put(second.version, p([], { ings: [[0, 'abc0', at + 9e9, 1]] }))).body;
+  assert.ok((await get()).body.progress.ings[0][2] <= ahead.now);
+
+  // Not a progress.
+  for (const bad of [undefined, 'x', p([], { size: [9999, 1] }), p([], { ings: [[0, 'Farine blanche', at, 1]] })])
+    assert.equal((await put(ahead.version, bad)).status, 400);
+
+  // Signed out, or no longer the account of the page.
+  assert.equal((await get(0, null, as(SAM))).status, 401);
+  assert.equal((await get(0, SAM, {})).status, 401);
+  assert.equal((await put(0, p([0]), FANNY, as(SAM))).status, 401);
+  // Who may not read the recipe; then who may, but sees their own only.
+  assert.equal((await put(0, p([0]), FANNY)).status, 404);
+  const v = await read(id, SAM);
+  await ok('PUT', '/recipes/' + id, { ...v, public: true }, SAM);
+  assert.equal((await get(0, FANNY)).body.version, 0);
+  assert.equal((await put(0, p([1]), FANNY)).status, 200);
+  assert.deepEqual((await get(0, FANNY)).body.progress, p([1]));
+  assert.equal((await get()).body.version, ahead.version);
+  // No longer shared: their progress is not read either.
+  await ok('PUT', '/recipes/' + id, { ...v, public: false }, SAM);
+  assert.equal((await get(0, FANNY)).status, 404);
+
+  // Two days later: forgotten, and cleaned up when someone starts a recipe.
+  sql(`UPDATE cooking_progress SET changed=changed-${48 * 3600_000 + 1000} WHERE recipe_id='${id}'`);
+  assert.equal((await get()).body.version, 0);
+  assert.ok(!('progress' in (await put(0, p([0]))).body), 'an expired one is not in the way');
+  assert.deepEqual(
+    sql('SELECT account FROM cooking_progress').map(r => r.account),
+    ['acc-sam'],
+  );
+  assert.equal((await put(0, p([0], { ings: [[0, 'abc0', at - 49 * 3600_000, 1]] }))).body.version, 0, 'too old to be kept');
+
+  await ok('DELETE', '/recipes/' + id, null, SAM);
+  assert.deepEqual(sql('SELECT account FROM cooking_progress'), []);
+  assert.equal((await put(0, p([0]))).status, 404);
+});
