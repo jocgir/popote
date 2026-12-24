@@ -925,11 +925,25 @@ a.chip {
 .untick {
   white-space: nowrap;
 }
+/* A pill, to be noticed when a recipe opens with the ticks of the day before. */
 .untick {
-  font-size: 14px;
-  /* Easier to touch than it looks, without making the line higher. */
-  padding: 6px 0;
-  margin: -6px 0;
+  position: relative;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--acc);
+  background: var(--tint);
+  border: 0;
+  border-radius: 999px;
+  padding: 0 7px;
+  cursor: pointer;
+}
+/* Easier to touch than it looks, without making the line higher. */
+.untick::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
 }
 .untick[hidden] {
   display: none;

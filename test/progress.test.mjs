@@ -68,7 +68,8 @@ test('kept after a reload, each recipe its own', () => {
   assert.deepEqual(shown(recipe(), 'en', 'r3'), none);
 });
 
-test('forgotten 12 hours after the last change, and cleaned up', t => {
+test('forgotten 48 hours after the last change, and cleaned up', t => {
+  assert.equal(KEEP, 48 * 60 * 60 * 1000);
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T12:00:00Z') });
   keep(ticks([0]));
   t.mock.timers.tick(KEEP - 1);
@@ -128,11 +129,51 @@ test('other servings keep the ticks, and are kept without any', () => {
   assert.deepEqual(shown(), [[], [], 6]);
 });
 
-test('cleared: they stay cleared, and nothing is left', () => {
+test('cleared: they stay cleared', () => {
   keep(ticks([0], [1]));
-  keep(ticks([]));
+  saveProgress('r1', progressOf(linesOf(recipe(), 'en'), ticks([]), readProgress('r1'), true));
   assert.deepEqual(shown(), none);
-  assert.ok(!store.has(KEY));
+  keep(ticks([]));
+  assert.ok(!store.has(KEY), 'nothing ever ticked: nothing kept');
+});
+
+test('when each line last changed, and when all were cleared, for merging two copies later', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const l = linesOf(recipe(), 'en');
+  const times = p => p.ings.map(([n, , at, on]) => [n, at, on]);
+  let p = progressOf(l, ticks([0]));
+  t.mock.timers.tick(10);
+  p = progressOf(l, ticks([0, 2]), p);
+  assert.deepEqual(
+    times(p),
+    [
+      [0, 1000, 1],
+      [2, 1010, 1],
+    ],
+    'a line that did not change keeps its time',
+  );
+  t.mock.timers.tick(10);
+  p = progressOf(l, ticks([2]), p);
+  assert.deepEqual(times(p), [
+    [0, 1020, 0],
+    [2, 1010, 1],
+  ]);
+  assert.deepEqual([...ticksOn(p, l).ings], [2]);
+  p = progressOf(linesOf(recipe(french), 'fr'), ticks([2]), p);
+  assert.deepEqual(
+    times(p),
+    [
+      [0, 1020, 0],
+      [2, 1010, 1],
+    ],
+    'in another language too',
+  );
+  t.mock.timers.tick(10);
+  p = progressOf(l, ticks([]), p, true);
+  assert.deepEqual([times(p), p.cleared], [[], 1030]);
+  t.mock.timers.tick(10);
+  p = progressOf(l, ticks([1]), p);
+  assert.deepEqual([times(p), p.cleared], [[[1, 1040, 1]], 1030]);
 });
 
 test('the page looks again when another tab changed them, and when it is back', () => {

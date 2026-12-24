@@ -278,7 +278,7 @@ function recipeMain(r: Recipe, session: SessionView | null, t: Ticks = ticksOf(r
     <button class="btn exit" id="exit">${h('recipe.cookExit')}</button>
     <div class="rbody">
       <section class="card ing"><div class="row between"><div class="ingh"><h2>${h('recipe.ingredients')}</h2>
-        <button type="button" class="relink untick" id="untick"${t.ings.size || t.steps.size ? '' : ' hidden'}>${h('recipe.untick')}</button></div>
+        <button type="button" class="untick" id="untick"${t.ings.size || t.steps.size ? '' : ' hidden'}>${h('recipe.untick')}</button></div>
         ${
           servings
             ? `<div class="srv" role="group" aria-label="${h('recipe.servings')}"><button class="ib" data-srv="-1" aria-label="${h('recipe.fewer')}">−</button>
@@ -392,7 +392,8 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   if (!isHere(id)) return;
   document.title = `${r.title} · ${tx('layout.appName')}`;
   // Drawn again in place: what the page shows, which the device may have refused to keep.
-  const ticks = again && reading?.id === id ? ticksOf(r, reading.progress) : ticksOf(r);
+  const had = again && reading?.id === id ? reading.progress : (readProgress(id) ?? null);
+  const ticks = ticksOf(r, had);
   let servings = ticks.servings ?? r.servings;
   const rlang = unitLang(r),
     lines = linesOf(r, rlang);
@@ -449,10 +450,12 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     steps: new Set($$<HTMLElement>('[data-step].done', page).map(li => Number(li.dataset.step))),
     servings: servings === r.servings ? null : servings,
   });
-  reading = { id: r.id, progress: progressOf(lines, ticks) };
-  const keep = (): void => {
-    reading = { id: r.id, progress: progressOf(lines, onPage()) };
-    saveProgress(r.id, reading.progress);
+  let progress = progressOf(lines, ticks, had);
+  reading = { id: r.id, progress };
+  const keep = (clear = false): void => {
+    progress = progressOf(lines, onPage(), progress, clear);
+    reading = { id: r.id, progress };
+    saveProgress(r.id, progress);
   };
   const showTicks = (t: Pick<Ticks, 'ings' | 'steps'>): void => {
     for (const c of $$<HTMLInputElement>('[data-ing]', page)) c.checked = t.ings.has(Number(c.dataset.ing));
@@ -471,7 +474,7 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     const back = cleared;
     cleared = back ? null : onPage();
     showTicks(back ?? { ings: new Set(), steps: new Set() });
-    keep();
+    keep(!back);
     showUntick();
   };
   const ticked = (): void => {
@@ -504,7 +507,8 @@ export async function viewRecipe(id: string, version: string | null = null, agai
       showServings();
     }
     showTicks(t);
-    reading = { id: r.id, progress: progressOf(lines, t) };
+    progress = progressOf(lines, t, kept);
+    reading = { id: r.id, progress };
     showUntick();
   });
   const reset = $('#srvReset');

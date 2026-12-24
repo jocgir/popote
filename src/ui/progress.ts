@@ -7,8 +7,8 @@ import { headingText, ingredientItems, isHeading, type IngredientItem } from '..
 import { formatIngredient } from '../../shared/units.ts';
 
 export const KEY = 'popote.progress';
-/** How long it is kept after the last change, in milliseconds. */
-export const KEEP = 12 * 60 * 60 * 1000;
+/** How long it is kept after the last change, in milliseconds: a recipe started one day is often finished the next. */
+export const KEEP = 48 * 60 * 60 * 1000;
 
 /** What shows on the page: the numbers of the lines ticked (data-ing, data-step), and the servings if not the recipe's. */
 export interface Ticks {
@@ -16,8 +16,11 @@ export interface Ticks {
   steps: Set<number>;
   servings: number | null;
 }
-/** A line ticked: its number, and the hash of what it says. */
-type Mark = [number, string];
+/**
+ * A line ticked or unticked: its number, the hash of what it says, when that was, and whether it is ticked. The times are
+ * for merging two copies of a recipe's progress later; the page does not use them.
+ */
+type Mark = [number, string, number, 0 | 1];
 /** The same, as it is kept. */
 export interface Progress {
   /** The language the lines were in. */
@@ -29,6 +32,8 @@ export interface Progress {
   ings: Mark[];
   steps: Mark[];
   servings: number | null;
+  /** When the ticks were last cleared. */
+  cleared: number | null;
 }
 interface Kept extends Progress {
   /** When it last changed. */
@@ -90,32 +95,49 @@ export function linesOf(r: Pick<Recipe, 'ingredients' | 'steps' | 'updated' | 'v
   return { lang, rev: r.version.stale || r.version.review ? null : r.updated, ings: idsOf(ings), steps: idsOf(steps) };
 }
 
-/** What to keep of the ticks on these lines. */
-export function progressOf(l: Lines, t: Ticks): Progress {
-  const marks = (ids: string[], on: Set<number>): Mark[] => ids.flatMap((id, n): Mark[] => (on.has(n) ? [[n, id]] : []));
+/** What is kept of these lines, by their number now. In the same language, a line is found by what it says, wherever it
+ * now is. In another one, by its number, only if the recipe has not changed since. A line not found is left out. */
+function placed(p: Progress | null, l: Lines): Record<'ings' | 'steps', Map<number, Mark>> {
+  const same = !!p && p.rev !== null && p.rev === l.rev && p.size[0] === l.ings.length && p.size[1] === l.steps.length;
+  const find = (marks: Mark[], ids: string[]): Map<number, Mark> =>
+    new Map(
+      marks
+        .map((m): [number, Mark] => [p!.lang === l.lang ? ids.indexOf(m[1]) : same ? m[0] : -1, m])
+        .filter(([n]) => n >= 0 && n < ids.length),
+    );
+  return { ings: find(p?.ings ?? [], l.ings), steps: find(p?.steps ?? [], l.steps) };
+}
+
+/** What to keep of the ticks on these lines, after `before`: a line that did not change keeps its time. `clear`: all were just cleared. */
+export function progressOf(l: Lines, t: Ticks, before: Progress | null = null, clear = false): Progress {
+  const now = Date.now(),
+    was = placed(clear ? null : before, l);
+  const marks = (ids: string[], on: Set<number>, had: Map<number, Mark>): Mark[] =>
+    ids.flatMap((id, n): Mark[] => {
+      const m = had.get(n),
+        is = on.has(n) ? 1 : 0;
+      return m || is ? [[n, id, m?.[3] === is ? m[2] : now, is]] : [];
+    });
   return {
     lang: l.lang,
     rev: l.rev,
     size: [l.ings.length, l.steps.length],
-    ings: marks(l.ings, t.ings),
-    steps: marks(l.steps, t.steps),
+    ings: marks(l.ings, t.ings, was.ings),
+    steps: marks(l.steps, t.steps, was.steps),
     servings: t.servings,
+    cleared: clear ? now : (before?.cleared ?? null),
   };
 }
 
-/**
- * The ticks that still hold on these lines. In the same language, a line is found by what it says, wherever it now is. In
- * another one, by its number, only if the recipe has not changed since. A line that is not found is not ticked.
- */
+/** The ticks that still hold on these lines (see placed). */
 export function ticksOn(p: Progress | null, l: Lines): Ticks {
-  const same = !!p && p.rev !== null && p.rev === l.rev && p.size[0] === l.ings.length && p.size[1] === l.steps.length;
-  const find = (marks: Mark[], ids: string[]): Set<number> =>
-    new Set(marks.map(([n, id]) => (p!.lang === l.lang ? ids.indexOf(id) : same ? n : -1)).filter(n => n >= 0 && n < ids.length));
-  return { ings: find(p?.ings ?? [], l.ings), steps: find(p?.steps ?? [], l.steps), servings: p?.servings ?? null };
+  const { ings, steps } = placed(p, l);
+  const on = (marks: Map<number, Mark>): Set<number> => new Set([...marks].filter(([, m]) => m[3]).map(([n]) => n));
+  return { ings: on(ings), steps: on(steps), servings: p?.servings ?? null };
 }
 
 const isMarks = (x: unknown): boolean =>
-  Array.isArray(x) && x.every(m => Array.isArray(m) && Number.isInteger(m[0]) && typeof m[1] === 'string');
+  Array.isArray(x) && x.every(m => Array.isArray(m) && Number.isInteger(m[0]) && typeof m[1] === 'string' && Number.isFinite(m[2]));
 function isKept(x: unknown): x is Kept {
   const k = x as Kept | null;
   return (
@@ -159,11 +181,11 @@ export function readProgress(id: string): Progress | null | undefined {
     return undefined;
   }
 }
-/** Keeps a recipe's progress, for KEEP from now; nothing ticked and the recipe's own servings: forgets it. */
+/** Keeps a recipe's progress, for KEEP from now; nothing ever ticked and the recipe's own servings: forgets it. */
 export function saveProgress(id: string, p: Progress): void {
   try {
     const { [id]: _, ...others } = readAll();
-    writeAll(p.ings.length || p.steps.length || p.servings !== null ? { ...others, [id]: { ...p, at: Date.now() } } : others);
+    writeAll(p.ings.length || p.steps.length || p.servings !== null || p.cleared ? { ...others, [id]: { ...p, at: Date.now() } } : others);
     failed = false;
   } catch {
     failed = true; // refused or full: the page works as if nothing was kept
