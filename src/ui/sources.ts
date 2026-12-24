@@ -105,7 +105,7 @@ export async function viewSources(): Promise<void> {
         return f && 'refused' in f && f.refused;
       })
     ) {
-      help.innerHTML = sendHelp(false);
+      help.innerHTML = sendHelp();
       bindSendHelp();
     }
   };

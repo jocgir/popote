@@ -23,6 +23,7 @@
   "import.refused": "Sit sa a refize reponn Pie (erè {status}). Louvri paj la nan navigatè w, epi voye l ak siyè « Voye bay Pie ».",
   "import.gone": "Paj sa a pa egziste ankò sou sit la.",
   "import.noRecipe": "Nou pa jwenn okenn resèt nan paj sa a jan sit la bay li. Si navigatè w montre youn, louvri paj la ladan l, epi voye l ak siyè « Voye bay Pie ».",
+  "import.onlyLinks": "Paj sa a pa gen resèt, men li mennen nan kèk resèt.",
   "import.sentNoRecipe": "Nou pa jwenn okenn resèt sou paj sa a. Ou ka kopye l ak men w.",
   "import.noLinks": "Nou pa jwenn okenn lyen resèt sou paj sa a. Ou ka kole adrès resèt yo pito, oswa, si atik la chaje lis li pandan w ap desann, voye l depi navigatè w avèk bouton ki sou paj sa a.",
   "list.badFilter": "Filt sa a pa egziste, oswa li pa pou ou.",

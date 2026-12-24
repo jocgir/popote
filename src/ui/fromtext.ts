@@ -8,8 +8,9 @@ import { h } from './lang.ts';
 export const fromText = (r: Pick<ImportedRecipe, 'fromText' | 'several'>): string =>
   r.fromText ? h('edit.fromText') + (r.several ? ' ' + h('edit.several') : '') : '';
 
-/** « This page leads to n other recipes »: their list to import (#bulk), opened apart so that the form is still there. */
+/** A link to the list of the recipes a page leads to, to import (#bulk), opened apart so that the form is still there. */
+export const othersLink = (page: string, label: string): string =>
+  `<a href="#bulk&url=${esc(encodeURIComponent(page))}" target="_blank">${label}</a>`;
+/** « This page leads to n other recipes ». */
 export const leadsTo = (r: ImportedRecipe): string =>
-  r.leads
-    ? `<p class="hint mt"><a href="#bulk&url=${esc(encodeURIComponent(r.sourceUrl))}" target="_blank">${h('edit.leads', { n: r.leads })}</a></p>`
-    : '';
+  r.leads ? `<p class="hint mt">${othersLink(r.sourceUrl, h('edit.leads', { n: r.leads }))}</p>` : '';

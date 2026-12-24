@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPwa, LANGS } from 'descaps-common/pwa/build';
+import { LANGS } from 'descaps-common/pwa/build';
 import { loadServiceWorker } from 'descaps-common/pwa/testing';
-import { app } from '../scripts/pwa.mjs';
+import { buildInstallable } from '../scripts/pwa.mjs';
+import { sharedHash } from '../shared/address.ts';
 
 const ORIGIN = 'https://pie.descaps.ca';
 const pngSize = file => {
@@ -20,7 +21,7 @@ function built() {
   const dir = mkdtempSync(join(tmpdir(), 'popote-pwa-'));
   cpSync(new URL('../public/', import.meta.url), dir, { recursive: true });
   if (!existsSync(join(dir, 'app.js'))) writeFileSync(join(dir, 'app.js'), '');
-  return { dir, ...buildPwa(dir, app) };
+  return { dir, ...buildInstallable(dir) };
 }
 
 test("the icons: 192 and 512 px, maskable, Apple's 180 px", () => {
@@ -39,6 +40,12 @@ test('the build writes a manifest per language, the offline page and the worker'
     assert.equal(m.display, 'standalone');
     assert.equal(m.start_url, '/');
     assert.equal(m.theme_color, '#b8461f');
+    assert.deepEqual(m.share_target, {
+      action: '/',
+      method: 'GET',
+      enctype: 'application/x-www-form-urlencoded',
+      params: { url: 'share_url', text: 'share_text', title: 'share_title' },
+    });
     assert.ok(m.description.length > 20, `${l}: ${m.description}`);
   }
   assert.match(JSON.parse(readFileSync(join(dir, 'manifest.fr.webmanifest'), 'utf8')).description, /recettes/);
@@ -88,4 +95,11 @@ test('no /api response is ever cached or answered by the worker', async () => {
   const { handled, response } = await sw.fetch('/', { mode: 'navigate' });
   assert.ok(handled);
   assert.equal(await response.text(), 'static');
+  // So does what the share menu sends: the kept page, never cached under that address, which the page then reads.
+  const search = '?share_title=Soupe&share_text=' + encodeURIComponent('Une soupe https://example.com/soupe') + '&share_url=';
+  const shared = await sw.fetch('/' + search, { mode: 'navigate' });
+  assert.ok(shared.handled);
+  assert.equal(await shared.response.text(), 'static');
+  assert.equal(sw.puts.length, kept);
+  assert.equal(sharedHash(search), 'import&url=https%3A%2F%2Fexample.com%2Fsoupe');
 });

@@ -3,6 +3,7 @@
 //   #explore[&q=…] public recipes
 //   #r=…[&v=<lang>|original] a recipe, in a version · #tr=…&l=<lang> correcting its translation
 //   #new a new recipe · #edit=… changing one of mine · #import importing a Recipe Keeper export
+//   #import&url=<page> a new recipe, imported from that page (or from the address a shared text holds)
 //   #bulk[&url=<page>] importing many recipes from the web, those a page leads to
 //   #signin[&back=…] signing in or up · #account the account's addresses and password
 //   #translations « Waiting translations »
@@ -10,6 +11,7 @@
 //   #compare=…[&link=<address>] a recipe beside what its source says now, or beside a page to link as its source · #sources « Check the sources »
 //   #send&page=…&recipe=… a recipe sent by the « Send to Popote » bookmarklet
 //   #manage=<group> « Manage the group »
+import { importAddress, sharedHash } from '../../shared/address.ts';
 import { setRouter, redraw } from './nav.ts';
 import { langOf } from 'descaps-common/i18n';
 import { bindLangPickers } from 'descaps-common/ui';
@@ -65,7 +67,9 @@ function show(): void {
     return;
   }
   if (h.has('import')) {
-    void viewImport();
+    const address = importAddress(location.hash);
+    if (address === undefined) void viewImport();
+    else void viewEdit(null, address);
     return;
   }
   if (h.has('bulk')) {
@@ -112,6 +116,10 @@ function show(): void {
   }
   void viewRecipes(placeFrom(h));
 }
+// Opened from the system's share menu (the manifest's share_target): what it sent becomes the import's address, before
+// anything else, so that signing in comes back to it.
+const shared = sharedHash(location.search);
+if (shared !== null) history.replaceState(null, '', location.pathname + '#' + shared);
 setRouter(route);
 addEventListener('hashchange', route);
 const describe = (): void => {
