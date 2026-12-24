@@ -125,6 +125,9 @@ test('the most specific name wins, and a name with an unknown word is not guesse
     ['fr', 'sucre roux', 233],
     ['fr', 'beurre mou ou fondu', 240],
     ['fr', 'beurre ou margarine', 240],
+    ['fr', 'margarine', 240],
+    ['fr', 'margarine fondue', 240],
+    ['en', 'unsalted margarine', 240],
     ['fr', 'beurre d’arachide', 273],
     ['fr', 'beurre de cacao', null],
     ['fr', 'farine ou fécule de maïs', 132],
@@ -190,7 +193,7 @@ test('every name in the table finds its own food, and weighs something plausible
     return m ? m[1].split(',').flatMap(x => choices(s.replace(m[0], x))) : [s];
   };
   for (const food of FOODS) {
-    assert.ok(food.cnf > 0 && food.g >= 20 && food.g <= 400, food.fr);
+    assert.ok((food.cnf ?? food.usda ?? 0) > 0 && food.g >= 20 && food.g <= 400, food.fr);
     for (const lang of ['fr', 'en'] as const)
       for (const name of food[lang].split('|').flatMap(choices)) assert.equal(foodOf(name.trim(), lang), food, `${lang}: ${name.trim()}`);
   }

@@ -2,9 +2,12 @@
 // how an ingredient's name is matched to one of them, in French and English.
 //
 // Source: Health Canada, Canadian Nutrient File (Fichier canadien sur les éléments nutritifs), its « serving size »
-// measures, read in December 2026: https://food-nutrition.canada.ca/cnf-fce/. They are already for 250 ml (not a cup of
+// measures, read in December 2026: https://health-infobase.canada.ca/nutrition/canadian-nutrient-file/. Contains
+// information licensed under the Open Government Licence – Canada
+// (https://open.canada.ca/en/open-government-licence-canada). They are already for 250 ml (not a cup of
 // 237 or 240 ml), or for 125, 100, 15 or 5 ml, then multiplied to 250. `cnf` is the food's code there. Grams are rounded
-// to the unit.
+// to the unit. A food it does not measure by the cup comes from USDA FoodData Central (`usda`, its FDC id), whose cup is
+// 236.6 ml. A food without a source stays out of the table.
 //
 // Never a guess: every word of the name must be known, either in the food's name or as a word that changes nothing
 // (« fondu », « bio »). « Farine d'amande » is not « farine », « farine sans gluten » is nothing. Left out on purpose,
@@ -13,8 +16,10 @@
 import type { Lang } from 'descaps-common';
 
 export interface Food {
-  /** Its code in the Canadian Nutrient File. */
-  cnf: number;
+  /** Its code in the Canadian Nutrient File, or null when it comes from `usda`. */
+  cnf: number | null;
+  /** Its FDC id in USDA FoodData Central, for a food the Canadian file does not measure by the cup. */
+  usda?: number;
   /** Grams in 250 ml. */
   g: number;
   /** Its names in French and in English, « | » between them; « {a,b} » is a choice of words. The words' order does not matter. */
@@ -27,7 +32,7 @@ export interface Food {
   /** Poured: measured in ml, not weighed, in metric. */
   ml?: true;
 }
-const f = (cnf: number, g: number, fr: string, en: string, more: Omit<Food, 'cnf' | 'g' | 'fr' | 'en'> = {}): Food => ({
+const f = (cnf: number | null, g: number, fr: string, en: string, more: Omit<Food, 'cnf' | 'g' | 'fr' | 'en'> = {}): Food => ({
   cnf,
   g,
   fr,
@@ -80,8 +85,8 @@ export const FOODS: Food[] = [
     also: 'pale dore doree fonce foncee blond blonde brune light dark golden',
   }),
   // Butter and fats
-  // Margarine is not measured by the cup there: it is taken as butter, as every recipe that offers the two does.
-  f(118, 240, 'beurre | margarine', 'butter | margarine', { also: 'sale doux demi sel non sans salted unsalted sweet margarine clarifie' }),
+  f(118, 240, 'beurre', 'butter', { also: 'sale doux demi sel non sans salted unsalted sweet margarine clarifie' }),
+  f(null, 240, 'margarine', 'margarine', { usda: 171435, also: 'sale doux sel non sans salted unsalted' }),
   f(5316, 217, 'shortening | graisse vegetale', 'shortening', { also: 'vegetable vegetal' }),
   f(420, 230, 'huile {coco,coprah}', 'coconut oil', { also: 'vierge extra virgin' }),
   f(422, 228, 'huile', 'oil', {
