@@ -102,7 +102,7 @@ function ask(s: SessionView): void {
   $('#step').innerHTML = `<p>${h('bulk.hint')}</p>
     <form class="mt" id="findForm"><textarea id="urls" rows="6" placeholder="https://…" aria-label="${h('bulk.urls')}" autocapitalize="off" spellcheck="false">${esc(pasted)}</textarea>
       <button class="btn big mt" id="find">${h('bulk.find')}</button></form>
-    <p class="err" id="err" role="alert"></p>${sendHelp(false)}`;
+    <p class="err" id="err" role="alert"></p>${sendHelp()}`;
   bindSendHelp();
   $<HTMLFormElement>('#findForm').onsubmit = async e => {
     e.preventDefault();
@@ -132,9 +132,9 @@ function ask(s: SessionView): void {
 function note(found: BulkLinks): string {
   if (found.sent) return `<p class="hint">${h('bulk.fromBrowser')}</p>`;
   if (!found.article) return found.links.length > 1 && found.links[0].fromText ? `<p class="hint">${h('bulk.leads')}</p>` : '';
-  if (found.listed) return `<p class="hint">${h('bulk.listed', { n: found.links.length, listed: found.listed })}</p>${sendHelp(true)}`;
+  if (found.listed) return `<p class="hint">${h('bulk.listed', { n: found.links.length, listed: found.listed })}</p>${sendHelp()}`;
   if (found.pages && found.pages > 1) return `<p class="hint">${h('bulk.pages', { pages: found.pages })}</p>`;
-  return `<p class="hint">${h('bulk.fromArticle')}</p>${sendHelp(false)}`;
+  return `<p class="hint">${h('bulk.fromArticle')}</p>${sendHelp()}`;
 }
 
 /** The recipes found, to tick (but the page's own, when it is in the form already); whom to share them with; the go-ahead. */

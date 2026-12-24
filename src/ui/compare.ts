@@ -159,7 +159,7 @@ export async function viewCompare(id: string, link: string | null = null): Promi
     if (!here()) return;
     box.innerHTML = `<p class="err" role="alert">${esc((e as Error).message)}</p>`;
     if (browserMay(e)) {
-      box.insertAdjacentHTML('beforeend', sendHelp(false));
+      box.insertAdjacentHTML('beforeend', sendHelp());
       bindSendHelp();
     }
   }

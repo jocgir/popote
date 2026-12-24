@@ -23,6 +23,7 @@
   "import.refused": "This site refuses to answer Pie (error {status}). Open the page in your browser, then send it with the « Send to Pie » bookmark.",
   "import.gone": "This page is no longer on the site.",
   "import.noRecipe": "No recipe was found on this page as the site serves it. If your browser shows one, open the page there, then send it with the « Send to Pie » bookmark.",
+  "import.onlyLinks": "This page holds no recipe, but it leads to some.",
   "import.sentNoRecipe": "No recipe was found on this page. You can copy it by hand.",
   "import.noLinks": "No recipe links were found on this page. You can paste the recipes' addresses instead, or, if the article loads its list as you scroll, send it from your browser with the button on this page.",
   "list.badFilter": "This filter does not exist, or it is not yours.",

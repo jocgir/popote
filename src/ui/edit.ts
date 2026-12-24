@@ -1,11 +1,12 @@
-// Writing a recipe (#new, #edit=…): importing it from a web page first if one likes, its photos
+// Writing a recipe (#new, #edit=…, #import&url=… to import that page at once): importing it from a web page first if one likes, its photos
 // (src/ui/photoedit.ts), its fields, and, for its owner, whom it is shared with (groups, families, people; everyone when public;
 // or nobody) and who may also edit it. One of its editors changes its content only.
 import type { Created, ImportedRecipe, Recipe, RecipeInput, SessionView, ShareGroup } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
+import { addressIn } from '../../shared/address.ts';
 import { photoEditor } from './photoedit.ts';
 import { $, app, esc, toast, val } from './dom.ts';
-import { api } from './api.ts';
+import { api, ApiError } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
@@ -15,7 +16,9 @@ import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
 import { tagPicker } from './tagpicker.ts';
 import { importLinks } from './importlinks.ts';
-import { fromText, leadsTo } from './fromtext.ts';
+import { fromText, leadsTo, othersLink } from './fromtext.ts';
+import { bindPaste, pasteButton } from './paste.ts';
+import { shareHelp } from './sharehelp.ts';
 import { bindSimilar, looksLike, similarButtons } from './similar.ts';
 import { bindSendHelp, browserMay, sendHelp } from './sendhelp.ts';
 import { ingredientEditor } from './ingredients.ts';
@@ -35,7 +38,8 @@ export function editSent(d: ImportedRecipe): void {
   location.replace('#new');
 }
 
-export async function viewEdit(id: string | null): Promise<void> {
+/** `address`: a page to import at once into a new recipe; null when what was shared holds no address. */
+export async function viewEdit(id: string | null, address?: string | null): Promise<void> {
   const s = await getSession();
   if (s === 'away') return;
   if (s === 'down' || !s.email) {
@@ -73,10 +77,10 @@ export async function viewEdit(id: string | null): Promise<void> {
   // The categories to choose from, as they are now (another tab may have added some).
   await loadTags(true);
   document.title = `${tx(id ? 'edit.titleEdit' : 'edit.titleNew')} · ${tx('layout.appName')}`;
-  draw(s, id, r, options);
+  draw(s, id, r, options, address);
 }
 
-function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[]): void {
+function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: ShareGroup[], address?: string | null): void {
   const recipeLang: Lang = r.lang ?? (isLang(s.lang) ? s.lang : langOf(uiLang()));
   const owner = !!r.mine;
   app.innerHTML =
@@ -86,9 +90,10 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     ${
       id
         ? ''
-        : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p class="hint">${h('edit.importHint')}</p>
-      <form class="copy mt" id="impForm"><input type="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" required>
+        : `<div class="card mt imp"><h2>${h('edit.import')}</h2><p>${pasteButton()}</p><p class="hint">${h('edit.importHint')}</p>
+      <form class="copy mt" id="impForm"><input type="text" inputmode="url" id="impUrl" placeholder="https://…" aria-label="${h('edit.importUrl')}" autocapitalize="off" autocomplete="off" spellcheck="false" required>
       <button class="btn" id="impBtn">${h('edit.importButton')}</button></form><p class="err" id="impErr" role="alert"></p><div id="impHelp"></div>
+      ${shareHelp()}
       <p class="hint">${importLinks()}</p></div>`
     }
     <div id="fromText" role="status"></div>
@@ -160,9 +165,15 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
   };
   const photos = photoEditor($('#photos'), r.photos || [], unsaved);
 
+  // Whether the form holds something: an import that leads elsewhere must not lose it.
+  let written = false;
+  form.addEventListener('input', () => {
+    written = true;
+  });
   // Importing: the form is filled with what the page holds, to review before saving.
   const fill = (d: ImportedRecipe): void => {
     unsaved();
+    written = true;
     const set = (k: string, v: unknown) => {
       const el = $<HTMLInputElement>('#' + k);
       if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v);
@@ -189,36 +200,60 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     fill(d);
   }
   const impForm = $<HTMLFormElement>('#impForm');
-  if (impForm)
-    impForm.onsubmit = async e => {
-      e.preventDefault();
-      const btn = $<HTMLButtonElement>('#impBtn');
-      btn.disabled = true;
+  if (impForm) {
+    const box = $<HTMLInputElement>('#impUrl');
+    const importFrom = async (url: string): Promise<void> => {
+      const btn = $<HTMLButtonElement>('#impBtn'),
+        paste = $<HTMLButtonElement>('#pasteLink'),
+        help = $('#impHelp');
+      box.value = url;
+      btn.disabled = paste.disabled = true;
       btn.textContent = tx('edit.importing');
       $('#impErr').textContent = '';
-      $('#impHelp').innerHTML = '';
+      help.innerHTML = '';
       try {
-        const d = await api<ImportedRecipe>('POST', '/import', { url: val('#impUrl') }),
-          box = $('#impHelp');
+        const d = await api<ImportedRecipe>('POST', '/import', { url });
+        // The person went elsewhere meanwhile.
+        if (!impForm.isConnected) return;
         if (!d.similar) fill(d);
         else {
-          box.innerHTML = `<p class="mt" role="status">${looksLike(d.similar)}</p>${similarButtons(d.similar)}`;
-          bindSimilar(box, d.similar, d.sourceUrl, () => {
-            box.innerHTML = '';
+          help.innerHTML = `<p class="mt" role="status">${looksLike(d.similar)}</p>${similarButtons(d.similar)}`;
+          bindSimilar(help, d.similar, d.sourceUrl, () => {
+            help.innerHTML = '';
             fill(d);
           });
         }
       } catch (x) {
+        if (!impForm.isConnected) return;
+        const links = x instanceof ApiError && x.code === 'import.onlyLinks';
+        // No recipe there, but links to some: their list, opened apart when the form already holds something.
+        if (links && !written) {
+          location.replace('#bulk&url=' + encodeURIComponent(url));
+          return;
+        }
         $('#impErr').textContent = (x as Error).message;
+        if (links) help.innerHTML = `<p class="hint mt">${othersLink(url, h('bulk.find'))}</p>`;
         // The bookmarklet sends the page from the person's browser.
-        if (browserMay(x)) {
-          $('#impHelp').innerHTML = sendHelp(false);
+        else if (browserMay(x)) {
+          help.innerHTML = sendHelp();
           bindSendHelp();
         }
       }
-      btn.disabled = false;
+      btn.disabled = paste.disabled = false;
       btn.textContent = tx('edit.importButton');
     };
+    impForm.onsubmit = e => {
+      e.preventDefault();
+      void importFrom(addressIn(box.value) ?? box.value.trim());
+    };
+    const none = (why: string): void => {
+      $('#impErr').textContent = why;
+      box.focus();
+    };
+    bindPaste(url => void importFrom(url), none);
+    if (address) void importFrom(address);
+    else if (address === null) none(tx('paste.none'));
+  }
 
   form.onsubmit = async e => {
     e.preventDefault();

@@ -1380,6 +1380,11 @@ test('a bulk import: an article’s recipes, each imported once by its address, 
       { url: soupe, title: 'Soupe aux pois', existing: null },
       { url: at + '/recettes/tourtiere-du-lac', title: 'Tourtière', existing: null },
     ]);
+    // Opened as one recipe (shared, or pasted alone), it says it leads to some: the page goes on to the bulk import.
+    const alone = await api('POST', '/import', { url: at + '/article' }, ZOE);
+    assert.equal(alone.status, 422);
+    assert.equal(alone.body.code, 'import.onlyLinks');
+    assert.equal((await api('POST', '/import', { url: at + '/vide' }, ZOE)).body.code, 'import.noRecipe');
     // An article in pages: its next pages followed, each recipe once.
     const paged = await ok('POST', '/import/links', { url: at + '/fetes' }, ZOE);
     assert.deepEqual(

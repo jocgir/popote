@@ -7,7 +7,7 @@
 // or not public. The server filters and sends a page at a time (server/lists.ts). Signed out, the welcome page: what the
 // app is, signing in, and the public recipes. Explore (#explore) lists the public recipes for everyone.
 import type { ExploreView, FilterGroup, HomeView, ListView, RecipeCard, SessionView } from '../../shared/api.ts';
-import { $, app, esc } from './dom.ts';
+import { $, app, esc, toast } from './dom.ts';
 import { api } from './api.ts';
 import { top, footer, potArt, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
@@ -16,6 +16,8 @@ import { go } from './nav.ts';
 import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { importLinks } from './importlinks.ts';
+import { bindPaste, pasteButton } from './paste.ts';
+import { importHash } from '../../shared/address.ts';
 import { setBrowse } from './browse.ts';
 import { wireSelect } from './select.ts';
 import { followTitles } from './titles.ts';
@@ -219,7 +221,8 @@ async function home(s: SessionView, p: Place): Promise<void> {
     photos = tiles.map(photosOf),
     first = firstPhotos(photos);
   // No recipe yet: the imports are offered here too; otherwise they are only on the new recipe's page (edit.ts).
-  const empty = p.f === 'all' || p.f === 'mine' ? `${h('home.empty')}<br>${importLinks()}` : h('home.emptyFilter');
+  const importing = !v.total && (p.f === 'all' || p.f === 'mine'),
+    empty = importing ? `${h('home.empty')}<br>${importLinks()}` : h('home.emptyFilter');
   $('#body').innerHTML = `${chips(v.filters, p)}${searchBox()}
     ${
       v.total
@@ -232,12 +235,21 @@ async function home(s: SessionView, p: Place): Promise<void> {
         <span class="tx"><b>${esc(tagName(c.tag))}</b><small>${h('home.count', { n: c.count })}</small></span></a>`,
         )
         .join('')}</div>`
-        : `<p class="empty mt">${empty}</p>`
+        : `<p class="empty mt">${empty}</p>${importing ? `<p>${pasteButton()}</p>` : ''}`
     }`;
   // A recipe opened from the latest ones goes on to the next of them.
   setBrowse(v.recent);
   if (v.titles) followTitles($('#recent'), () => v.recent).add(v.titles);
   if (v.total) rotateTiles($('#tiles'), photos, first);
+  if (importing)
+    bindPaste(
+      address => go(importHash(address)),
+      why => {
+        // The new recipe's page has the field to paste into.
+        toast(why, 6000);
+        go('new');
+      },
+    );
   wireSearch(p);
   wireSelecting(
     '#recent',
