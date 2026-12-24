@@ -121,6 +121,8 @@
   "recipe.more": "Mais porções",
   "recipe.scaledHint": "Quantidades ajustadas: confira os tempos de cozimento e o tamanho da forma.",
   "recipe.servingsReset": "Voltar a {count} {n, plural, one {porção} other {porções}}",
+  "recipe.untick": "Limpar as marcas",
+  "recipe.untickUndo": "Desfazer",
   "recipe.noIngredients": "Nenhum ingrediente.",
   "recipe.steps": "Modo de preparo",
   "recipe.noSteps": "Nenhuma etapa.",

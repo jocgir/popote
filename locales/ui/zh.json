@@ -121,6 +121,8 @@
   "recipe.more": "增加份数",
   "recipe.scaledHint": "用量已调整：请留意烹饪时间和模具大小。",
   "recipe.servingsReset": "恢复为 {count} {n, plural, other {份}}",
+  "recipe.untick": "清除勾选",
+  "recipe.untickUndo": "撤销",
   "recipe.noIngredients": "没有食材。",
   "recipe.steps": "做法",
   "recipe.noSteps": "没有步骤。",

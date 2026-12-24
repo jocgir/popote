@@ -9,6 +9,7 @@ import { api } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl } from './session.ts';
 import { go } from './nav.ts';
+import { watchUnsaved } from './unsaved.ts';
 import { h, tx, lang as uiLang } from './lang.ts';
 import { loadTags, namedTags } from './tags.ts';
 import { ruledTags } from '../../shared/tagrules.ts';
@@ -124,6 +125,7 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
       <div class="row mt"><button class="btn big" id="save">${h('edit.save')}</button><a class="btn ghost" href="${id ? '#r=' + encodeURIComponent(id) : '#'}">${h('edit.cancel')}</a></div>
     </form></main>${footer()}`;
 
+  const unsaved = watchUnsaved($('main', app));
   wirePickers();
   const tags = tagPicker($('#tagPick'), 'tags', r.tags || []);
   const ing = ingredientEditor($('#ingredients'), r.ingredients || [], recipeLang);
@@ -156,10 +158,11 @@ function draw(s: SessionView, id: string | null, r: Partial<Recipe>, options: Sh
     box.value = '';
     $<HTMLDetailsElement>('.ipaste').open = false;
   };
-  const photos = photoEditor($('#photos'), r.photos || []);
+  const photos = photoEditor($('#photos'), r.photos || [], unsaved);
 
   // Importing: the form is filled with what the page holds, to review before saving.
   const fill = (d: ImportedRecipe): void => {
+    unsaved();
     const set = (k: string, v: unknown) => {
       const el = $<HTMLInputElement>('#' + k);
       if (el && v != null) el.value = Array.isArray(v) ? v.join('\n') : String(v);

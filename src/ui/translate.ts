@@ -8,6 +8,7 @@ import { api } from './api.ts';
 import { top, footer, fatal } from './layout.ts';
 import { getSession, navLinks, loginUrl, forget } from './session.ts';
 import { go } from './nav.ts';
+import { watchUnsaved } from './unsaved.ts';
 import { h, tx, lang } from './lang.ts';
 
 /** A language's name in the page's language (« allemand », « German »), else in itself. */
@@ -68,6 +69,7 @@ export async function viewTranslation(id: string, raw: string): Promise<void> {
     <div class="segs mt">${t.segments.map((x, k) => row(x, k, t.lang, t.original)).join('')}</div>
     <div class="row mt"><button class="btn" type="submit">${h('translation.save')}</button><a class="btn ghost" href="${back}">${h('translation.cancel')}</a></div>
   </form></main>${footer()}`;
+  watchUnsaved($('main', app));
   const form = $<HTMLFormElement>('#trForm');
   form.onsubmit = async e => {
     e.preventDefault();
