@@ -222,6 +222,21 @@ export const UNIT_IDS = Object.keys(UNITS);
 const METRIC = new Set(['ml', 'l', 'g', 'kg']);
 /** The smaller spoon a unit becomes below an amount, and how many of it make one. */
 const SMALLER: Record<string, [string, number, number]> = { cup: ['tbsp', 0.25, 16], tbsp: ['tsp', 1, 3] };
+/**
+ * Measures read but not kept: each becomes the unit it is an exact number of (20 cl → 200 ml, 1 pint → 2 cups), so the
+ * list one chooses from stays short.
+ */
+const READ_AS: Record<string, [string, number]> = {
+  mg: ['g', 0.001],
+  cl: ['ml', 10],
+  dl: ['ml', 100],
+  halflitre: ['ml', 500],
+  hl: ['l', 100],
+  floz: ['ml', 30],
+  pint: ['cup', 2],
+  quart: ['cup', 4],
+  gallon: ['cup', 16],
+};
 /** Units whose size in parentheses belongs to them (« 1 boîte (796 ml) »), not an equivalent amount. */
 const CONTAINERS = new Set(['can', 'bottle', 'package', 'packet']);
 /** What a unit measures, in ml or g; an ounce is a weight or a volume, which a line rarely says. */
@@ -438,12 +453,32 @@ const ALIASES: [string, string][] = (() => {
     package: ['pqt', 'pkg', 'pkgs', 'paquet', 'paquets'],
     packet: ['enveloppe', 'enveloppes', 'envelope', 'envelopes', 'sachet', 'sachets'],
     leaf: ['leafs'],
+    mg: ['mg', 'milligramme', 'milligrammes', 'milligram', 'milligrams', 'мг'],
+    cl: ['cl', 'centilitre', 'centilitres', 'centiliter', 'centiliters', 'centilitro', 'centilitros', 'centilitri', 'zentiliter', 'сл'],
+    dl: [
+      'dl',
+      'décilitre',
+      'décilitres',
+      'decilitre',
+      'decilitres',
+      'deciliter',
+      'deciliters',
+      'decilitro',
+      'decilitros',
+      'decilitri',
+      'deziliter',
+      'дл',
+    ],
+    halflitre: ['demi-litre', 'demi-litres', 'demi litre'],
+    hl: ['hl', 'hectolitre', 'hectolitres'],
+    floz: ['fl oz', 'fl. oz', 'fl.oz', 'floz', 'fluid ounce', 'fluid ounces', 'once liquide', 'onces liquides'],
   };
   const out = new Map<string, string>();
   const add = (alias: string, u: string): void => {
     const a = alias.toLocaleLowerCase().replace('#', '').trim();
     if (a && !out.has(a)) out.set(a, u);
   };
+  for (const u of Object.keys(READ_AS)) for (const a of extra[u] || []) add(a, u);
   for (const u of UNIT_IDS) {
     for (const a of extra[u] || []) add(a, u);
     for (const lang of LANGS) {
@@ -454,25 +489,75 @@ const ALIASES: [string, string][] = (() => {
   return [...out].sort((a, b) => b[0].length - a[0].length);
 })();
 /**
- * Abbreviations that mean a unit in one language only: « c. » is a cup in American recipes (« 1/2 c. sugar », as some
- * sites write it in their recipe data even when the page says « cup »), but a spoon of some size in French.
+ * Abbreviations read by the recipe's language first. « c. » is a cup in American recipes (« 1/2 c. sugar », as some
+ * sites write it in their recipe data even when the page says « cup »), but a spoon of some size in French. « t » is a
+ * teaspoon in English and « T » a tablespoon, when « t. » is a cup (tasse) in Québec. « quart » is a quarter in French,
+ * and « pinte » a pint or a quart depending on where: it is left as text.
  */
-const LANG_ALIASES: Partial<Record<Lang, [string, string][]>> = { en: [['c.', 'cup']] };
+const LANG_ALIASES: Partial<Record<Lang, [string, string][]>> = {
+  en: [
+    ['c.', 'cup'],
+    ['t.', 'tsp'],
+    ['t', 'tsp'],
+    ['pint', 'pint'],
+    ['pints', 'pint'],
+    ['pt', 'pint'],
+    ['pts', 'pint'],
+    ['quart', 'quart'],
+    ['quarts', 'quart'],
+    ['qt', 'quart'],
+    ['qts', 'quart'],
+    ['gallon', 'gallon'],
+    ['gallons', 'gallon'],
+    ['gal', 'gallon'],
+  ],
+  fr: [
+    ['cc', 'tsp'],
+    ['cac', 'tsp'],
+    ['c. café', 'tsp'],
+    ['cuil. café', 'tsp'],
+    ['cuil. à c.', 'tsp'],
+    ['cuiller à café', 'tsp'],
+    ['cuillers à café', 'tsp'],
+    ['cuiller à thé', 'tsp'],
+    ['cuillers à thé', 'tsp'],
+    ['cs', 'tbsp'],
+    ['cas', 'tbsp'],
+    ['c. soupe', 'tbsp'],
+    ['cuil. soupe', 'tbsp'],
+    ['cuil. à s.', 'tbsp'],
+    ['cuiller à soupe', 'tbsp'],
+    ['cuillers à soupe', 'tbsp'],
+  ],
+};
+/** Spellings of another language that are something else in this one: « 1 dose de levure » is not a German can. */
+const NOT_IN: Partial<Record<Lang, Set<string>>> = { fr: new Set(['dose', 'dosen']) };
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const unitRegex = (list: [string, string][]): RegExp => new RegExp(`^(${list.map(([a]) => esc(a)).join('|')})(?=$|[\\s.,;:()])\\.?`, 'i');
 /** The units a line may start with in a language, longest first, and the matching expression; built once per language. */
-const byLang = new Map<Lang, { aliases: [string, string][]; re: RegExp }>();
-function unitsOf(lang: Lang): { aliases: [string, string][]; re: RegExp } {
+const byLang = new Map<Lang, { units: Map<string, string>; re: RegExp }>();
+function unitsOf(lang: Lang): { units: Map<string, string>; re: RegExp } {
   let u = byLang.get(lang);
   if (!u) {
-    const own = (LANG_ALIASES[lang] || []).filter(([a]) => !ALIASES.some(([b]) => b === a));
-    const aliases = own.length ? [...own, ...ALIASES].sort((a, b) => b[0].length - a[0].length) : ALIASES;
-    u = { aliases, re: own.length ? unitRegex(aliases) : UNIT_RE };
+    const units = new Map([...ALIASES.filter(([a]) => !NOT_IN[lang]?.has(a)), ...(LANG_ALIASES[lang] || [])]);
+    u = { units, re: unitRegex([...units].sort((a, b) => b[0].length - a[0].length)) };
     byLang.set(lang, u);
   }
   return u;
 }
-const UNIT_RE = unitRegex(ALIASES);
+/** The unit a text starts with, how many of it one of what is written makes (1 cl: 10 ml), and what follows. */
+function unitAt(text: string, q: number, lang: Lang): { u: string; by: number; rest: string } | null {
+  const { units, re } = unitsOf(lang);
+  const m = text.match(re);
+  let id = m && units.get(m[1].toLocaleLowerCase());
+  if (!m || !id) return null;
+  if (lang === 'en' && /^T\.?$/.test(m[1])) id = 'tbsp';
+  // « 1 cc de sel » is a spoon (cuillère à café), « 250 cc de lait » is in cubic centimetres.
+  if (lang === 'fr' && q >= 5 && /^cc$/i.test(m[1])) id = 'ml';
+  const [u, by] = READ_AS[id] ?? [id, 1];
+  return { u, by, rest: text.slice(m[0].length).trim().replace(SPOON_AGAIN, '') };
+}
+const times = (q: number, by: number): number => Math.round(q * by * 1e4) / 1e4;
 
 /**
  * The singular of a plural ingredient, in French and English (where an s makes most plurals): each word up to the
@@ -531,6 +616,10 @@ export function withUnit(m: Measure, lang: Lang): Measure {
   const p = parseIngredient('1 ' + m.t, lang);
   if (!p?.u) return m;
   const { p: _plural, ...rest } = m;
+  // One of what was written may be several of the unit kept (« 20 » + « cl de crème » → 200 ml).
+  const by = p.q ?? 1;
+  if (rest.q !== undefined) rest.q = times(rest.q, by);
+  if (rest.q2 !== undefined) rest.q2 = times(rest.q2, by);
   return { ...rest, u: p.u, t: p.t };
 }
 
@@ -539,29 +628,24 @@ export function parseIngredient(line: string, lang: Lang, also?: Measure[]): Mea
   const lead = leadingAmount(line.trim().replace(/^[•·▪◦●‣*–—-]\s+/u, ''));
   if (!lead) return null;
   let rest = lead.rest.trim();
-  const { aliases, re: UNIT_RE } = unitsOf(lang);
   const out: Measure = { q: lead.q, t: '' };
   if (lead.q2 !== null) out.q2 = lead.q2;
   // « ¾ de tasse de lait », « ½ of a cup »: a link word before the unit is dropped (written back as the language wants).
   const link = rest.match(/^(?:de\s+|d['’]\s*|di\s+|of\s+(?:an?\s+)?)/iu);
-  if (link && UNIT_RE.test(rest.slice(link[0].length))) rest = rest.slice(link[0].length);
-  const um = rest.match(UNIT_RE);
-  const alias = um ? aliases.find(([a]) => a === um[1].toLocaleLowerCase()) : undefined;
-  if (um && alias) {
-    out.u = alias[1];
-    rest = rest.slice(um[0].length).trim().replace(SPOON_AGAIN, '');
+  if (link && unitAt(rest.slice(link[0].length), lead.q, lang)) rest = rest.slice(link[0].length);
+  const unit = unitAt(rest, lead.q, lang);
+  if (unit) {
+    out.u = unit.u;
+    out.q = times(lead.q, unit.by);
+    if (lead.q2 !== null) out.q2 = times(lead.q2, unit.by);
+    rest = unit.rest;
     // What follows the unit: a size in parentheses, kept after the name for a container (« boîte (796 ml) »); the same
     // amount in another unit (« (500 ml) », « / 50 g »), dropped, since it would not follow the servings.
     const second = (text: string): { m: Measure; rest: string } | null => {
       const n = leadingAmount(text),
-        after = n?.rest.trim() ?? '',
-        w = after.match(UNIT_RE);
-      const u = w && aliases.find(([a]) => a === w[1].toLocaleLowerCase())?.[1];
-      return n && w && u
-        ? {
-            m: { q: n.q, ...(n.q2 !== null ? { q2: n.q2 } : {}), u, t: '' },
-            rest: after.slice(w[0].length).trim().replace(SPOON_AGAIN, ''),
-          }
+        w = n && unitAt(n.rest.trim(), n.q, lang);
+      return n && w
+        ? { m: { q: times(n.q, w.by), ...(n.q2 !== null ? { q2: times(n.q2, w.by) } : {}), u: w.u, t: '' }, rest: w.rest }
         : null;
     };
     let size = '';
