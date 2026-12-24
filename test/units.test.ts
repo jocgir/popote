@@ -185,3 +185,51 @@ test('the same amount in two units', () => {
   ])
     assert.equal(same(a, b), null, `${a} ? ${b}`);
 });
+
+test('measures of elsewhere are read as the unit they are an exact number of', () => {
+  const read = (line: string, lang: 'fr' | 'en' | 'de' | 'es' = 'fr'): string => {
+    const m = parseIngredient(line, lang);
+    return m ? `${m.q}${m.q2 ? `-${m.q2}` : ''} ${m.u ?? '-'} ${m.t}` : 'text';
+  };
+  for (const [line, want] of [
+    ['20 cl Crème liquide', '200 ml Crème liquide'],
+    ['20cl de crème', '200 ml crème'],
+    ['10 à 15 cl de lait', '100-150 ml lait'],
+    ['2 dL de lait', '200 ml lait'],
+    ['1,5 dl de lait', '150 ml lait'],
+    ['5 centilitres de rhum', '50 ml rhum'],
+    ['1 demi-litre de lait', '500 ml lait'],
+    ['500 mg de safran', '0.5 g safran'],
+    ['250 g de farine', '250 g farine'],
+    ['25 cl (250 ml) de lait', '250 ml lait'],
+    ['1 cc de sel', '1 tsp sel'],
+    ['250 cc de lait', '250 ml lait'],
+    ['2 CS de sucre', '2 tbsp sucre'],
+    ['1 cuil. à s. de sucre', '1 tbsp sucre'],
+    ['1 cuiller à soupe de miel', '1 tbsp miel'],
+    ['1 dose de levure', '1 - dose de levure'],
+    ['1 quart de citron', '1 - quart de citron'],
+    ['1 t. de sucre', '1 cup sucre'],
+  ])
+    assert.equal(read(line), want, line);
+  for (const [line, want] of [
+    ['1 t salt', '1 tsp salt'],
+    ['1 t. salt', '1 tsp salt'],
+    ['1 T sugar', '1 tbsp sugar'],
+    ['2 T. sugar', '2 tbsp sugar'],
+    ['1 pint cherry tomatoes', '2 cup cherry tomatoes'],
+    ['2 qt. water', '8 cup water'],
+    ['8 fl. oz. milk', '240 ml milk'],
+    ['8 fluid ounces milk', '240 ml milk'],
+    ['8 oz. cheese', '8 oz cheese'],
+    ['2 tomatoes', '2 - tomato'],
+  ])
+    assert.equal(read(line, 'en'), want, line);
+  assert.equal(read('1 Dose Tomaten', 'de'), '1 can Tomaten');
+  assert.equal(read('33 cl de leche', 'es'), '330 ml leche');
+});
+
+test('a line saved before its unit was known gets the amount of the unit kept', () => {
+  assert.deepEqual(withUnit({ q: 20, t: 'cl Crème liquide' }, 'fr'), { q: 200, u: 'ml', t: 'Crème liquide' });
+  assert.deepEqual(withUnit({ q: 2, q2: 3, t: 'dl de lait' }, 'fr'), { q: 200, q2: 300, u: 'ml', t: 'lait' });
+});
