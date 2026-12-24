@@ -1086,6 +1086,21 @@ test('the daily budget: past it, a translation waits for tomorrow, and says so',
   await until(async () => (await read(id, FANNY, IT)).version.lang === 'it', 'the Italian version');
 });
 
+test('« My measures »: each account its own, as in the recipe until it chooses; the recipe itself never changes', async () => {
+  assert.equal((await ok('GET', '/session')).measures, 'recipe', 'signed out');
+  assert.equal((await ok('GET', '/session', null, ZOE)).measures, 'recipe');
+  const before = await read(R.pouding, FANNY);
+  assert.equal((await api('PUT', '/measures', { measures: 'cups' })).status, 401);
+  for (const measures of ['pints', null, ['cups'], 'constructor'])
+    assert.equal((await api('PUT', '/measures', { measures }, FANNY)).status, 400, String(measures));
+  assert.deepEqual(await ok('PUT', '/measures', { measures: 'cups' }, FANNY), { measures: 'cups' });
+  assert.deepEqual(await ok('PUT', '/measures', { measures: 'metric' }, FANNY), { measures: 'metric' });
+  assert.equal((await ok('GET', '/session', null, FANNY)).measures, 'metric');
+  assert.equal((await ok('GET', '/session', null, ZOE)).measures, 'recipe', 'someone else’s choice');
+  assert.deepEqual(await read(R.pouding, FANNY), before);
+  await ok('PUT', '/measures', { measures: 'recipe' }, FANNY);
+});
+
 test('« Translate all my recipes into … »: one’s own recipes, after what people are reading', async () => {
   assert.equal((await api('POST', '/translations/batch', { lang: 'es' })).status, 401);
   assert.equal((await api('POST', '/translations/batch', { lang: 'xx' }, JULES)).status, 400);

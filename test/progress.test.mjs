@@ -46,6 +46,7 @@ const {
   unsentProgress,
 } = await import('../src/ui/progress.ts');
 const { KEEP, cleanProgress, lastChange, mergeProgress, notAhead } = await import('../shared/progress.ts');
+const { MEASURES, ovenNotes, showIngredient } = await import('../shared/measures.ts');
 const { watchUnsaved } = await import('../src/ui/unsaved.ts');
 
 const recipe = (over = {}) => ({
@@ -395,4 +396,28 @@ test('each account its own ticks, and those made signed out apart', () => {
   assert.deepEqual([readProgress('r1').version, readProgress('r1').unsent], [7, true]);
   markSent('acc-b', 'r1', readProgress('r1'), 8);
   assert.deepEqual([readProgress('r1').version, readProgress('r1').unsent], [8, false]);
+});
+
+test('the reader’s measures lose no tick: a line is known by what the recipe says, not by what is shown', () => {
+  const r = recipe({
+    ingredients: [
+      { q: 125, u: 'g', t: 'farine' },
+      { q: 200, u: 'ml', t: 'lait' },
+      { q: 0.125, u: 'cup', t: 'sucre' },
+      { q: 2, t: 'œuf', p: 'œufs' },
+      { q: 2, q2: 3, u: 'clove', t: 'ail' },
+    ],
+    steps: ['Préchauffer le four à 180 °C.'],
+  });
+  const before = structuredClone(r);
+  keep(ticks([0, 1], [0]), r, 'fr');
+  for (const to of MEASURES) {
+    for (const m of r.ingredients) showIngredient(m, 1, 'fr', to);
+    ovenNotes(r.steps[0], to);
+    assert.deepEqual(shown(r, 'fr'), [[0, 1], [0], null], to);
+  }
+  assert.deepEqual(r, before, 'showing a recipe changes nothing in it');
+  // The hashes devices and accounts already hold, from before there were measures to choose.
+  const l = linesOf(r, 'fr');
+  assert.deepEqual([...l.ings, ...l.steps], ['1k25ndlomq8', '19g8ouqa5vo', '15rz4t3uiyr', '1iskcw4djbj', '7c2l7ftbcj', 'cw91ebj1tr']);
 });

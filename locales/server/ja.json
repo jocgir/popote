@@ -2,6 +2,7 @@
   "request.tooBig": "リクエストが大きすぎます。",
   "request.badJson": "リクエストを読み取れません（無効な JSON）。",
   "request.badLang": "この言語には対応していません。",
+  "request.badMeasures": "この計量単位は選べません。",
   "request.notFound": "このアドレスは存在しません。",
   "request.serverError": "エラーが発生しました。しばらくしてからもう一度お試しください。",
   "account.loginRequired": "続けるにはログインしてください。",

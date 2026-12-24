@@ -2,6 +2,7 @@
   "request.tooBig": "La solicitud es demasiado grande.",
   "request.badJson": "La solicitud no se puede leer (JSON no válido).",
   "request.badLang": "Este idioma no está disponible.",
+  "request.badMeasures": "Esa opción de medidas no está disponible.",
   "request.notFound": "Esta dirección no existe.",
   "request.serverError": "Se produjo un error. Inténtalo de nuevo en un momento.",
   "account.loginRequired": "Inicia sesión para continuar.",

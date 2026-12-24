@@ -911,6 +911,27 @@ a.chip {
   text-decoration: underline;
   cursor: pointer;
 }
+/* The measures shown (cups, metric…), over the ingredients; and the recipe's own beside a converted one. */
+.msr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.msr select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 4px 8px;
+}
+.written {
+  color: var(--soft);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
 /* « Ingredients » and « Clear the ticks »: under it where the servings fit beside them, else beside it on the line they
    leave free. Either way, no line of its own. */
 .ingh {
@@ -1438,6 +1459,7 @@ fieldset.share legend {
   .phth,
   details.danger,
   .srv .ib,
+  .msr,
   .untick,
   .ings input {
     display: none !important;

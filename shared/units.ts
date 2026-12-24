@@ -240,8 +240,8 @@ const READ_AS: Record<string, [string, number]> = {
 /** Units whose size in parentheses belongs to them (« 1 boîte (796 ml) »), not an equivalent amount. */
 const CONTAINERS = new Set(['can', 'bottle', 'package', 'packet']);
 /** What a unit measures, in ml or g; an ounce is a weight or a volume, which a line rarely says. */
-const VOLUME: Record<string, number> = { ml: 1, l: 1000, tsp: 5, tbsp: 15, cup: 250, oz: 30 };
-const WEIGHT: Record<string, number> = { g: 1, kg: 1000, lb: 454, oz: 28.35 };
+export const VOLUME: Record<string, number> = { ml: 1, l: 1000, tsp: 5, tbsp: 15, cup: 250, oz: 30 };
+export const WEIGHT: Record<string, number> = { g: 1, kg: 1000, lb: 454, oz: 28.35 };
 /**
  * Whether two measures are the same amount: in the same unit, exactly; in two units of volume or of weight, about (a
  * cup is 240 or 250 ml, ⅓ cup is written 75 or 80, ¼ tsp 1 ml). Null when they do not compare: a can and grams, cups and grams.
@@ -320,8 +320,14 @@ function linkTo(lang: Lang, name: string): string {
   return '';
 }
 
-/** A measured line written out in the recipe's language, its quantity multiplied by factor. */
-export function formatIngredient(m: Measure, factor: number, lang: Lang): string {
+/** An amount, or a range, in one unit; without a unit, only a number; without a number, only a unit. */
+export interface Amount {
+  q?: number;
+  q2?: number;
+  u?: string;
+}
+/** A measured line's amount multiplied by factor, in the unit it reads best in. */
+export function scaledAmount(m: Measure, factor: number): Amount {
   let f = Number.isFinite(factor) && factor > 0 ? factor : 1;
   // Too little to measure in cups or tablespoons: the next spoon down (⅛ tasse → 2 c. à soupe, ½ c. à soupe → 1 ½ c. à thé).
   let u = m.u;
@@ -329,20 +335,29 @@ export function formatIngredient(m: Measure, factor: number, lang: Lang): string
     f *= step[2];
     u = step[0];
   }
-  if (u !== m.u) m = { ...m, u };
-  const n = m.q !== undefined ? m.q * f : null,
-    top = m.q2 !== undefined && n !== null ? m.q2 * f : null;
-  const amount = n === null ? '' : amountText(n, lang, m.u) + (top !== null ? '–' + amountText(top, lang, m.u) : '');
-  const cat = category(lang, top ?? n ?? 1);
-  let measure = amount;
-  if (m.u && UNITS[m.u]) {
-    const form = formOf(UNITS[m.u][lang], cat);
-    measure = form.includes('#') ? form.replace('#', amount) : amount ? amount + (TIGHT.has(lang) ? '' : ' ') + form : form;
-  }
-  const name = m.u ? (m.t ? linkTo(lang, m.t) + m.t : '') : cat !== 'one' && m.p ? m.p : m.t;
-  if (!measure) return name;
-  if (!name) return measure;
-  return NAME_FIRST[lang] ? name + NAME_FIRST[lang] + measure : measure + ' ' + name;
+  const out: Amount = {};
+  if (m.q !== undefined) out.q = m.q * f;
+  if (m.q !== undefined && m.q2 !== undefined) out.q2 = m.q2 * f;
+  if (u) out.u = u;
+  return out;
+}
+/** An amount written with its unit (« 2 tasses », « 小さじ1 »), or its number alone. */
+export function writeAmount({ q, q2, u }: Amount, lang: Lang, forms: Forms | undefined = u ? UNITS[u]?.[lang] : undefined): string {
+  const amount = q === undefined ? '' : amountText(q, lang, u) + (q2 !== undefined ? '–' + amountText(q2, lang, u) : '');
+  if (!forms) return amount;
+  const form = formOf(forms, category(lang, q2 ?? q ?? 1));
+  return form.includes('#') ? form.replace('#', amount) : amount ? amount + (TIGHT.has(lang) ? '' : ' ') + form : form;
+}
+/** An ingredient's name beside its measure, linked and placed as the language wants. */
+export function writeLine(measure: string, name: string, lang: Lang, unit = true): string {
+  if (!measure || !name) return measure || name;
+  return NAME_FIRST[lang] ? name + NAME_FIRST[lang] + measure : measure + ' ' + (unit ? linkTo(lang, name) : '') + name;
+}
+/** A measured line written out in the recipe's language, its quantity multiplied by factor. */
+export function formatIngredient(m: Measure, factor: number, lang: Lang): string {
+  const a = scaledAmount(m, factor);
+  const name = !a.u && m.p && category(lang, a.q2 ?? a.q ?? 1) !== 'one' ? m.p : m.t;
+  return writeLine(writeAmount(a, lang), name, lang, !!a.u);
 }
 
 /** Every way a unit is written, lowercased, longest first: each language's forms and the usual abbreviations. */

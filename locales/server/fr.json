@@ -2,6 +2,7 @@
   "request.tooBig": "La requête est trop volumineuse.",
   "request.badJson": "La requête est illisible (JSON invalide).",
   "request.badLang": "Cette langue n'est pas offerte.",
+  "request.badMeasures": "Ce choix de mesures n'est pas offert.",
   "request.notFound": "Cette adresse n'existe pas.",
   "request.serverError": "Une erreur est survenue. Réessayez dans un instant.",
   "account.loginRequired": "Connectez-vous pour continuer.",

@@ -201,3 +201,13 @@ test('0012: only adds a table; one progress per recipe and account, gone with th
   db.exec("DELETE FROM recipes WHERE id='r1'");
   assert.equal(db.prepare('SELECT COUNT(*) n FROM cooking_progress').get()?.n, 0);
 });
+
+test('0013: only adds a table; one row of preferences per account', () => {
+  const sql = readFileSync(new URL(files.find(f => f.startsWith('0013'))!, DIR), 'utf8').replace(/--.*$/gm, '');
+  assert.deepEqual(sql.match(/\b(CREATE|ALTER|DROP|UPDATE|DELETE|INSERT)\b/g), ['CREATE'], 'the app already deployed is not affected');
+  const db = new DatabaseSync(':memory:');
+  for (const f of files) run(db, f);
+  const t = new Date().toISOString();
+  db.exec(`INSERT INTO preferences (account_id, measures, updated) VALUES ('a1','cups','${t}'), ('a2','metric','${t}')`);
+  assert.throws(() => db.exec(`INSERT INTO preferences (account_id, measures, updated) VALUES ('a1','metric','${t}')`), /UNIQUE/);
+});

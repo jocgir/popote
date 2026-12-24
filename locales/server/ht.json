@@ -2,6 +2,7 @@
   "request.tooBig": "Demann lan twò gwo.",
   "request.badJson": "Nou pa ka li demann lan (JSON pa valid).",
   "request.badLang": "Lang sa a pa disponib.",
+  "request.badMeasures": "Chwa mezi sa a pa disponib.",
   "request.notFound": "Adrès sa a pa egziste.",
   "request.serverError": "Te gen yon erè. Eseye ankò nan yon ti moman.",
   "account.loginRequired": "Konekte pou w kontinye.",
