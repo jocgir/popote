@@ -1,6 +1,7 @@
 // Importing recipes from the web.
 //   POST /api/import { url }: fetches a recipe page and reads its recipe (server/extract.ts), for the editor to show
 //     before anything is saved. The photo is fetched only when the recipe is saved (photoUrl).
+//     A page without a recipe that links to some says so (import.onlyLinks): the bulk import takes it.
 //     When one of my recipes has that source, or looks like it (server/similar.ts), the answer says which.
 //     Here as in /api/import/one, its categories are existing ones only: those the site's name, and those its title and
 //     ingredients call for (server/tags.ts).
@@ -74,7 +75,8 @@ async function fetchPage(req: Request, raw: unknown): Promise<{ url: string; htm
 export async function importRecipe(env: Env, req: Request, b: Body): Promise<Response> {
   const me = await needAccount(env, req);
   const { url, html } = await fetchPage(req, b.url);
-  const recipe = recipeFromHtml(html, url) || fail(422, 'import.noRecipe');
+  // No recipe, but links to some: the page goes on to the bulk import.
+  const recipe = recipeFromHtml(html, url) || fail(422, readArticle(html, url).links.length ? 'import.onlyLinks' : 'import.noRecipe');
   const known = (await knownSources(env, me.id, [url])).get(url);
   const similar = known ? { ...known, known: true as const } : await similarRecipe(env, me, recipe);
   const leads = recipe.fromText ? otherRecipes(html, url).length : 0;

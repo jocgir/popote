@@ -24,6 +24,7 @@
   "import.refused": "Ce site refuse de répondre à Popote (erreur {status}). Ouvrez la page dans votre navigateur, puis envoyez-la avec le signet « Envoyer à Popote ».",
   "import.gone": "Cette page n'existe plus sur le site.",
   "import.noRecipe": "Aucune recette n'a été trouvée dans cette page telle que le site la sert. Si votre navigateur en montre une, ouvrez-y la page, puis envoyez-la avec le signet « Envoyer à Popote ».",
+  "import.onlyLinks": "Cette page ne contient pas de recette, mais elle mène à des recettes.",
   "import.sentNoRecipe": "Aucune recette n'a été trouvée sur cette page. Vous pouvez la copier à la main.",
   "import.noLinks": "Aucun lien vers une recette n'a été trouvé sur cette page. Vous pouvez coller les adresses des recettes ou, si l'article charge sa liste pendant qu'on fait défiler, l'envoyer depuis votre navigateur avec le bouton de cette page.",
   "list.badFilter": "Ce filtre n'existe pas, ou il n'est pas à vous.",

@@ -24,6 +24,7 @@
   "import.refused": "Diese Website antwortet Pie nicht (Fehler {status}). Öffne die Seite in deinem Browser und sende sie mit dem Lesezeichen « An Pie senden ».",
   "import.gone": "Diese Seite gibt es auf der Website nicht mehr.",
   "import.noRecipe": "Auf dieser Seite, wie die Website sie liefert, wurde kein Rezept gefunden. Zeigt dein Browser eines, öffne die Seite dort und sende sie mit dem Lesezeichen « An Pie senden ».",
+  "import.onlyLinks": "Diese Seite enthält kein Rezept, führt aber zu Rezepten.",
   "import.sentNoRecipe": "Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand abschreiben.",
   "import.noLinks": "Auf dieser Seite wurden keine Links zu Rezepten gefunden. Du kannst die Adressen der Rezepte einfügen oder, wenn der Artikel seine Liste beim Scrollen lädt, ihn mit der Schaltfläche auf dieser Seite aus deinem Browser senden.",
   "list.badFilter": "Diesen Filter gibt es nicht, oder er gehört nicht dir.",

@@ -24,6 +24,7 @@
   "import.refused": "Questo sito rifiuta di rispondere a Pie (errore {status}). Apri la pagina nel tuo browser, poi inviala con il segnalibro « Invia a Pie ».",
   "import.gone": "Questa pagina non esiste più sul sito.",
   "import.noRecipe": "Nessuna ricetta trovata in questa pagina così come il sito la fornisce. Se il tuo browser ne mostra una, apri lì la pagina, poi inviala con il segnalibro « Invia a Pie ».",
+  "import.onlyLinks": "Questa pagina non contiene una ricetta, ma porta ad alcune ricette.",
   "import.sentNoRecipe": "Nessuna ricetta trovata in questa pagina. Puoi copiarla a mano.",
   "import.noLinks": "In questa pagina non è stato trovato alcun link a una ricetta. Puoi incollare gli indirizzi delle ricette oppure, se l'articolo carica l'elenco mentre scorri, inviarlo dal tuo browser con il pulsante di questa pagina.",
   "list.badFilter": "Questo filtro non esiste o non è tuo.",
