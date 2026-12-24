@@ -2,6 +2,7 @@
   "request.tooBig": "요청이 너무 커요.",
   "request.badJson": "요청을 읽을 수 없어요(잘못된 JSON).",
   "request.badLang": "지원하지 않는 언어예요.",
+  "request.badMeasures": "선택할 수 없는 계량 단위입니다.",
   "request.notFound": "존재하지 않는 주소예요.",
   "request.serverError": "오류가 발생했어요. 잠시 후 다시 시도해 주세요.",
   "account.loginRequired": "계속하려면 로그인하세요.",

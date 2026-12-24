@@ -4,7 +4,7 @@
 // group (a family) is a descaps group, and its active members read the recipes shared with it. An account belongs to
 // a group only through a confirmed address that is an active member's email (descaps-common's accountMembers).
 // Popote never changes the shared database's schema: descaps-common's migrations do, applied from Potluck.
-import type { MyGroup, SessionView } from '../shared/api.ts';
+import type { MeasuresChoice, MyGroup, SessionView } from '../shared/api.ts';
 import {
   accountGroupIds,
   accountMembers,
@@ -20,8 +20,9 @@ import {
   type Lang,
   type SessionAccount,
 } from 'descaps-common';
-import { json, fail, placeholders } from './util.ts';
+import { json, fail, now, placeholders } from './util.ts';
 import { IMAGE_BASE } from './auth.ts';
+import { isMeasures, type Measures } from '../shared/measures.ts';
 import { readingLangs } from './translate.ts';
 import type { Body, Env } from './types.ts';
 
@@ -98,6 +99,7 @@ export async function sessionView(env: Env, req: Request, lang: Lang): Promise<R
     image: null,
     groups: [],
     reading: [],
+    measures: 'recipe',
   };
   const a = await signedIn(env, req);
   if (!a || !env.PL) return json(out);
@@ -110,6 +112,7 @@ export async function sessionView(env: Env, req: Request, lang: Lang): Promise<R
   out.needsEmail = await needsEmail(env.PL, a.id);
   out.groups = await myGroups(env, a, lang);
   out.reading = await readingLangs(env, a.id);
+  out.measures = await measuresOf(env, a.id);
   const image = (await appImageIds(env.PL, [a.id], 'popote'))[a.id];
   out.image = image ? imageUrl(IMAGE_BASE, image) : null;
   const r = json(out);
@@ -123,4 +126,20 @@ export async function saveLang(env: Env, req: Request, b: Body): Promise<Respons
   if (!isLang(b.lang)) fail(400, 'request.badLang');
   if (env.PL) await setAccountLang(env.PL, a.id, b.lang);
   return json({ ok: true });
+}
+
+/** The measures an account wants to see recipes in; as written until it chooses. */
+async function measuresOf(env: Env, accountId: string): Promise<Measures> {
+  const r = await env.DB.prepare('SELECT measures FROM preferences WHERE account_id=?').bind(accountId).first<{ measures: string }>();
+  return isMeasures(r?.measures) ? r.measures : 'recipe';
+}
+/** PUT /api/measures { measures }: « My measures », on the account page. */
+export async function saveMeasures(env: Env, req: Request, b: Body): Promise<Response> {
+  const a = await needAccount(env, req);
+  if (!isMeasures(b.measures)) return fail(400, 'request.badMeasures');
+  await env.DB.prepare(`INSERT INTO preferences (account_id, measures, updated) VALUES (?,?,?)
+    ON CONFLICT (account_id) DO UPDATE SET measures=excluded.measures, updated=excluded.updated`)
+    .bind(a.id, b.measures, now())
+    .run();
+  return json({ measures: b.measures } satisfies MeasuresChoice);
 }

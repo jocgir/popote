@@ -2,11 +2,13 @@
 // may edit it;
 // the recipe it was adapted from and its variants. Cooking mode: big text, the screen kept awake, ingredients and
 // steps ticked off as they are done. The ticks and the servings chosen are kept on the device (src/ui/progress.ts), and
-// follow a signed-in person to their other devices (src/ui/sync.ts).
+// follow a signed-in person to their other devices (src/ui/sync.ts). The measures are the reader's (src/ui/measures.ts):
+// only what is shown changes, never the lines the ticks are kept by.
 import type { Created, Recipe, SessionView, ShareGroup, TranslationState } from '../../shared/api.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { scaleLine } from '../../shared/quantity.ts';
-import { formatIngredient, type Ingredient } from '../../shared/units.ts';
+import type { Ingredient } from '../../shared/units.ts';
+import { isMeasures, ovenNotes, showIngredient, type Measures } from '../../shared/measures.ts';
 import { LANGS, langOf, type Lang } from 'descaps-common';
 import { $, $$, app, esc, toast, duration, servingsText, base, share } from './dom.ts';
 import { api, ApiError } from './api.ts';
@@ -18,6 +20,7 @@ import { h, tx, lang } from './lang.ts';
 import { tagLabel } from './tags.ts';
 import { shareList, shareFields, wirePickers, pickerValue } from './share.ts';
 import { langName } from './translate.ts';
+import { keepOnDevice, measuresFor, measuresSwitch } from './measures.ts';
 import { openPhotos, photoHead } from './photoview.ts';
 import { onceRead, notRead } from './opened.ts';
 import { lastChange, mergeProgress, type Progress } from '../../shared/progress.ts';
@@ -144,8 +147,14 @@ function versionLine(r: Recipe, signedIn: boolean): string {
 }
 
 /** The ingredients, as a checklist; headings as such, a gap between groups, the sides of a choice framed together. */
-const ingredients = (lines: Ingredient[], factor: number, lang: Lang, ticked: Set<number>): string => {
+const ingredients = (lines: Ingredient[], factor: number, lang: Lang, ticked: Set<number>, to: Measures): string => {
   let n = 0;
+  const line = (it: IngredientItem & { kind: 'line' }): string => {
+    if (!it.measure || typeof it.measure === 'string') return esc(scaleLine(it.text, factor));
+    // In another measure, the one of the recipe stays beside it.
+    const { text, was } = showIngredient(it.measure, factor, lang, to);
+    return esc(text) + (was ? ` <small class="written">(${esc(was)})</small>` : '');
+  };
   const render = (items: IngredientItem[]): string =>
     items
       .map(it =>
@@ -157,13 +166,23 @@ const ingredients = (lines: Ingredient[], factor: number, lang: Lang, ticked: Se
               ? `<li class="choice"><ul>${it.options
                   .map((o, k) => (k ? `<li class="or">${esc(it.or[k - 1])}</li>` : '') + render(o))
                   .join('')}</ul></li>`
-              : `<li><label><input type="checkbox" data-ing="${n}"${ticked.has(n++) ? ' checked' : ''}> <span>${esc(it.measure && typeof it.measure !== 'string' ? formatIngredient(it.measure, factor, lang) : scaleLine(it.text, factor))}</span></label></li>`,
+              : `<li><label><input type="checkbox" data-ing="${n}"${ticked.has(n++) ? ' checked' : ''}> <span>${line(it)}</span></label></li>`,
       )
       .join('');
   return render(ingredientItems(lines));
 };
+/** A step, the oven's temperature added in the reader's scale. */
+const stepText = (l: string, to: Measures): string => {
+  let html = '',
+    from = 0;
+  for (const { at, text } of ovenNotes(l, to)) {
+    html += `${esc(l.slice(from, at))} <small class="written">${esc(text)}</small>`;
+    from = at;
+  }
+  return html + esc(l.slice(from));
+};
 /** The steps, numbered; a heading starts a new section and its own numbering. */
-const steps = (lines: string[], done: Set<number>): string => {
+const steps = (lines: string[], done: Set<number>, to: Measures): string => {
   let html = '',
     open = false,
     n = 0;
@@ -178,7 +197,7 @@ const steps = (lines: string[], done: Set<number>): string => {
       html += '<ol class="steps">';
       open = true;
     }
-    html += `<li data-step="${n}"${done.has(n++) ? ' class="done"' : ''} tabindex="0">${esc(l)}</li>`;
+    html += `<li data-step="${n}"${done.has(n++) ? ' class="done"' : ''} tabindex="0">${stepText(l, to)}</li>`;
   }
   return html + (open ? '</ol>' : '');
 };
@@ -221,7 +240,7 @@ const ticksOf = (r: Recipe, p: Progress | null = readProgress(r.id) ?? null): Ti
 };
 
 /** The recipe page's content, before it is wired: also drawn beside the page while swiping to it (src/ui/browse.ts). */
-function recipeMain(r: Recipe, session: SessionView | null, t: Ticks = ticksOf(r)): string {
+function recipeMain(r: Recipe, session: SessionView | null, t: Ticks = ticksOf(r), to: Measures = measuresFor(session)): string {
   const rlang = unitLang(r),
     servings = t.servings ?? r.servings,
     factor = r.servings && servings ? servings / r.servings : 1;
@@ -292,8 +311,9 @@ function recipeMain(r: Recipe, session: SessionView | null, t: Ticks = ticksOf(r
               : ''
         }</div>
         <p class="hint" id="scaled"${factor === 1 ? ' hidden' : ''}>${h('recipe.scaledHint')} <button type="button" class="relink" id="srvReset">${h('recipe.servingsReset', { n: r.servings || 0, count: servingsText(r.servings || 0) })}</button></p>
-        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, factor, rlang, t.ings)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
-      <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? steps(r.steps, t.steps) : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
+        ${measuresSwitch(to)}
+        ${r.ingredients.length ? `<ul class="ings" id="ings">${ingredients(r.ingredients, factor, rlang, t.ings, to)}</ul>` : `<p class="empty">${h('recipe.noIngredients')}</p>`}</section>
+      <section class="card how"><h2>${h('recipe.steps')}</h2>${r.steps.length ? `<div id="steps">${steps(r.steps, t.steps, to)}</div>` : `<p class="empty">${h('recipe.noSteps')}</p>`}</section>
     </div>
     ${r.notes ? `<section class="card mt"><h2>${h('recipe.notes')}</h2><p>${rich(r.notes)}</p></section>` : ''}
     <section class="card mt meta">
@@ -355,6 +375,8 @@ function showPlace(nav: HTMLElement, p: Place, whole: boolean): void {
 let reading: { id: string; progress: Progress } | null = null;
 let unwire: () => void = () => {},
   unwatch: () => void = () => {};
+/** The measures the page shows, chosen on it or the reader's own. */
+let measures: Measures = 'recipe';
 /** The recipe is still the one the address asks for. */
 const isHere = (id: string): boolean => new URLSearchParams(location.hash.slice(1)).get('r') === id;
 
@@ -401,6 +423,8 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   let servings = ticks.servings ?? r.servings;
   const rlang = unitLang(r),
     lines = linesOf(r, rlang);
+  // Drawn again in place, those chosen on the page stay; opened, the reader's own.
+  if (!again) measures = measuresFor(session);
   const factor = (): number => (r.servings && servings ? servings / r.servings : 1);
   unwire();
   unwatch();
@@ -408,7 +432,7 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     how,
     () => $('main.recipe', app),
     () => {
-      app.innerHTML = top(navLinks(session)) + recipeMain(r, session, ticks) + footer();
+      app.innerHTML = top(navLinks(session)) + recipeMain(r, session, ticks, measures) + footer();
       const photo = $<HTMLImageElement>('.hero-ph', app);
       // Loaded beforehand: painted with the rest of the page, not a moment later.
       if (photo && inPlace(how)) photo.decoding = 'sync';
@@ -490,7 +514,7 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   if (list) list.onchange = ticked;
   // Servings: the ingredients follow, ticks kept.
   const showServings = (): void => {
-    if (list) list.innerHTML = ingredients(r.ingredients, factor(), rlang, onPage().ings);
+    if (list) list.innerHTML = ingredients(r.ingredients, factor(), rlang, onPage().ings, measures);
     // The box is rewritten only when the change came from elsewhere, not under the fingers of someone typing in it.
     const box = $<HTMLInputElement>('#srv');
     if (!box) return;
@@ -576,17 +600,32 @@ export async function viewRecipe(id: string, version: string | null = null, agai
     li.classList.toggle('done');
     ticked();
   };
-  for (const li of $$<HTMLElement>('[data-step]')) {
-    li.onclick = e => {
-      if (!(e.target as Element).closest('a')) tick(li);
-    };
-    li.onkeydown = e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        tick(li);
-      }
-    };
-  }
+  const wireSteps = (): void => {
+    for (const li of $$<HTMLElement>('[data-step]', page)) {
+      li.onclick = e => {
+        if (!(e.target as Element).closest('a')) tick(li);
+      };
+      li.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          tick(li);
+        }
+      };
+    }
+  };
+  wireSteps();
+  // The measures: only what is written changes; the ticks and the servings stay, and nothing is saved.
+  const pick = $<HTMLSelectElement>('#measures', page);
+  pick.onchange = () => {
+    if (!isMeasures(pick.value)) return;
+    measures = pick.value;
+    keepOnDevice(session, measures);
+    const { ings, steps: done } = onPage();
+    if (list) list.innerHTML = ingredients(r.ingredients, factor(), rlang, ings, measures);
+    const method = $('#steps', page);
+    if (method) method.innerHTML = steps(r.steps, done, measures);
+    wireSteps();
+  };
   if (again) $('#cook').setAttribute('aria-pressed', String(document.body.classList.contains('cook')));
   $('#cook').onclick = () => cookMode(!document.body.classList.contains('cook'));
   $('#exit').onclick = () => cookMode(false);

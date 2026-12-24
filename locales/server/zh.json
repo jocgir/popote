@@ -2,6 +2,7 @@
   "request.tooBig": "请求内容太大。",
   "request.badJson": "无法读取请求（JSON 无效）。",
   "request.badLang": "暂不支持这种语言。",
+  "request.badMeasures": "不提供这种计量单位。",
   "request.notFound": "这个地址不存在。",
   "request.serverError": "出了点问题，请稍后再试。",
   "account.loginRequired": "请先登录再继续。",

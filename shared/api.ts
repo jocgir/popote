@@ -1,6 +1,7 @@
 // The API's response and request types, shared by the server (which produces them) and the page (which reads them).
 
 import type { Lang } from 'descaps-common';
+import type { Measures } from './measures.ts';
 import type { Progress } from './progress.ts';
 import type { Ingredient } from './units.ts';
 export interface Ok {
@@ -45,6 +46,8 @@ export interface SessionView {
   groups: MyGroup[];
   /** The languages the account reads besides the page's (« My reading languages »): a recipe in none of them offers translation. */
   reading: Lang[];
+  /** The measures the account wants recipes shown in; « recipe » (as written) signed out. */
+  measures: Measures;
 }
 
 /** Whom a recipe is shared with, or who may edit it: a whole group, a family of a group, or a person of a group. */
@@ -437,6 +440,10 @@ export interface TranslateRequest {
 /** POST /api/translations/batch: all my recipes into a language. */
 export interface BatchResult {
   queued: number;
+}
+/** PUT /api/measures: « My measures » */
+export interface MeasuresChoice {
+  measures: Measures;
 }
 /** GET and PUT /api/reading-langs */
 export interface ReadingLangs {

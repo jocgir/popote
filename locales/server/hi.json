@@ -2,6 +2,7 @@
   "request.tooBig": "अनुरोध बहुत बड़ा है।",
   "request.badJson": "अनुरोध पढ़ा नहीं जा सका (अमान्य JSON)।",
   "request.badLang": "यह भाषा उपलब्ध नहीं है।",
+  "request.badMeasures": "माप का यह विकल्प उपलब्ध नहीं है।",
   "request.notFound": "यह पता मौजूद नहीं है।",
   "request.serverError": "कुछ गड़बड़ हो गई। थोड़ी देर में फिर कोशिश करें।",
   "account.loginRequired": "आगे बढ़ने के लिए लॉग इन करें।",

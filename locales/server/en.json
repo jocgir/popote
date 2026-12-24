@@ -2,6 +2,7 @@
   "request.tooBig": "The request is too large.",
   "request.badJson": "The request cannot be read (invalid JSON).",
   "request.badLang": "This language is not offered.",
+  "request.badMeasures": "This choice of measures is not offered.",
   "request.notFound": "This address does not exist.",
   "request.serverError": "Something went wrong. Try again in a moment.",
   "account.loginRequired": "Log in to continue.",

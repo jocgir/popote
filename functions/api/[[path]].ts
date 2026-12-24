@@ -12,7 +12,7 @@ import { json, fail, HttpError } from '../../server/util.ts';
 import { pickLang, Refusal } from 'descaps-common';
 import { t } from '../../server/i18n.ts';
 import type { ErrorResponse } from '../../shared/api.ts';
-import { sessionView, saveLang, needAccount } from '../../server/account.ts';
+import { sessionView, saveLang, saveMeasures, needAccount } from '../../server/account.ts';
 import { authRoute, accountRoute, manageRoute } from '../../server/auth.ts';
 import { shareOptions } from '../../server/sharing.ts';
 import { homeView, listView } from '../../server/lists.ts';
@@ -105,6 +105,7 @@ on('GET', '/translations/waiting', (env, req, b, p, lang, ctx) => waitingTransla
 on('POST', '/translations/retry', (env, req, b, p, lang, ctx) => retryTranslations(env, req, b, lang, ctx));
 on('GET', '/reading-langs', (env, req) => getReadingLangs(env, req));
 on('PUT', '/reading-langs', (env, req, b) => putReadingLangs(env, req, b));
+on('PUT', '/measures', (env, req, b) => saveMeasures(env, req, b));
 
 /** A JSON body: a recipe with long steps stays well under this. */
 const MAX_JSON = 200_000;
