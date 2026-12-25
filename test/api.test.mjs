@@ -2647,8 +2647,14 @@ test("the cooking progress: on all the devices of an account, and nobody else's"
   assert.deepEqual((await put(0, p([1]))).body.progress, p([0, 1]), 'a device that knew of none');
   assert.deepEqual((await get()).body.progress, p([0, 1]));
 
+  // How many times a recipe without servings is made: in the same row, no column of its own.
+  const twice = p([0, 1], { factor: 2, servingsAt: at });
+  assert.ok((await put(second.version, twice)).body.version);
+  assert.deepEqual((await get()).body.progress, twice);
+  const back = (await put((await get()).body.version, p([0, 1]))).body;
+
   // A date far in the future is brought back.
-  const ahead = (await put(second.version, p([], { ings: [[0, 'abc0', at + 9e9, 1]] }))).body;
+  const ahead = (await put(back.version, p([], { ings: [[0, 'abc0', at + 9e9, 1]] }))).body;
   assert.ok((await get()).body.progress.ings[0][2] <= ahead.now);
 
   // Not a progress.

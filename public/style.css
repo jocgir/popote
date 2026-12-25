@@ -911,26 +911,66 @@ a.chip {
   text-decoration: underline;
   cursor: pointer;
 }
-/* The measures shown (cups, metric…), over the ingredients; and the recipe's own beside a converted one. */
-.msr {
+/* Over the ingredients, on one line: how many times the recipe is made, and the measures shown. */
+.tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-top: 8px;
-  color: var(--soft);
-  font-size: 14px;
 }
-.msr select {
+.fct {
+  display: flex;
+  flex: none;
+  background: var(--tint);
+  border-radius: 10px;
+}
+.fct button {
+  font: inherit;
+  font-weight: 700;
+  min-width: 40px;
+  height: 38px;
+  padding: 0 6px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.fct button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--acc);
+}
+/* Two narrow columns: the measures keep enough room to be read. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .tools {
+    gap: 6px;
+  }
+  .fct button {
+    min-width: 34px;
+    padding: 0 4px;
+  }
+}
+.tools .msr {
+  flex: 0 1 auto;
   width: auto;
   min-width: 0;
-  max-width: 100%;
   min-height: 38px;
   padding: 4px 8px;
+  color: var(--soft);
+  font-size: 14px;
+  text-overflow: ellipsis;
 }
+/* The recipe's own measure beside a converted one; what a step's quantity becomes. */
 .written {
   color: var(--soft);
   font-size: 0.85em;
   white-space: nowrap;
+}
+/* A part of an egg, under its line. */
+.egg {
+  display: block;
+  color: var(--soft);
+  font-size: 0.85em;
 }
 /* « Ingredients » and « Clear the ticks »: under it where the servings fit beside them, else beside it on the line they
    leave free. Either way, no line of its own. */
@@ -1459,7 +1499,7 @@ fieldset.share legend {
   .phth,
   details.danger,
   .srv .ib,
-  .msr,
+  .tools,
   .untick,
   .ings input {
     display: none !important;

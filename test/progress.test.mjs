@@ -146,6 +146,39 @@ test('other servings keep the ticks, and are kept without any', () => {
   assert.deepEqual(shown(), [[], [], 6]);
 });
 
+test('a recipe without servings: how many times it is made is kept, in another language too, and « clear » leaves it', () => {
+  const times = (r, lang) => ticksOn(readProgress('r1') ?? null, linesOf(r, lang)).factor;
+  keep({ ...ticks([0]), factor: 2 });
+  assert.deepEqual([shown(), times(recipe(), 'en')], [[[0], [], null], 2]);
+  assert.equal(times(recipe(french), 'fr'), 2);
+  saveProgress('r1', progressOf(linesOf(recipe(), 'en'), { ...ticks([]), factor: 2 }, readProgress('r1'), true));
+  assert.deepEqual([shown(), times(recipe(), 'en')], [none, 2]);
+  keep({ ...ticks([]), factor: 0.5 });
+  assert.equal(times(recipe(), 'en'), 0.5, 'without any tick');
+  // Kept before there was one: once.
+  keep(ticks([0], [], 6));
+  assert.ok(!('factor' in JSON.parse(store.get(KEY)).r1));
+  assert.deepEqual([shown(), times(recipe(), 'en')], [[[0], [], 6], null]);
+});
+
+test('the factor merged: the latest choice wins, and an older app that dropped it does not undo it', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const l = linesOf(recipe(), 'en');
+  const both = (a, b) => {
+    assert.deepEqual(mergeProgress(l, a, b), mergeProgress(l, b, a), 'in either order');
+    return mergeProgress(l, a, b).factor;
+  };
+  const twice = progressOf(l, { ...ticks([]), factor: 2 });
+  assert.equal(twice.servingsAt, 1000);
+  t.mock.timers.tick(10);
+  // Ticked on the older app: the same date for the choice, without the factor.
+  const { factor: _, ...old } = progressOf(l, { ...ticks([0]), factor: 2 }, twice);
+  assert.equal(both(twice, old), 2);
+  const once = progressOf(l, ticks([]), twice);
+  assert.equal(once.servingsAt, 1010);
+  assert.equal(both(twice, once), undefined, 'back to once is a choice too');
+});
+
 test('cleared: they stay cleared', () => {
   keep(ticks([0], [1]));
   saveProgress('r1', progressOf(linesOf(recipe(), 'en'), ticks([]), readProgress('r1'), true));
@@ -260,6 +293,8 @@ test('what the server accepts: a progress and nothing else', () => {
   const p = progressOf(linesOf(recipe(), 'en'), ticks([0, 2], [1], 2.5)),
     now = Date.now();
   assert.deepEqual(cleanProgress(JSON.parse(JSON.stringify({ ...p, title: 'Bread', at: 3 })), now), p);
+  const doubled = { ...p, servings: null, factor: 2 };
+  assert.deepEqual(cleanProgress(JSON.parse(JSON.stringify(doubled)), now), doubled);
   const mark = p.ings[0];
   for (const bad of [
     null,
@@ -279,6 +314,10 @@ test('what the server accepts: a progress and nothing else', () => {
     { ...p, steps: [null] },
     { ...p, servings: -1 },
     { ...p, servings: 1e9 },
+    { ...p, factor: 0 },
+    { ...p, factor: '2' },
+    { ...p, factor: null },
+    { ...p, factor: 1e6 },
     { ...p, servingsAt: 'x' },
     { ...p, cleared: undefined },
   ])

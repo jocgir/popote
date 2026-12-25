@@ -30,10 +30,11 @@ const FRACTIONS: [number, string][] = [
   [3 / 4, '¾'],
   [7 / 8, '⅞'],
 ];
-const U = Object.keys(UNICODE).join('');
+/** The fractions written as one character. */
+export const U = Object.keys(UNICODE).join('');
 
 // One amount: « 2 1/2 », « 2½ », « ½ », « 1/2 », « 1,5 », « 1.5 », « 3 ».
-const AMOUNT = `(?:\\d+\\s*[${U}]|\\d+\\s+\\d+\\s*/\\s*\\d+|\\d+\\s*/\\s*\\d+|[${U}]|\\d+(?:[.,]\\d+)?)`;
+export const AMOUNT = `(?:\\d+\\s*[${U}]|\\d+\\s+\\d+\\s*/\\s*\\d+|\\d+\\s*/\\s*\\d+|[${U}]|\\d+(?:[.,]\\d+)?)`;
 // A leading amount or range (« 2-3 », « 2 à 3 », « 2 to 3 »), then the rest of the line.
 const LEAD = new RegExp(`^(\\s*)(${AMOUNT})(?:(\\s*(?:-|–|—|à|a|to|bis|〜|~)\\s*)(${AMOUNT}))?(?=$|[^\\d/.,])`, 'i');
 

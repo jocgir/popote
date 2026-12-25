@@ -4,15 +4,17 @@
 // No text of the recipe is kept in clear: a line is known by its place and a short hash.
 import type { Lang } from 'descaps-common';
 import type { Recipe } from '../../shared/api.ts';
-import { KEEP, lastChange, placed, type Lines, type Mark, type Progress } from '../../shared/progress.ts';
+import { KEEP, isFactor, lastChange, placed, type Lines, type Mark, type Progress } from '../../shared/progress.ts';
 import { headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
 import { formatIngredient } from '../../shared/units.ts';
 
-/** What shows on the page: the numbers of the lines ticked (data-ing, data-step), and the servings if not the recipe's. */
+/** What shows on the page: the numbers of the lines ticked (data-ing, data-step), and the servings if not the recipe's;
+ * for a recipe without servings, how many times it is made, if not once. */
 export interface Ticks {
   ings: Set<number>;
   steps: Set<number>;
   servings: number | null;
+  factor?: number | null;
 }
 /** Where it stands with the server. */
 export interface Sent {
@@ -92,7 +94,9 @@ export function progressOf(l: Lines, t: Ticks, before: Progress | null = null, c
     ings: marks(l.ings, t.ings, was.ings),
     steps: marks(l.steps, t.steps, was.steps),
     servings: t.servings,
-    servingsAt: t.servings === (before?.servings ?? null) ? (before?.servingsAt ?? null) : now,
+    ...(t.factor ? { factor: t.factor } : {}),
+    servingsAt:
+      t.servings === (before?.servings ?? null) && (t.factor ?? null) === (before?.factor ?? null) ? (before?.servingsAt ?? null) : now,
     cleared: clear ? now : (before?.cleared ?? null),
   };
 }
@@ -101,7 +105,7 @@ export function progressOf(l: Lines, t: Ticks, before: Progress | null = null, c
 export function ticksOn(p: Progress | null, l: Lines): Ticks {
   const { ings, steps } = placed(p, l);
   const on = (marks: Map<number, Mark>): Set<number> => new Set([...marks].filter(([, m]) => m[3]).map(([n]) => n));
-  return { ings: on(ings), steps: on(steps), servings: p?.servings ?? null };
+  return { ings: on(ings), steps: on(steps), servings: p?.servings ?? null, factor: p?.factor ?? null };
 }
 
 const isMarks = (x: unknown): boolean =>
@@ -116,7 +120,8 @@ function isKept(x: unknown): x is Kept {
     Array.isArray(k.size) &&
     isMarks(k.ings) &&
     isMarks(k.steps) &&
-    (k.servings === null || (k.servings > 0 && k.servings <= 1000))
+    (k.servings === null || (k.servings > 0 && k.servings <= 1000)) &&
+    (k.factor === undefined || isFactor(k.factor))
   );
 }
 /** Everything kept under a key that is still good; the rest is dropped. Throws when storage is refused. */
@@ -234,13 +239,14 @@ export function unsentProgress(): [string, Progress & Sent][] {
 export const sameProgress = (a: Progress, b: Progress): boolean => bare(a) === bare(b);
 const bare = (p: Progress): string => JSON.stringify(progressAlone(p));
 /** A recipe's progress without what only this device needs, for the server. */
-export const progressAlone = ({ lang, rev, size, ings, steps, servings, servingsAt, cleared }: Progress): Progress => ({
+export const progressAlone = ({ lang, rev, size, ings, steps, servings, factor, servingsAt, cleared }: Progress): Progress => ({
   lang,
   rev,
   size,
   ings,
   steps,
   servings,
+  ...(factor ? { factor } : {}),
   servingsAt,
   cleared,
 });

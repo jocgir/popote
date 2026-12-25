@@ -560,8 +560,8 @@ function unitsOf(lang: Lang): { units: Map<string, string>; re: RegExp } {
   }
   return u;
 }
-/** The unit a text starts with, how many of it one of what is written makes (1 cl: 10 ml), and what follows. */
-function unitAt(text: string, q: number, lang: Lang): { u: string; by: number; rest: string } | null {
+/** The unit a text starts with, how many of it one of what is written makes (1 cl: 10 ml), what follows, and where the unit ends. */
+export function unitAt(text: string, q: number, lang: Lang): { u: string; by: number; rest: string; end: number } | null {
   const { units, re } = unitsOf(lang);
   const m = text.match(re);
   let id = m && units.get(m[1].toLocaleLowerCase());
@@ -570,7 +570,7 @@ function unitAt(text: string, q: number, lang: Lang): { u: string; by: number; r
   // « 1 cc de sel » is a spoon (cuillère à café), « 250 cc de lait » is in cubic centimetres.
   if (lang === 'fr' && q >= 5 && /^cc$/i.test(m[1])) id = 'ml';
   const [u, by] = READ_AS[id] ?? [id, 1];
-  return { u, by, rest: text.slice(m[0].length).trim().replace(SPOON_AGAIN, '') };
+  return { u, by, rest: text.slice(m[0].length).trim().replace(SPOON_AGAIN, ''), end: m[1].length };
 }
 const times = (q: number, by: number): number => Math.round(q * by * 1e4) / 1e4;
 
