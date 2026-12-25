@@ -29,11 +29,11 @@ export function keepOnDevice(s: SessionView | null, to: Measures): void {
   }
 }
 
-/** The quick switch, over the ingredients. */
+/** The quick switch, over the ingredients, beside « ½ · 1× · 2× · 3× »: named in its list, and by its title, to stay short. */
 export const measuresSwitch = (now: Measures): string =>
-  `<label class="msr"><span>${h('measures.label')}</span> <select id="measures">${MEASURES.map(
+  `<select id="measures" class="msr" aria-label="${h('measures.label')}" title="${h('measures.label')}"><optgroup label="${h('measures.label')}">${MEASURES.map(
     m => `<option value="${m}"${m === now ? ' selected' : ''}>${h(`measures.${m}`)}</option>`,
-  ).join('')}</select></label>`;
+  ).join('')}</optgroup></select>`;
 
 /** « My measures », under the account page: saved as soon as one is chosen. */
 export function measuresSection(el: HTMLElement, now: Measures): void {

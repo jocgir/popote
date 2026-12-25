@@ -95,7 +95,8 @@ export function syncProgress(page: Page, sent: Sent, wait = 0): Sync {
         all = mergeProgress(page.lines, notAhead(page.progress(), a.now), theirs);
       version = a.version;
       last = Math.max(last, Date.now() - Math.max(0, a.now - lastChange(theirs)));
-      unsent = unsent && !sameProgress(all, mergeProgress(page.lines, theirs));
+      // An older app on the other device dropped the factor: it is given back to the server.
+      unsent = (unsent && !sameProgress(all, mergeProgress(page.lines, theirs))) || all.factor !== theirs.factor;
       page.show(all);
       saveProgress(page.id, page.progress(), { version, unsent }, last);
       return;

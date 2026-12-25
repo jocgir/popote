@@ -53,7 +53,9 @@ globalThis.fetch = async (url, { method, body, headers }) => {
 /** The other device: changes what the server has. */
 const other = (ings, { clear = false, id = 'r1', servings = null } = {}) => {
   const row = rows.get(id);
-  const p = progressOf(lines, { ings: new Set(ings), steps: new Set(), servings }, row?.p ?? null, clear);
+  const p = progressOf(lines, { ings: new Set(ings), steps: new Set(), servings, factor: row?.p.factor }, row?.p ?? null, clear);
+  // As the app before it knew of the factor: dropped, its date kept.
+  delete p.factor;
   rows.set(id, { version: Math.max(Date.now(), (row?.version ?? 0) + 1), p });
 };
 const atServer = (id = 'r1') => (rows.has(id) ? [...ticksOn(rows.get(id).p, lines).ings] : null);
@@ -66,6 +68,7 @@ const open = (id = 'r1', wait) => {
   const p = {
     shows: () => [...ticksOn(progress, lines).ings],
     servings: () => progress.servings,
+    progress: () => progress,
     tick: (ings, clear = false, servings = progress.servings) => {
       progress = progressOf(lines, { ings: new Set(ings), steps: new Set(), servings }, progress, clear);
       sync.changed();
@@ -297,4 +300,22 @@ test('left in the middle of a request: what was ticked since still goes', async 
   await pass(100);
   assert.deepEqual(atServer(), [0, 1]);
   assert.equal(readProgress('r1').unsent, false);
+});
+
+test('how many times a recipe without servings is made follows too, and an older app does not take it away', async () => {
+  const twice = progressOf(lines, { ings: new Set(), steps: new Set(), servings: null, factor: 2 });
+  rows.set('r1', { version: Date.now(), p: twice });
+  open();
+  await pass(100);
+  assert.equal(page.progress().factor, 2);
+  // Ticked on a device whose app does not know of it.
+  await pass(1000);
+  other([1]);
+  assert.equal(rows.get('r1').p.factor, undefined);
+  await pass(LOOK + GAP + SOON);
+  assert.deepEqual([page.shows(), page.progress().factor], [[1], 2]);
+  assert.deepEqual([atServer(), rows.get('r1').p.factor], [[1], 2], 'given back to the server');
+  asked();
+  await pass(LOOK * 2);
+  assert.ok(!asked().includes('PUT'), 'once');
 });

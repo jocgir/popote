@@ -115,17 +115,16 @@ export interface Shown {
 /** In France, a teaspoon is a coffee spoon. */
 const COFFEE_SPOON = 'c. à café';
 
-/** A measured line multiplied by factor, in the reader's measures. */
-export function showIngredient(m: Measure, factor: number, lang: Lang, to: Measures): Shown {
-  const plain = { text: formatIngredient(m, factor, lang) };
+/** The amount of a line with a unit, multiplied by factor, in the reader's measures; null when it stays in the recipe's. */
+function convert(m: Measure, factor: number, lang: Lang, to: Measures): Shown | null {
   const a = scaledAmount(m, factor),
     { q, q2, u } = a;
-  if (to === 'recipe' || q === undefined || !u) return plain;
-  if (u === 'tsp' && to === 'metric' && lang === 'fr') return { text: writeLine(writeAmount(a, lang, COFFEE_SPOON), m.t, lang) };
-  if (u === 'tsp' || u === 'tbsp' || (u === 'cup' && to === 'cups') || (!VOLUME[u] && !WEIGHT[u])) return plain;
+  if (to === 'recipe' || q === undefined || !u) return null;
+  if (u === 'tsp' && to === 'metric' && lang === 'fr') return { text: writeAmount(a, lang, COFFEE_SPOON) };
+  if (u === 'tsp' || u === 'tbsp' || (u === 'cup' && to === 'cups') || (!VOLUME[u] && !WEIGHT[u])) return null;
   const food = foodOf(m.t, lang);
   const oz = u === 'oz' ? ounce(m, food) : null;
-  if (u === 'oz' && !oz) return plain;
+  if (u === 'oz' && !oz) return null;
   const weight = oz ? oz === 'weight' : !!WEIGHT[u],
     size = weight ? WEIGHT[u] : VOLUME[u];
   const [low, top] = [q * size, q2 === undefined ? undefined : q2 * size];
@@ -145,10 +144,18 @@ export function showIngredient(m: Measure, factor: number, lang: Lang, to: Measu
     out = [metric(...by(food.g / CUP), false)];
     about = true;
   } else if (u === 'cup' || u === 'oz') out = [metric(low, top, true)];
-  if (!out) return plain;
-  const measure = (about ? '≈ ' : '') + out.map(x => writeAmount(x, lang)).join(' + ');
-  return { text: writeLine(measure, m.t, lang), was: writeAmount(a, lang), ...(about ? { about } : {}) };
+  if (!out) return null;
+  const text = (about ? '≈ ' : '') + out.map(x => writeAmount(x, lang)).join(' + ');
+  return { text, was: writeAmount(a, lang), ...(about ? { about } : {}) };
 }
+/** A measured line multiplied by factor, in the reader's measures. */
+export function showIngredient(m: Measure, factor: number, lang: Lang, to: Measures): Shown {
+  const shown = convert(m, factor, lang, to);
+  return shown ? { ...shown, text: writeLine(shown.text, m.t, lang) } : { text: formatIngredient(m, factor, lang) };
+}
+/** The same, its amount alone: what the line of the ingredient says, without its name. */
+export const showAmount = (m: Measure, factor: number, lang: Lang, to: Measures): string =>
+  convert(m, factor, lang, to)?.text ?? writeAmount(scaledAmount(m, factor), lang);
 
 // ---- The oven ----
 
@@ -206,8 +213,14 @@ function dial(exact: number, from: number, to: Scale, precise: boolean): number 
 /** A text without a scale after its degrees: °C up to 190, °F from 300 on; between the two, it cannot be told. */
 const guessed = (h: Heat): Scale | null => h.scale ?? (h.low <= 190 ? 'C' : h.low >= 300 ? 'F' : null);
 
+/** What a step gets beside what it says, and after which character; `inside`, in a parenthesis it already has. */
+export interface Note {
+  at: number;
+  text: string;
+  inside?: true;
+}
 /** What to add in a step, and after which character: « (350 °F) » after « 180 °C ». Nothing it already says. */
-export function ovenNotes(text: string, to: Measures): { at: number; text: string }[] {
+export function ovenNotes(text: string, to: Measures): Note[] {
   if (to === 'recipe') return [];
   const want: Scale = to === 'cups' ? 'F' : 'C';
   const all = heats(text),
@@ -215,7 +228,7 @@ export function ovenNotes(text: string, to: Measures): { at: number; text: strin
   // Given already, in the scale wanted (or without one): never written twice.
   const given = all.filter(h => !h.mark && (h.scale ?? want) === want).flatMap(h => [h.low, h.top ?? h.low]);
   const slack = want === 'F' ? 16 : 9;
-  const notes: { at: number; text: string }[] = [];
+  const notes: Note[] = [];
   for (const h of all) {
     const scale = guessed(h);
     // « th 6 (180 °C) »: the degrees are written, they are what is converted.

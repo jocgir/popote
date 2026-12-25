@@ -17,8 +17,10 @@ export interface Progress {
   size: [number, number];
   ings: Mark[];
   steps: Mark[];
-  /** The servings chosen, null for the recipe's own; and when that last changed. */
+  /** The servings chosen, null for the recipe's own; and when that (or the factor) last changed. */
   servings: number | null;
+  /** A recipe without servings: how many times it is made (½, 2, 3), absent for once. An older app drops it, and keeps its date. */
+  factor?: number;
   servingsAt: number | null;
   /** When the ticks were last cleared: the marks are all later. */
   cleared: number | null;
@@ -66,7 +68,9 @@ export function mergeProgress(l: Lines, a: Progress | null, b: Progress | null =
       return m && m[2] > cleared ? [[n, id, m[2], m[3]]] : [];
     });
   const at = (p: Progress | null): number => p?.servingsAt ?? 0;
-  const s = at(a) !== at(b) ? (at(a) > at(b) ? a : b) : (a?.servings ?? 0) >= (b?.servings ?? 0) ? a : b;
+  // The same date with and without a factor: an older app dropped it.
+  const more = (a?.servings ?? 0) - (b?.servings ?? 0) || (a?.factor ?? 0) - (b?.factor ?? 0);
+  const s = at(a) !== at(b) ? (at(a) > at(b) ? a : b) : more >= 0 ? a : b;
   return {
     lang: l.lang,
     rev: l.rev,
@@ -74,6 +78,7 @@ export function mergeProgress(l: Lines, a: Progress | null, b: Progress | null =
     ings: marks(l.ings, x.ings, y.ings),
     steps: marks(l.steps, x.steps, y.steps),
     servings: s?.servings ?? null,
+    ...(s?.factor ? { factor: s.factor } : {}),
     servingsAt: s?.servingsAt ?? null,
     cleared: cleared || null,
   };
@@ -98,6 +103,9 @@ export function notAhead(p: Progress, now: number): Progress {
   };
 }
 
+/** How many times a recipe may be made at once, at most. */
+const MOST = 10;
+export const isFactor = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= MOST;
 const isTime = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
 /**
  * What a device sent, checked and rebuilt field by field, so that nothing else is ever kept: null when it is not a
@@ -127,8 +135,22 @@ export function cleanProgress(raw: unknown, now: number): Progress | null {
   const ings = marks(p.ings, ni),
     steps = marks(p.steps, ns);
   if (!ings || !steps) return null;
-  const { servings, servingsAt, cleared } = p;
+  const { servings, servingsAt, cleared, factor } = p;
   if (servings !== null && !(typeof servings === 'number' && servings > 0 && servings <= LIMITS.servings)) return null;
+  if (factor !== undefined && !isFactor(factor)) return null;
   if ((servingsAt !== null && !isTime(servingsAt)) || (cleared !== null && !isTime(cleared))) return null;
-  return notAhead({ lang: p.lang, rev: p.rev as string | null, size: [ni, ns], ings, steps, servings, servingsAt, cleared }, now);
+  return notAhead(
+    {
+      lang: p.lang,
+      rev: p.rev as string | null,
+      size: [ni, ns],
+      ings,
+      steps,
+      servings,
+      ...(factor ? { factor } : {}),
+      servingsAt,
+      cleared,
+    },
+    now,
+  );
 }

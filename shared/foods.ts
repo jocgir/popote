@@ -293,6 +293,8 @@ const NEUTRAL =
 const CHANGES =
   'cuit cuite cooked puree sec seche sechee dried dry poudre powder powdered rape rapee grated shredded hache hachee chopped tranche tranchee emince eminces sliced moulu moulue ground concasse concassee crushed fouette fouettee whipped egoutte egouttee drained emiette emiettee crumbled liquide effile effilee entier entiere whole caramelise glace glacee conserve canned vegetal vegan gluten lactose';
 
+/** A word in lowercase without accents, the same in the singular and the plural. */
+export const stem = (w: string): string => (w.length > 3 ? w.replace(/ies$/, 'y').replace(/([^s])[sx]$/, '$1') : w).replace(/ee$/, 'e');
 /** A text's words: lowercase, no accents, « œ » as oe, the same in the singular and the plural. */
 const words = (s: string): string[] =>
   s
@@ -302,11 +304,13 @@ const words = (s: string): string[] =>
     .replace(/œ/g, 'oe')
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
-    .map(w => (w.length > 3 ? w.replace(/ies$/, 'y').replace(/([^s])[sx]$/, '$1') : w).replace(/ee$/, 'e'));
+    .map(stem);
 const setOf = (s = ''): Set<string> => new Set(words(s));
 const links = setOf(LINKS),
   neutral = setOf(NEUTRAL),
   changes = setOf(CHANGES);
+/** A word (see stem) that does not make it another food: « fondu », « fresh ». */
+export const isNeutral = (w: string): boolean => neutral.has(w);
 
 interface Name {
   food: Food;
