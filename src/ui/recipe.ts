@@ -88,7 +88,7 @@ async function shareDialog(r: Recipe, from: HTMLButtonElement): Promise<void> {
       });
       d.close();
       toast(tx('recipe.shareSaved'));
-      redraw();
+      void redraw();
     } catch (err) {
       d.querySelector('.err')!.textContent = (err as Error).message;
       save.disabled = false;

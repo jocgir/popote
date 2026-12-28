@@ -2,7 +2,7 @@
 // The accounts are descaps.ca's shared accounts: Popote serves sign-up and sign-in itself (#signin, signin.ts) and the
 // account page (#account, account.ts). The session cookie is for the whole domain, so a sign-in in another app of
 // descaps.ca is valid here too.
-import { accountMenu } from 'descaps-common/ui/account-menu';
+import type { HeaderEndOptions } from 'descaps-common/ui/header-end';
 import { signOut } from 'descaps-common/ui/signin';
 import type { SessionView } from '../../shared/api.ts';
 import { api } from './api.ts';
@@ -78,11 +78,10 @@ app.addEventListener('click', e => {
 
 /** The account's menu, last in the top bar (descaps-common/ui/account-menu, the same in every app): My account,
  *  « Waiting translations », « Review categories », « Check the sources », « Manage the group » for each group it manages (its other groups
- *  get no link), Sign out. Nothing signed out. */
-export function accountSlot(): string {
-  if (!session?.signedIn) return '';
-  return accountMenu({
-    lang: lang(),
+ *  get no link), Sign out. Null signed out: the language menu takes its place. */
+export function accountOptions(): HeaderEndOptions['account'] {
+  if (!session?.signedIn) return null;
+  return {
     image: session.image,
     email: session.email,
     account: { href: '#account', current: /^#account\b/.test(location.hash) },
@@ -94,10 +93,10 @@ export function accountSlot(): string {
         .filter(g => g.admin)
         .map(g => ({ label: tx('nav.manageGroup', { name: g.name }), href: '#manage=' + encodeURIComponent(g.id) })),
     ],
-  });
+  };
 }
 
-/** The top bar's links: the recipes, Explore, a new recipe; or Explore and signing in. (The account menu: accountSlot().) */
+/** The top bar's links: the recipes, Explore, a new recipe; or Explore and signing in. (The account menu: accountOptions().) */
 export function navLinks(s: SessionView | null, here: 'recipes' | 'explore' | 'account' | '' = ''): string {
   const a = (href: string, key: Parameters<typeof h>[0], on: boolean) =>
     `<a class="l${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${h(key)}</a>`;

@@ -1,10 +1,10 @@
 // The page frame: the drawings, the top bar (with its links and the language menu), the footer, and the error page.
 // The app's name follows the language (layout.appName: Popote in French, Pie elsewhere); both addresses serve it.
 import { app, esc } from './dom.ts';
-import { langPicker } from 'descaps-common/ui';
 import { appSwitcher } from 'descaps-common/ui/apps';
+import { headerEnd } from 'descaps-common/ui/header-end';
 import { h, tx, lang } from './lang.ts';
-import { accountSlot } from './session.ts';
+import { accountOptions } from './session.ts';
 
 /** The big drawing: a pot simmering, a wooden spoon, steam. */
 export const potArt = (): string => `<svg viewBox="0 0 280 230" role="img" aria-label="${h('layout.potArt')}">
@@ -24,14 +24,16 @@ export const potArt = (): string => `<svg viewBox="0 0 280 230" role="img" aria-
 const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#fff" opacity=".16"/>
 <path d="M24 22c-4-5 4-8 0-13M33 20c-4-5 4-8 0-13M42 22c-4-5 4-8 0-13" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round"/>
 <path d="M14 30h36v12c0 7-6 11-13 11H27c-7 0-13-4-13-11z" fill="#f2b33d"/><rect x="10" y="27" width="44" height="7" rx="3.5" fill="#ffd27a"/></svg>`;
-/** The language menu: every language with its flag, named in itself (descaps-common/ui; main.ts handles the choice). */
-const langMenu = (): string => langPicker(lang(), { label: tx('layout.language'), className: 'lang' });
+/** The end of the bar (descaps-common/ui/header-end): signed in, the account menu, « My account » holding the language;
+ *  signed out, the language menu (main.ts handles the choice). */
+const end = (): string =>
+  headerEnd({ lang: lang(), account: accountOptions(), picker: { label: tx('layout.language'), className: 'lang' } });
 /** The logo, which opens the other apps of descaps.ca (descaps-common/ui/apps): Popote's home first, then the others,
  *  for everyone, signed in or not. */
 const brand = (): string => appSwitcher('popote', { lang: lang(), logo: LOGO + h('layout.appName'), home: '#', className: 'brand' });
 /** The top bar, with links or buttons on the right and, on the welcome page, the hero below it. */
 export const top = (inner = '', hero = ''): string =>
-  `<header class="top"><nav class="nav">${brand()}${inner}${langMenu()}${accountSlot()}</nav>${hero}</header>`;
+  `<header class="top"><nav class="nav">${brand()}${inner}${end()}</nav>${hero}</header>`;
 /** The footer. */
 export const footer = (): string => `<footer>${h('layout.footer')}</footer>`;
 export function fatal(msg: string, inner = ''): void {
