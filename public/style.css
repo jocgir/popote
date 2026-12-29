@@ -935,8 +935,19 @@ a.chip {
   border: 0;
   border-radius: 10px;
   cursor: pointer;
+  /* Tapped twice in a row: it multiplies twice, the page does not zoom. */
+  touch-action: manipulation;
 }
-.fct button[aria-pressed="true"] {
+.fct button:disabled {
+  color: var(--soft);
+  cursor: default;
+}
+/* How many times in all: its width stays, so that nothing moves under the finger. */
+#times {
+  min-width: 58px;
+  white-space: nowrap;
+}
+#times:not(:disabled) {
   color: #fff;
   background: var(--acc);
 }

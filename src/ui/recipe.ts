@@ -7,8 +7,8 @@
 // beside theirs, when that is safe (shared/scale.ts).
 import type { Created, Recipe, SessionView, ShareGroup, TranslationState } from '../../shared/api.ts';
 import { LIMITS, headingText, ingredientItems, isHeading, type IngredientItem } from '../../shared/recipe.ts';
-import { scaleLine } from '../../shared/quantity.ts';
-import { FACTORS, eggPart, isTimes, stepNotes } from '../../shared/scale.ts';
+import { formatAmount, scaleLine } from '../../shared/quantity.ts';
+import { TAPS, eggPart, isTimes, stepNotes, tapped } from '../../shared/scale.ts';
 import { writeAmount, type Ingredient } from '../../shared/units.ts';
 import { isMeasures, ovenNotes, showIngredient, type Measures, type Note } from '../../shared/measures.ts';
 import { LANGS, langOf, type Lang } from 'descaps-common';
@@ -257,12 +257,19 @@ const ticksOf = (r: Recipe, p: Progress | null = readProgress(r.id) ?? null): Ti
 /** How many times the recipe is made. */
 const factorOf = (r: Recipe, servings: number | null | undefined, times: number | null | undefined): number =>
   r.servings ? (servings ?? r.servings) / r.servings : (times ?? 1);
-/** « ½ · 1× · 2× · 3× »: the one in use is marked, none when the servings chosen are none of them. */
+/** « 4× », « 1,5× », « ¼× ». */
+const timesText = (n: number): string => `${n < 1 ? formatAmount(n, { fraction: true, comma: false }) : servingsText(n)}×`;
+/** « ÷2 · ×2 · ×3 »: each tap applies to what is shown. Then how many times that makes in all: a tap on it goes back to once. */
 const factorButtons = (now: number): string =>
-  `<div class="fct" role="group" aria-label="${h('recipe.factor')}">${FACTORS.map(f => {
-    const label = h(({ 0.5: 'recipe.half', 1: 'recipe.once', 2: 'recipe.double', 3: 'recipe.triple' } as const)[f]);
-    return `<button type="button" data-factor="${f}" aria-pressed="${isTimes(f, now)}" aria-label="${label}" title="${label}">${f === 0.5 ? '½' : `${f}×`}</button>`;
-  }).join('')}</div>`;
+  `<div class="fct" role="group" aria-label="${h('recipe.factor')}">${TAPS.map(by => {
+    const label = by < 1 ? h('recipe.divideBy', { n: 1 / by }) : h('recipe.multiplyBy', { n: by });
+    return `<button type="button" data-tap="${by}" aria-label="${label}" title="${label}"${canTap(now, by) ? '' : ' disabled'}>${by < 1 ? `÷${1 / by}` : `×${by}`}</button>`;
+  }).join(
+    '',
+  )}<button type="button" id="times" title="${h('recipe.factorReset')}"${isTimes(now, 1) ? ' disabled' : ''}>${timesInner(now)}</button></div>`;
+const canTap = (now: number, by: number): boolean => tapped(now, by) !== null;
+const timesInner = (now: number): string =>
+  `<b role="status">${esc(timesText(now))}</b>${isTimes(now, 1) ? '' : ' <span aria-hidden="true">↺</span>'}`;
 
 /** The recipe page's content, before it is wired: also drawn beside the page while swiping to it (src/ui/browse.ts). */
 function recipeMain(r: Recipe, session: SessionView | null, t: Ticks = ticksOf(r), to: Measures = measuresFor(session)): string {
@@ -552,8 +559,12 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   // Servings, or how many times: the ingredients and the steps follow, ticks kept.
   const showServings = (): void => {
     showSteps();
-    for (const b of $$<HTMLButtonElement>('[data-factor]', page))
-      b.setAttribute('aria-pressed', String(isTimes(Number(b.dataset.factor), factor())));
+    for (const b of $$<HTMLButtonElement>('[data-tap]', page)) b.disabled = !canTap(factor(), Number(b.dataset.tap));
+    const total = $<HTMLButtonElement>('#times', page);
+    if (total) {
+      total.innerHTML = timesInner(factor());
+      total.disabled = isTimes(factor(), 1);
+    }
     $('#scaled', page).hidden = isTimes(factor(), 1);
     if (list) list.innerHTML = ingredients(r.ingredients, factor(), rlang, onPage().ings, measures);
     // The box is rewritten only when the change came from elsewhere, not under the fingers of someone typing in it.
@@ -607,16 +618,17 @@ export async function viewRecipe(id: string, version: string | null = null, agai
   const make = (f: number): void => {
     if (r.servings) servings = Math.min(LIMITS.servings, r.servings * f);
     else times = f === 1 ? null : f;
+    // The box too when it has the focus: Safari leaves it there when a button is tapped.
+    const box = $<HTMLInputElement>('#srv');
+    if (box) box.value = servingsText(servings || 0);
     redrawIngredients();
   };
-  for (const b of $$<HTMLButtonElement>('[data-factor]', page)) b.onclick = () => make(Number(b.dataset.factor));
-  const reset = $('#srvReset');
-  if (reset)
-    reset.onclick = () => {
-      const box = $<HTMLInputElement>('#srv');
-      if (box) box.value = servingsText(r.servings || 0);
-      make(1);
+  for (const b of $$<HTMLButtonElement>('[data-tap]', page))
+    b.onclick = () => {
+      const to = tapped(factor(), Number(b.dataset.tap));
+      if (to !== null) make(to);
     };
+  for (const b of $$<HTMLButtonElement>('#times, #srvReset', page)) b.onclick = () => make(1);
   for (const b of $$<HTMLButtonElement>('[data-srv]'))
     b.onclick = () => {
       if (!servings || !r.servings) return;

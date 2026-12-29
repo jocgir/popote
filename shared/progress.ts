@@ -103,9 +103,10 @@ export function notAhead(p: Progress, now: number): Progress {
   };
 }
 
-/** How many times a recipe may be made at once, at most. */
-const MOST = 10;
-export const isFactor = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= MOST;
+/** How many times a recipe may be made at once, by tapping « ÷2 · ×2 · ×3 ». */
+export const LEAST_TIMES = 1 / 8;
+export const MOST_TIMES = 24;
+export const isFactor = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= MOST_TIMES;
 const isTime = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
 /**
  * What a device sent, checked and rebuilt field by field, so that nothing else is ever kept: null when it is not a
