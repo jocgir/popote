@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { LANGS, type Lang } from 'descaps-common';
 import { ovenNotes, type Measures } from '../shared/measures.ts';
 import { cleanIngredients } from '../shared/recipe.ts';
-import { eggPart, isTimes, stepNotes } from '../shared/scale.ts';
+import { isFactor } from '../shared/progress.ts';
+import { eggPart, isTimes, stepNotes, tapped } from '../shared/scale.ts';
 
 const LISTS: Partial<Record<Lang, string[]>> = {
   fr: [
@@ -229,4 +230,22 @@ test('eggs that do not divide: how much of a beaten one', () => {
 test('a factor is the same one but for a division’s last digits', () => {
   assert.ok(isTimes((1.1 * 3) / 1.1, 3));
   assert.ok(!isTimes(7 / 4, 2));
+});
+
+test('each tap applies to what is shown, within limits, and comes back to once exactly', () => {
+  const taps = (...by: number[]): number | null => by.reduce<number | null>((n, x) => (n === null ? n : tapped(n, x)), 1);
+  assert.equal(taps(2, 2), 4);
+  assert.equal(taps(2, 3), 6);
+  assert.equal(taps(3, 0.5), 1.5);
+  assert.equal(taps(2, 2, 2, 3), 24);
+  assert.equal(taps(2, 2, 2, 3, 2), null);
+  assert.equal(taps(0.5, 0.5, 0.5), 1 / 8);
+  assert.equal(taps(0.5, 0.5, 0.5, 0.5), null);
+  assert.equal(tapped((1.1 / 3) * (1 / 1.1), 3), 1);
+  // From servings typed past the limits, one may still come back.
+  assert.equal(tapped(100, 0.5), 50);
+  assert.equal(tapped(0.01, 2), 0.02);
+  // What the taps reach is kept and accepted by the server.
+  for (const n of [1 / 8, 1.5, 24]) assert.ok(isFactor(n));
+  assert.ok(!isFactor(25));
 });

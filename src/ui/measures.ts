@@ -29,7 +29,7 @@ export function keepOnDevice(s: SessionView | null, to: Measures): void {
   }
 }
 
-/** The quick switch, over the ingredients, beside « ½ · 1× · 2× · 3× »: named in its list, and by its title, to stay short. */
+/** The quick switch, over the ingredients, beside « ÷2 · ×2 · ×3 »: named in its list, and by its title, to stay short. */
 export const measuresSwitch = (now: Measures): string =>
   `<select id="measures" class="msr" aria-label="${h('measures.label')}" title="${h('measures.label')}"><optgroup label="${h('measures.label')}">${MEASURES.map(
     m => `<option value="${m}"${m === now ? ' selected' : ''}>${h(`measures.${m}`)}</option>`,

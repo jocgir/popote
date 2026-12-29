@@ -13,13 +13,21 @@
 import type { Lang } from 'descaps-common';
 import { isNeutral, stem } from './foods.ts';
 import { inCups, showAmount, type Measures, type Note } from './measures.ts';
+import { LEAST_TIMES, MOST_TIMES } from './progress.ts';
 import { AMOUNT, U, amountValue, formatAmount } from './quantity.ts';
 import { VOLUME, WEIGHT, amountText, isMeasure, parseIngredient, sameAmount, unitAt, type Ingredient, type Measure } from './units.ts';
 
-/** What one tap makes of a recipe. */
-export const FACTORS = [0.5, 1, 2, 3] as const;
+/** What each tap does to the number of times a recipe is made: « ÷2 · ×2 · ×3 ». */
+export const TAPS = [0.5, 2, 3] as const;
 /** The same factor, but for the last digits of a division. */
 export const isTimes = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+/** A recipe made `now` times, once more divided or multiplied; null past what makes sense in a kitchen. */
+export function tapped(now: number, by: number): number | null {
+  const to = now * by;
+  if (by > 1 ? to > MOST_TIMES + 1e-6 : to < LEAST_TIMES - 1e-6) return null;
+  // Back to once exactly, whatever the divisions before.
+  return isTimes(to, 1) ? 1 : to;
+}
 
 const plain = (s: string): string =>
   s
