@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LANGS } from 'descaps-common/pwa/build';
-import { loadServiceWorker } from 'descaps-common/pwa/testing';
+import { distFetch, loadServiceWorker } from 'descaps-common/pwa/testing';
 import { buildInstallable } from '../scripts/pwa.mjs';
 import { sharedHash } from '../shared/address.ts';
 
@@ -54,17 +54,20 @@ test('the build writes a manifest per language, the offline page and the worker'
   rmSync(dir, { recursive: true });
 });
 
-test('no /api response is ever cached or answered by the worker', async () => {
+test('no /api response is ever cached or answered by the worker', async t => {
   const { dir } = built();
+  t.after(() => rmSync(dir, { recursive: true }));
   const source = readFileSync(join(dir, 'sw.js'), 'utf8');
-  rmSync(dir, { recursive: true });
-  // The network answers like the API: JSON, the session cookie, sometimes cacheable headers (the worker must not care).
+  const page = readFileSync(join(dir, 'index.html'), 'utf8');
+  const files = distFetch(dir);
+  // The network answers with the build's own files (the worker refuses any other), and like the API: JSON, the session
+  // cookie, sometimes cacheable headers (the worker must not care).
   const sw = loadServiceWorker(source, {
     origin: ORIGIN,
     fetch: req =>
       new URL(req.url).pathname.startsWith('/api')
         ? new Response('{"signedIn":true}', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } })
-        : new Response('static'),
+        : files(req),
   });
   await sw.install();
   await sw.activate();
@@ -94,12 +97,12 @@ test('no /api response is ever cached or answered by the worker', async () => {
   // A page of the app (hash routes) opens from the kept shell.
   const { handled, response } = await sw.fetch('/', { mode: 'navigate' });
   assert.ok(handled);
-  assert.equal(await response.text(), 'static');
+  assert.equal(await response.text(), page);
   // So does what the share menu sends: the kept page, never cached under that address, which the page then reads.
   const search = '?share_title=Soupe&share_text=' + encodeURIComponent('Une soupe https://example.com/soupe') + '&share_url=';
   const shared = await sw.fetch('/' + search, { mode: 'navigate' });
   assert.ok(shared.handled);
-  assert.equal(await shared.response.text(), 'static');
+  assert.equal(await shared.response.text(), page);
   assert.equal(sw.puts.length, kept);
   assert.equal(sharedHash(search), 'import&url=https%3A%2F%2Fexample.com%2Fsoupe');
 });
