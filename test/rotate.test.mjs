@@ -121,13 +121,14 @@ async function pass(ms) {
     await flush();
   }
 }
-/** Until so many more tiles have started to turn; `check` after each. */
+/** Until so many more tiles have started to turn; `check` after each. Every photo given up meanwhile may take MAX_GAP more. */
 async function turns(n, check = () => {}) {
   for (let i = 0; i < n; i++) {
     const before = shown(),
-      made = starts().length;
+      made = starts().length,
+      lost = given.length;
     for (let t = 0; starts().length === made; t += STEP) {
-      assert.ok(t < 3 * MAX_GAP, 'the flow goes on');
+      assert.ok(t < (3 + given.length - lost) * MAX_GAP, 'the flow goes on');
       await pass(STEP);
     }
     check(before, shown());
@@ -539,8 +540,13 @@ test('a slow photo gives its place to another tile, and its download is given up
   columns = 6;
   for (let i = 0; i < 24; i += 3) stuck.add(`${i}b`);
   grid(24);
-  await turns(250);
-  assert.ok(Math.max(...gaps()) < 3 * MAX_GAP);
+  // Chance may pick several slow ones in a row: each holds the flow for MAX_GAP at most.
+  const lost = [];
+  await turns(250, () => lost.push(given.length));
+  gaps().forEach((gap, i) => {
+    const n = lost[i + 1] - lost[i];
+    assert.ok(gap <= Math.max(1, n) * MAX_GAP + (n + 1) * STEP, `${gap} ms, ${n} given up`);
+  });
   assert.equal(most, 1, 'never two at a time');
   assert.ok(given.length > 0);
   for (const p of stuck) assert.ok(loads.filter(x => x === p).length <= 2, 'left out once slow twice');
