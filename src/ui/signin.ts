@@ -44,6 +44,7 @@ export async function viewSignIn(): Promise<void> {
   try {
     mounted = await mountSignIn(el, {
       api: '/api/auth',
+      account: '/api/account', // where a passkey offered after a code is added
       lang: lang(),
       classes: CLASSES,
       resume,
