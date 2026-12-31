@@ -1,9 +1,10 @@
-// The editor's photos: chosen (several at once), dropped or pasted, put in order (the first is the main one) and
+// The editor's photos: chosen (several at once), dropped or pasted, put in order by a handle (the first is the main one) and
 // removed. A photo dragged from a web page may come as its address only: the server then fetches it. Nothing is sent
 // before the recipe is saved.
 import type { PhotoAdded, PhotosArranged } from '../../shared/api.ts';
 import { LIMITS } from '../../shared/recipe.ts';
 import { esc, toast } from './dom.ts';
+import { grip, onSort } from './drag.ts';
 import { api, upload } from './api.ts';
 import { h, tx } from './lang.ts';
 import { shrink } from './photo.ts';
@@ -33,36 +34,30 @@ export interface PhotoEditor {
   /** Sends what changed to a recipe just saved. What could not be sent is said; the rest is kept. */
   save(id: string): Promise<void>;
 }
-/** `added` is called for each photo added (chosen, dropped or pasted). */
-export function photoEditor(box: HTMLElement, had: string[], added: () => void): PhotoEditor {
+/** `changed` is called when a photo is added (chosen, dropped or pasted) or moved. */
+export function photoEditor(box: HTMLElement, had: string[], changed: () => void): PhotoEditor {
   let items: Item[] = had.map(a => ({ had: a }));
   /** Photos being made lighter: saving waits for them. */
   let adding: Promise<void> = Promise.resolve();
   box.className = 'phedit';
-  box.innerHTML = `<ol class="phl"></ol><div class="row"><button type="button" class="btn ghost sm" data-add>${h('edit.photoAdd')}</button>
+  box.innerHTML = `<ol class="phl" data-sort="photos"></ol><div class="row"><button type="button" class="btn ghost sm" data-add>${h('edit.photoAdd')}</button>
     <input type="file" id="phFile" accept="image/*" multiple hidden><span class="hint">${h('edit.photoDrop')}</span></div>`;
   const list = box.querySelector('ol')!,
     file = box.querySelector('input')!,
     choose = box.querySelector<HTMLButtonElement>('[data-add]')!;
 
-  const draw = (focus?: { i: number; act: string }): void => {
+  /** `focus`: the photo whose button gets the focus, or the one before it. */
+  const draw = (focus?: number): void => {
     list.innerHTML = items
       .map((p, i) => {
-        const btn = (act: string, label: string, mark: string, off = false): string =>
-          `<button type="button" class="ib sm" data-act="${act}" aria-label="${esc(`${label} (${i + 1} / ${items.length})`)}" ${off ? 'disabled' : ''}>${mark}</button>`;
-        return `<li data-i="${i}"><div class="ph"><img src="${esc(srcOf(p))}" alt="" referrerpolicy="no-referrer">${i || items.length < 2 ? '' : `<small>${h('edit.photoMain')}</small>`}</div>
-        <div class="phb">${items.length > 1 ? btn('up', tx('edit.photoEarlier'), '←', !i) + btn('down', tx('edit.photoLater'), '→', i === items.length - 1) : ''}${btn('del', tx('edit.photoRemove'), '✕')}</div></li>`;
+        const label = (s: string): string => `${s} (${i + 1} / ${items.length})`;
+        return `<li data-key="${i}"><div class="ph"><img src="${esc(srcOf(p))}" alt="" referrerpolicy="no-referrer">${i || items.length < 2 ? '' : `<small>${h('edit.photoMain')}</small>`}</div>
+        <div class="phb">${items.length > 1 ? grip(label(tx('edit.photoMove'))) : ''}<button type="button" class="ib sm" data-act="del" aria-label="${esc(label(tx('edit.photoRemove')))}">✕</button></div></li>`;
       })
       .join('');
     choose.disabled = items.length >= LIMITS.photos;
-    if (!focus) return;
-    const li = list.querySelector(`[data-i="${Math.min(focus.i, items.length - 1)}"]`);
-    // At an end, the button used is off: the other one.
-    (
-      li?.querySelector<HTMLElement>(`[data-act="${focus.act}"]:not(:disabled)`) ??
-      li?.querySelector<HTMLElement>('button:not(:disabled)') ??
-      choose
-    ).focus();
+    if (focus === undefined) return;
+    (list.querySelector<HTMLElement>(`[data-key="${Math.min(focus, items.length - 1)}"] [data-act]`) ?? choose).focus();
   };
   const full = (): boolean => {
     if (items.length < LIMITS.photos) return false;
@@ -76,7 +71,7 @@ export function photoEditor(box: HTMLElement, had: string[], added: () => void):
         try {
           const blob = await shrink(f);
           items.push({ blob, src: URL.createObjectURL(blob) });
-          added();
+          changed();
           draw();
         } catch (x) {
           // The browser's own errors are not for people to read.
@@ -98,7 +93,7 @@ export function photoEditor(box: HTMLElement, had: string[], added: () => void):
     if (full()) return;
     const p: Item = { url };
     items.push(p);
-    added();
+    changed();
     draw();
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
@@ -119,17 +114,15 @@ export function photoEditor(box: HTMLElement, had: string[], added: () => void):
   list.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-act]');
     if (!b) return;
-    const i = Number(b.closest('li')!.dataset.i),
-      act = b.dataset.act!;
-    if (act === 'del') {
-      items.splice(i, 1);
-      draw({ i, act });
-      return;
-    }
-    const j = act === 'up' ? i - 1 : i + 1;
-    [items[i], items[j]] = [items[j], items[i]];
-    draw({ i: j, act });
+    const i = Number(b.closest('li')!.dataset.key);
+    items.splice(i, 1);
+    draw(i);
   };
+  onSort('photos', keys => {
+    items = keys.map(k => items[Number(k)]);
+    changed();
+    draw();
+  });
 
   // Dropped on the photos: added. Beside them: nothing, rather than the browser leaving the page for the file and the
   // edit being lost. Text, or a link dropped in a field, is left to the browser.

@@ -17,6 +17,7 @@ import { langOf } from 'descaps-common/i18n';
 import { bindAppSwitchers } from 'descaps-common/ui/apps';
 import { bindHeaderEnds } from 'descaps-common/ui/header-end';
 import { startPwa } from 'descaps-common/ui/pwa';
+import { enableDrag } from './drag.ts';
 import { lang, setLang, useLang, onLang, tx } from './lang.ts';
 import { api } from './api.ts';
 import { known } from './session.ts';
@@ -125,6 +126,8 @@ const describe = (): void => {
 };
 // The logo's menu of the other apps of descaps.ca, drawn again with every view: bound once.
 bindAppSwitchers();
+// The lists put in order by dragging (the editor's ingredients and photos): bound once too.
+enableDrag();
 // The language menu, in the top bar or on « My account »: the page is drawn again in the chosen language (the API answers in it too).
 // Logged in, the choice is kept on the account too, so it follows the person to their other devices and apps.
 bindHeaderEnds(async l => {
