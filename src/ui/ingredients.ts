@@ -1,12 +1,14 @@
 // The ingredients in the editor: one row per line. A measured line has its quantity, a unit chosen from a list (in the
 // recipe's language) and the ingredient, plus its plural when it has no unit (« œuf », « œufs »); the other rows are a
 // section heading, a break between two groups, and « ou » between two choices. Text (a paste, an import, an older
-// recipe) becomes rows through parseIngredient; a line it cannot read becomes a row with no quantity, as written.
+// recipe) becomes rows through parseIngredient; a line it cannot read becomes a row with no quantity, as written. Every row
+// is put in its place by its handle (drag.ts).
 import type { Lang } from 'descaps-common';
 import { headingText, isAlternative, isHeading } from '../../shared/recipe.ts';
 import { OR_WORD, UNIT_IDS, amountText, isMeasure, parseIngredient, unitName, type Ingredient, type Measure } from '../../shared/units.ts';
 import { leadingAmount } from '../../shared/quantity.ts';
 import { $$, esc } from './dom.ts';
+import { grip, onSort } from './drag.ts';
 import { h, tx } from './lang.ts';
 
 type Row = { kind: 'item'; q: string; u: string; t: string; p: string } | { kind: 'heading'; t: string } | { kind: 'gap' } | { kind: 'or' };
@@ -48,36 +50,54 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
   const units = (u: string): string =>
     `<option value="">${h('edit.unitNone')}</option>` +
     UNIT_IDS.map(id => `<option value="${id}" ${id === u ? 'selected' : ''}>${esc(unitName(id, lang))}</option>`).join('');
-  const buttons = (k: number): string => `<span class="ibtns">
-    <button type="button" class="ib sm" data-act="up" aria-label="${h('edit.up')}" ${k ? '' : 'disabled'}>↑</button>
-    <button type="button" class="ib sm" data-act="down" aria-label="${h('edit.down')}" ${k < rows.length - 1 ? '' : 'disabled'}>↓</button>
-    <button type="button" class="ib sm" data-act="del" aria-label="${h('edit.remove')}">✕</button></span>`;
+  /** The handle's name: what the row says, and its place. */
+  const moveLabel = (r: Row, k: number): string => {
+    const what =
+      r.kind === 'gap'
+        ? tx('edit.group')
+        : r.kind === 'or'
+          ? OR_WORD[lang]
+          : r.t.trim() || tx(r.kind === 'heading' ? 'edit.heading' : 'edit.ingredient');
+    return `${tx('edit.move', { what })} (${k + 1} / ${rows.length})`;
+  };
+  const del = `<button type="button" class="ib sm" data-act="del" aria-label="${h('edit.remove')}">✕</button>`;
   const rowHtml = (r: Row, k: number): string => {
+    const handle = grip(moveLabel(r, k));
     if (r.kind === 'item')
-      return `<div class="irow" data-k="${k}">
+      return `<div class="irow" data-key="${k}">${handle}
       <input class="iq" type="text" inputmode="decimal" autocomplete="off" value="${esc(r.q)}" placeholder="${h('edit.qty')}" aria-label="${h('edit.qty')}">
       <select class="iu" aria-label="${h('edit.unit')}">${units(r.u)}</select>
       <input class="it" type="text" autocomplete="off" value="${esc(r.t)}" placeholder="${h('edit.ingredient')}" aria-label="${h('edit.ingredient')}">
-      ${buttons(k)}
+      ${del}
       <input class="ip" type="text" autocomplete="off" value="${esc(r.p)}" placeholder="${h('edit.plural')}" aria-label="${h('edit.plural')}" ${r.u || !r.q ? 'hidden' : ''}></div>`;
     if (r.kind === 'heading')
-      return `<div class="irow hdrow" data-k="${k}">
-      <input class="it" type="text" autocomplete="off" value="${esc(r.t)}" placeholder="${h('edit.heading')}" aria-label="${h('edit.heading')}">${buttons(k)}</div>`;
-    if (r.kind === 'gap') return `<div class="irow gaprow" data-k="${k}"><span class="sep">${h('edit.group')}</span>${buttons(k)}</div>`;
-    return `<div class="irow orrow" data-k="${k}"><span class="orw">${esc(OR_WORD[lang])}</span>${buttons(k)}</div>`;
+      return `<div class="irow hdrow" data-key="${k}">${handle}
+      <input class="it" type="text" autocomplete="off" value="${esc(r.t)}" placeholder="${h('edit.heading')}" aria-label="${h('edit.heading')}">${del}</div>`;
+    if (r.kind === 'gap')
+      return `<div class="irow gaprow" data-key="${k}">${handle}<span class="sep">${h('edit.group')}</span>${del}</div>`;
+    return `<div class="irow orrow" data-key="${k}">${handle}<span class="orw">${esc(OR_WORD[lang])}</span>${del}</div>`;
   };
   const draw = (focus?: { k: number; sel: string }): void => {
     box.innerHTML = rows.map(rowHtml).join('');
-    if (focus) box.querySelector<HTMLElement>(`[data-k="${focus.k}"] ${focus.sel}`)?.focus();
+    if (focus) box.querySelector<HTMLElement>(`[data-key="${focus.k}"] ${focus.sel}`)?.focus();
   };
-  const rowAt = (el: Element): number => Number(el.closest<HTMLElement>('[data-k]')?.dataset.k ?? -1);
+  /** The handle of a row, named again: what it says or its place changed. */
+  const relabel = (row: HTMLElement, k: number): void => {
+    const g = row.querySelector<HTMLElement>('.grip')!;
+    g.title = moveLabel(rows[k], k);
+    g.setAttribute('aria-label', g.title);
+  };
+  const rowAt = (el: Element): number => Number(el.closest<HTMLElement>('[data-key]')?.dataset.key ?? -1);
 
   // Typing keeps the rows in step without drawing them again (the cursor stays put).
   const typed = (e: Event): void => {
     const el = e.target as HTMLInputElement,
       r = rows[rowAt(el)];
     if (!r || (r.kind !== 'item' && r.kind !== 'heading')) return;
-    if (el.classList.contains('it')) r.t = el.value;
+    if (el.classList.contains('it')) {
+      r.t = el.value;
+      relabel(el.closest<HTMLElement>('.irow')!, rowAt(el));
+    }
     if (r.kind !== 'item') return;
     if (el.classList.contains('iq')) r.q = el.value;
     if (el.classList.contains('ip')) r.p = el.value;
@@ -88,20 +108,23 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
   box.oninput = typed;
   box.onchange = typed;
   box.onclick = e => {
-    const b = (e.target as Element).closest<HTMLButtonElement>('[data-act]');
+    const b = (e.target as Element).closest('[data-act]');
     if (!b) return;
-    const k = rowAt(b);
-    if (b.dataset.act === 'del') {
-      rows.splice(k, 1);
-      if (!rows.length) rows.push({ kind: 'item', q: '', u: '', t: '', p: '' });
-      draw();
-      return;
-    }
-    const to = b.dataset.act === 'up' ? k - 1 : k + 1;
-    if (to < 0 || to >= rows.length) return;
-    [rows[k], rows[to]] = [rows[to], rows[k]];
-    draw({ k: to, sel: `[data-act="${b.dataset.act}"]` });
+    rows.splice(rowAt(b), 1);
+    if (!rows.length) rows.push({ kind: 'item', q: '', u: '', t: '', p: '' });
+    draw();
   };
+  // A row was moved: the page has them in order already, with their fields as they are. Only their numbers follow.
+  box.dataset.sort = 'ingredients';
+  onSort('ingredients', keys => {
+    rows = keys.map(k => rows[Number(k)]);
+    for (const [k, row] of $$('[data-key]', box).entries()) {
+      row.dataset.key = String(k);
+      relabel(row, k);
+    }
+    // The form changed, though nothing was typed.
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   // Enter adds the next ingredient below, rather than sending the form.
   box.onkeydown = e => {
     if (e.key !== 'Enter' || !(e.target as Element).matches('input')) return;
@@ -133,7 +156,7 @@ export function ingredientEditor(box: HTMLElement, initial: Ingredient[], startL
           if (q === undefined)
             return {
               error: tx('edit.badQty', { q: r.q.trim() }),
-              field: box.querySelector<HTMLInputElement>(`[data-k="${k}"] .iq`) as HTMLInputElement,
+              field: box.querySelector<HTMLInputElement>(`[data-key="${k}"] .iq`) as HTMLInputElement,
             };
           if (!q && !r.u) {
             if (t) lines.push(t);

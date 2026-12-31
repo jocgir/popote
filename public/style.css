@@ -1180,7 +1180,7 @@ body.cook .steps li::before {
   top: 12px;
 }
 /* The editor */
-/* Its photos (src/ui/photoedit.ts): in order, the main one first, each with its buttons under it. */
+/* Its photos (src/ui/photoedit.ts): in order, the main one first, each with its handle and ✕ under it. */
 .phedit {
   border-radius: 14px;
   outline: 2px dashed transparent;
@@ -1240,9 +1240,9 @@ body.cook .steps li::before {
   font-size: 15px;
   cursor: pointer;
 }
-.phb .ib:disabled {
-  opacity: 0.3;
-  cursor: default;
+.phb .grip {
+  width: 44px;
+  height: 36px;
 }
 .phedit .row .hint {
   margin: 0;
@@ -1593,7 +1593,48 @@ progress {
   accent-color: var(--acc);
   margin-top: 12px;
 }
-/* The ingredients in the editor: quantity, unit, ingredient (and its plural), one row each. */
+/* Putting a list in order (src/ui/drag.ts): the handle, which a finger drags instead of scrolling the page, and the item held. */
+.grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 20px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.grip:hover,
+.grip:focus-visible,
+.dragging .grip {
+  background: var(--tint);
+  color: var(--ink);
+}
+.dragging {
+  border-radius: 12px;
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  background: var(--tint);
+}
+.sorting,
+.sorting .grip {
+  cursor: grabbing;
+}
+.dragsays {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* The ingredients in the editor: handle, quantity, unit, ingredient (and its plural), one row each. */
 .ied {
   display: flex;
   flex-direction: column;
@@ -1625,22 +1666,18 @@ progress {
 }
 .irow .ip {
   flex: 1 1 100%;
-  margin-left: calc(5.5em + 6px);
-  max-width: calc(100% - 5.5em - 6px);
+  margin-left: calc(5.5em + 42px);
+  max-width: calc(100% - 5.5em - 42px);
 }
-.irow .ibtns {
-  display: flex;
-  gap: 2px;
-  flex: none;
-  margin-left: auto;
+.irow .grip {
+  align-self: stretch;
+  min-height: 34px;
 }
 .irow .ib.sm {
+  flex: none;
   width: 30px;
   height: 30px;
   font-size: 14px;
-}
-.irow .ib.sm:disabled {
-  opacity: 0.3;
 }
 .hdrow .it {
   font:
@@ -1680,17 +1717,19 @@ progress {
     width: 4.5em;
   }
   .irow .iu {
-    width: 8em;
+    flex: 1 1 6em;
+    width: 6em;
+    min-width: 0;
   }
-  .irow .it {
+  /* The name has a line of its own, under the rest. */
+  .irow:not(.hdrow) .it {
+    order: 1;
     flex-basis: 100%;
   }
   .irow .ip {
+    order: 2;
     margin-left: 0;
     max-width: none;
-  }
-  .irow .ibtns {
-    margin-left: 0;
   }
 }
 
